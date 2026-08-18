@@ -3,6 +3,7 @@ package com.deepidv.ui.flow
 import com.deepidv.DeepIDVException
 import com.deepidv.DeepIDVVerificationResult
 import com.deepidv.DocumentType
+import com.deepidv.FaceLivenessResult
 import com.deepidv.FileInput
 import com.deepidv.IdentityVerifyResult
 import kotlinx.coroutines.CancellationException
@@ -15,7 +16,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Sequences the guided verification: pick a document, capture it, take a selfie,
- * verify.
+ * prove the face is live, verify.
  *
  * Compose-free like the capture models, and for the same reason — the ordering
  * rules are the part worth testing, and they run on a JVM with a lambda standing
@@ -34,6 +35,7 @@ internal class VerificationFlowModel(
         type: DocumentType,
     ) -> IdentityVerifyResult,
     private val onResult: (Result<DeepIDVVerificationResult>) -> Unit,
+    private val includeLiveness: Boolean = true,
 ) {
 
     /** Where the flow currently is. */
@@ -46,6 +48,9 @@ internal class VerificationFlowModel(
 
         /** Capturing the selfie. */
         CAPTURE_SELFIE,
+
+        /** Running the liveness challenge. Skipped when it was not asked for. */
+        LIVENESS,
 
         /** Images are away and the verdict is being fetched. */
         VERIFYING,
@@ -73,6 +78,8 @@ internal class VerificationFlowModel(
     private var verifyJob: Job? = null
     private var documentFront: FileInput? = null
     private var documentBack: FileInput? = null
+    private var selfie: FileInput? = null
+    private var livenessResult: FaceLivenessResult? = null
 
     /** Records the choice and opens the camera. */
     fun selectType(type: DocumentType) {
@@ -95,18 +102,37 @@ internal class VerificationFlowModel(
         finish(Result.failure(asDeepIDVException(error)))
     }
 
-    /** Stores the selfie and starts verification. */
+    /** Stores the selfie, then either runs the liveness check or verifies. */
     fun selfieCaptured(selfie: FileInput) {
         if (hasFinished || _step.value != Step.CAPTURE_SELFIE) return
-        val front = documentFront ?: return
-        val back = documentBack
-        _step.value = Step.VERIFYING
-        verifyJob = scope.launch { runVerify(front, back, selfie) }
+        if (documentFront == null) return
+        this.selfie = selfie
+        if (includeLiveness) _step.value = Step.LIVENESS else startVerify()
     }
 
     /** Ends the flow with whatever went wrong during selfie capture. */
     fun selfieFailed(error: Throwable) {
         if (hasFinished || _step.value != Step.CAPTURE_SELFIE) return
+        finish(Result.failure(asDeepIDVException(error)))
+    }
+
+    /**
+     * Records the liveness verdict and verifies.
+     *
+     * A verdict that says the face was not live rides along rather than ending
+     * the flow. The screen only reports one here on a pass, or when the person
+     * chose to carry on regardless — and in the second case the aggregate says
+     * so, which is exactly what a caller needs in order to decide differently.
+     */
+    fun livenessCompleted(result: FaceLivenessResult) {
+        if (hasFinished || _step.value != Step.LIVENESS) return
+        livenessResult = result
+        startVerify()
+    }
+
+    /** Ends the flow with whatever went wrong during the liveness check. */
+    fun livenessFailed(error: Throwable) {
+        if (hasFinished || _step.value != Step.LIVENESS) return
         finish(Result.failure(asDeepIDVException(error)))
     }
 
@@ -117,6 +143,13 @@ internal class VerificationFlowModel(
         // A verdict nobody is waiting for is not worth finishing the request for.
         verifyJob?.cancel()
         verifyJob = null
+    }
+
+    private fun startVerify() {
+        val front = documentFront ?: return
+        val selfie = selfie ?: return
+        _step.value = Step.VERIFYING
+        verifyJob = scope.launch { runVerify(front, documentBack, selfie) }
     }
 
     private suspend fun runVerify(front: FileInput, back: FileInput?, selfie: FileInput) {
@@ -131,7 +164,11 @@ internal class VerificationFlowModel(
             finish(Result.failure(DeepIDVException.captureFailed("Identity verification failed.", e)))
             return
         }
-        finish(Result.success(DeepIDVVerificationResult(identity = identity)))
+        finish(
+            Result.success(
+                DeepIDVVerificationResult(identity = identity, liveness = livenessResult),
+            ),
+        )
     }
 
     /**
