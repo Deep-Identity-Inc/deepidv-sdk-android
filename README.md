@@ -14,6 +14,25 @@ selfie, or drop in the whole guided flow as a single composable.
 <uses-permission android:name="android.permission.CAMERA" />
 ```
 
+- Apps depending on `:deepidv` must enable core library desugaring. The face
+  liveness detector's credential types are built on `java.time`, which the
+  platform only ships from API 26; desugaring is what keeps `minSdk` 24 working
+  below that, and a library cannot enable it on an app's behalf:
+
+```kotlin
+android {
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+}
+```
+
+`:deepidv-core` on its own needs neither the permission nor desugaring.
+
 ## Install
 
 The SDK ships as two modules. Depend on `:deepidv` for the screens; it brings

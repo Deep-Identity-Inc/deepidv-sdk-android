@@ -25,6 +25,7 @@ import com.deepidv.ui.capture.permission.openAppSettings
 import com.deepidv.ui.capture.permission.rememberCameraAuthorizer
 import com.deepidv.ui.liveness.amplify.LivenessDetectorHost
 import com.deepidv.ui.theme.DeepIDVThemeProvider
+import kotlinx.coroutines.CancellationException
 
 /**
  * Runs a face liveness check: a short on-device challenge that tells a real face
@@ -107,7 +108,16 @@ internal fun FaceLivenessFlowScreen(
     LaunchedEffect(model) {
         val granted = when (authorizer.status()) {
             CameraAuthorizationStatus.AUTHORIZED -> true
-            CameraAuthorizationStatus.NOT_DETERMINED -> authorizer.request()
+            // A prompt that fails is treated as a refusal, as the capture screens
+            // do: the person was not asked, so the check cannot run, and that has
+            // to surface as a result rather than die inside this effect.
+            CameraAuthorizationStatus.NOT_DETERMINED -> try {
+                authorizer.request()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                false
+            }
             CameraAuthorizationStatus.DENIED -> false
         }
         if (granted) {
