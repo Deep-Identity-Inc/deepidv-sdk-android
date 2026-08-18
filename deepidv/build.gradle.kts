@@ -1,5 +1,8 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -10,23 +13,45 @@ android {
 
     defaultConfig {
         minSdk = 24
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
 
+    buildFeatures {
+        compose = true
+    }
+
+    testOptions {
+        targetSdk = 37
+    }
+
+    lint {
+        targetSdk = 37
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_11)
+    }
 }
 
 dependencies {
-    implementation(project(":deepidv-core")) // deepidv core modules
+    // Hosts depend on this module alone; the client, config, errors and file
+    // input types arrive transitively. Core's `internal` symbols stay hidden to
+    // the host because Kotlin `internal` does not cross a module boundary.
+    api(project(":deepidv-core"))
 
-    implementation(libs.androidx.appcompat)
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.material)
+    // Compose types appear in the public composable signatures (Modifier) and in
+    // the design tokens (Color, Dp, TextStyle), so they must be `api`.
+    api(platform(libs.androidx.compose.bom))
+    api(libs.androidx.compose.runtime)
+    api(libs.androidx.compose.ui)
+    api(libs.androidx.compose.foundation)
+
     testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(libs.androidx.junit)
+    testImplementation(libs.kotlin.test.junit)
 }
