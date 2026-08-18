@@ -115,17 +115,73 @@ Ask which document is about to be scanned:
 DocumentTypePicker(onSelect = { type -> … })
 ```
 
-Or run the whole thing — picker, document, selfie, verification — as one
-composable:
+Or run the whole thing — picker, document, selfie, liveness, verification — as
+one composable:
 
 ```kotlin
 DeepIDVVerificationFlow(
     client = client,
-    onResult = { result -> result.onSuccess { verification -> … } },
+    onResult = { result ->
+        result.onSuccess { verification ->
+            verification.identity          // the document and face verdict
+            verification.liveness          // null when the liveness step was skipped
+        }
+    },
 )
 ```
 
 Each screen calls `onResult` **at most once** per instance.
+
+## Face liveness
+
+A short on-device challenge that tells a real face from a photograph or a screen,
+run by AWS Rekognition Face Liveness through the Amplify UI detector.
+
+There is **no AWS setup in your app**: no Cognito identity pool, no
+`Amplify.configure()`, no `amplifyconfiguration.json`, no auth plugin. The SDK
+opens a session through the deepidv API, which vends the short-lived credentials
+the challenge streams with, and reads the verdict back the same way. Your API key
+is all it needs.
+
+```kotlin
+FaceLivenessScreen(
+    client = client,
+    confidenceThreshold = 90,   // optional; 1–100, server default is 80
+    onResult = { result ->
+        result
+            .onSuccess { liveness ->
+                if (liveness.passed) proceed() else offerAnotherRoute(liveness)
+            }
+            .onFailure { error -> showError(error) }
+    },
+)
+```
+
+`FaceLivenessResult` carries `status`, a `confidence` on a 0–100 scale, and
+`passed`. **`passed` is decided by the server**, never recomputed on the device.
+
+A check that runs to completion and decides the face was not live is a
+**success** carrying `passed == false` — not a failure. `onResult` fails only
+when there is no verdict at all: camera access refused, the person backed out, or
+the session or the provider broke. Offering "Try again" re-arms `onResult`, and
+every attempt opens a session of its own.
+
+In the guided flow the check runs between the selfie and the verification:
+
+```kotlin
+DeepIDVVerificationFlow(
+    client = client,
+    onResult = { result -> … },
+    includeLiveness = true,     // the default; false skips the step
+    confidenceThreshold = 90,   // optional, as above
+)
+```
+
+A pass advances on its own. A verdict that did not pass keeps the person on the
+step with **Try again** and **Continue anyway** — continuing carries
+`passed == false` through to `DeepIDVVerificationResult.liveness`, which is where
+you decide what it means. Anything that fails outright ends the flow.
+`includeLiveness = false` leaves `liveness` as `null`.
 
 ## Using the screens from a View-based app
 
@@ -153,7 +209,8 @@ class VerifyActivity : AppCompatActivity() {
 
 ## Camera and permissions
 
-The capture screens ask for `CAMERA` themselves. What happens next:
+The capture screens and the liveness check all ask for `CAMERA` themselves. What
+happens next:
 
 | What the person does | What you get |
 |---|---|
@@ -189,6 +246,10 @@ Every failure is a `DeepIDVException` carrying a `kind`:
 | `CAMERA_PERMISSION_DENIED` | Camera access was refused |
 | `CANCELLED` | The person backed out |
 | `CAPTURE_FAILED` | The camera produced no usable image |
+| `FACE_LIVENESS_PROVIDER_ERROR` | The liveness provider failed on its own terms — the face never matched the oval, the session timed out, the stream dropped. Not retryable; `cause` is kept |
+
+Opening a liveness session is billed per use, so it is the one call that can come
+back `INSUFFICIENT_FUNDS`.
 
 Retryable failures (`RATE_LIMIT`, `SERVICE_UNAVAILABLE`, `NETWORK`, `TIMEOUT`,
 5xx) are already retried with exponential backoff before they reach you.

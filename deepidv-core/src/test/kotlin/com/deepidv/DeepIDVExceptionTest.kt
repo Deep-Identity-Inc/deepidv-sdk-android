@@ -113,6 +113,28 @@ class DeepIDVExceptionTest {
     }
 
     @Test
+    fun `the liveness provider kind carries no status and keeps its cause`() {
+        val cause = IllegalStateException("socket closed")
+        val error = DeepIDVException.faceLivenessProviderError("Session timed out.", cause)
+
+        assertEquals(DeepIDVException.Kind.FACE_LIVENESS_PROVIDER_ERROR, error.kind)
+        assertEquals("face_liveness_provider_error", error.code)
+        assertEquals("Session timed out.", error.message)
+        assertNull(error.status)
+        assertEquals(cause, error.cause)
+        assertFalse(Retry.isRetryable(error))
+    }
+
+    @Test
+    fun `the liveness provider kind renders without a status`() {
+        val rendered = DeepIDVException.faceLivenessProviderError("Session timed out.").toString()
+
+        assertTrue(rendered.contains("kind=FACE_LIVENESS_PROVIDER_ERROR"))
+        assertTrue(rendered.contains("code=face_liveness_provider_error"))
+        assertFalse(rendered.contains("status="))
+    }
+
+    @Test
     fun `retryAfter is carried only by rate limit`() {
         assertEquals(12.seconds, DeepIDVException.rateLimit("slow", 12.seconds).retryAfter)
         assertNull(DeepIDVException.serviceUnavailable("down").retryAfter)

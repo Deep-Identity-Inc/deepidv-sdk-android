@@ -18,6 +18,10 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+        // The liveness credential types are built on java.time, which only
+        // arrives in the platform at API 26. Desugaring is what keeps minSdk 24
+        // honest now that those types are constructed on every check.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
@@ -74,6 +78,19 @@ dependencies {
     // camera binds its use cases to.
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+
+    // The liveness detector and the AWS credential types it is handed. The only
+    // third-party UI dependency the SDK takes, confined to three files under
+    // `ui/liveness/amplify`, and absent from the public surface.
+    implementation(libs.amplify.ui.liveness)
+
+    // Material3 comes with the detector but only at runtime, and its own screens
+    // read the ambient colour scheme. Declaring it here is what lets the one
+    // file that hosts the detector hand it deepidv's colours instead of
+    // Material's defaults.
+    implementation(libs.androidx.compose.material3)
+
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test.junit)

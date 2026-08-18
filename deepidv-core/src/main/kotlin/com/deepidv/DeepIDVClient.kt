@@ -4,6 +4,7 @@ import com.deepidv.internal.http.ApiClient
 import com.deepidv.internal.http.HttpTransport
 import com.deepidv.internal.http.OkHttpTransport
 import com.deepidv.internal.services.DocumentScanService
+import com.deepidv.internal.services.FaceLivenessService
 import com.deepidv.internal.services.IdentityVerifyService
 import com.deepidv.internal.upload.FileUploader
 
@@ -75,6 +76,33 @@ class DeepIDVClient internal constructor(
         type = type,
     )
 
+    /**
+     * Opens a face liveness session and returns the credentials the on-device
+     * detector needs to stream to it.
+     *
+     * Not part of the supported surface. A session on its own is of no use
+     * without the detector that consumes it, so the liveness check is offered as
+     * a screen rather than as a headless call, and this exists only because the
+     * screen lives in a different Gradle module.
+     */
+    @InternalDeepIDVApi
+    suspend fun createLivenessSession(): LivenessSession = makeFaceLivenessService().createSession()
+
+    /**
+     * Reads the verdict for a session opened by [createLivenessSession], waiting
+     * for it while the check is still resolving.
+     *
+     * Not part of the supported surface; see [createLivenessSession].
+     */
+    @InternalDeepIDVApi
+    suspend fun fetchLivenessResult(
+        livenessSessionId: String,
+        confidenceThreshold: Int? = null,
+    ): FaceLivenessResult = makeFaceLivenessService().fetchResult(
+        livenessSessionId = livenessSessionId,
+        confidenceThreshold = confidenceThreshold,
+    )
+
     /** Builds an API client bound to this client's config and transport. */
     internal fun makeApiClient(): ApiClient = ApiClient(config = config, transport = transport)
 
@@ -95,5 +123,10 @@ class DeepIDVClient internal constructor(
     internal fun makeIdentityVerifyService(): IdentityVerifyService = IdentityVerifyService(
         api = makeApiClient(),
         uploader = makeFileUploader(),
+    )
+
+    /** Builds the face liveness service on this client's transport. */
+    internal fun makeFaceLivenessService(): FaceLivenessService = FaceLivenessService(
+        api = makeApiClient(),
     )
 }
