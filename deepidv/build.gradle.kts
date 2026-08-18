@@ -26,6 +26,12 @@ android {
 
     testOptions {
         targetSdk = 37
+        unitTests {
+            // The capture models and the analyzers are plain Kotlin, but a few
+            // of their collaborators touch framework stubs on construction.
+            // Returning defaults keeps those calls from throwing in a JVM test.
+            isReturnDefaultValues = true
+        }
     }
 
     lint {
@@ -36,6 +42,10 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_11)
+        optIn.addAll(
+            "kotlin.time.ExperimentalTime",
+            "kotlinx.coroutines.ExperimentalCoroutinesApi",
+        )
     }
 }
 
@@ -52,6 +62,20 @@ dependencies {
     api(libs.androidx.compose.ui)
     api(libs.androidx.compose.foundation)
 
+    // The camera stack is an implementation detail: no CameraX type appears on
+    // the public surface, and the capture models only ever see the controller
+    // interface in front of it.
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+
+    // The permission launcher and the back handler, plus the lifecycle owner the
+    // camera binds its use cases to.
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

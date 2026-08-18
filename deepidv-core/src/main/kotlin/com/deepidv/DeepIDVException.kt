@@ -253,12 +253,18 @@ class DeepIDVException internal constructor(
             code = "cancelled_error",
         )
 
-        /** The camera produced no usable frame. */
-        fun captureFailed(message: String): DeepIDVException = DeepIDVException(
-            kind = Kind.CAPTURE_FAILED,
-            message = message,
-            code = "capture_failed_error",
-        )
+        /**
+         * The camera produced no usable frame. [cause] carries the underlying
+         * encoder or camera failure when there was one, so a capture that broke
+         * three layers down is still traceable from the error a host catches.
+         */
+        fun captureFailed(message: String, cause: Throwable? = null): DeepIDVException =
+            DeepIDVException(
+                kind = Kind.CAPTURE_FAILED,
+                message = message,
+                code = "capture_failed_error",
+                cause = cause,
+            )
     }
 }
 

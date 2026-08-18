@@ -1,0 +1,195 @@
+package com.deepidv.ui.capture.selfie
+
+import com.deepidv.DeepIDVException
+import com.deepidv.FileInput
+import com.deepidv.ui.capture.CameraController
+import com.deepidv.ui.capture.FakeCameraAuthorizer
+import com.deepidv.ui.capture.FakeCameraController
+import com.deepidv.ui.capture.failingEncoder
+import com.deepidv.ui.capture.framedFace
+import com.deepidv.ui.capture.image.StillEncoder
+import com.deepidv.ui.capture.noFace
+import com.deepidv.ui.capture.permission.AlwaysAuthorizedCamera
+import com.deepidv.ui.capture.permission.CameraAuthorizationStatus
+import com.deepidv.ui.capture.permission.CameraAuthorizer
+import com.deepidv.ui.capture.stubEncoder
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+
+private class ResultRecorder {
+    var result: Result<FileInput>? = null
+        private set
+    var count: Int = 0
+        private set
+
+    val record: (Result<FileInput>) -> Unit = { outcome ->
+        result = outcome
+        count++
+    }
+
+    fun error(): DeepIDVException {
+        val thrown = assertNotNull(result, "nothing was reported").exceptionOrNull()
+        return assertIs<DeepIDVException>(thrown)
+    }
+}
+
+class SelfieCaptureModelTest {
+
+    private fun TestScope.model(
+        controller: CameraController,
+        recorder: ResultRecorder,
+        encoder: StillEncoder = stubEncoder,
+        authorizer: CameraAuthorizer = AlwaysAuthorizedCamera,
+    ) = SelfieCaptureModel(
+        controller = controller,
+        evaluator = SyntheticFaceEvaluator(),
+        encoder = encoder,
+        authorizer = authorizer,
+        timeSource = testScheduler.timeSource,
+        scope = this,
+        onResult = recorder.record,
+    )
+
+    @Test
+    fun `a steady face is captured on its own`() = runTest {
+        val recorder = ResultRecorder()
+        val controller = FakeCameraController.ofFaces(List(30) { framedFace() })
+        val model = model(controller = controller, recorder = recorder)
+
+        model.run()
+        advanceUntilIdle()
+
+        assertIs<FileInput.Bytes>(recorder.result?.getOrNull())
+        assertTrue(controller.stopped)
+    }
+
+    @Test
+    fun `the warm-up holds auto-capture back even on a good frame`() = runTest {
+        val recorder = ResultRecorder()
+        val model = model(
+            controller = FakeCameraController.ofFaces(List(60) { framedFace() }),
+            recorder = recorder,
+        )
+
+        model.run()
+        // Well past the six good frames the streak needs, well short of the warm-up.
+        advanceTimeBy(1_000.milliseconds)
+
+        assertNull(recorder.result)
+        assertEquals(SelfieGuidance.HOLD_STEADY, model.state.value.guidance)
+    }
+
+    @Test
+    fun `an explicit press is not held back by the warm-up`() = runTest {
+        val recorder = ResultRecorder()
+        val model = model(
+            controller = FakeCameraController.ofFaces(List(60) { noFace }),
+            recorder = recorder,
+        )
+
+        model.run()
+        advanceTimeBy(300.milliseconds)
+        model.triggerManualCapture()
+        advanceTimeBy(300.milliseconds)
+
+        assertNotNull(recorder.result?.getOrNull())
+    }
+
+    @Test
+    fun `the manual shutter appears once auto-capture has had its chance`() = runTest {
+        val recorder = ResultRecorder()
+        val model = model(
+            controller = FakeCameraController.ofFaces(List(200) { noFace }),
+            recorder = recorder,
+        )
+
+        model.run()
+        advanceTimeBy(8_100.milliseconds)
+
+        assertTrue(model.state.value.manualShutterVisible)
+        assertNull(recorder.result)
+
+        model.triggerManualCapture()
+        advanceUntilIdle()
+
+        assertNotNull(recorder.result?.getOrNull())
+    }
+
+    @Test
+    fun `a camera that stops before anything is captured is a failure`() = runTest {
+        val recorder = ResultRecorder()
+        val model = model(
+            controller = FakeCameraController.ofFaces(List(5) { noFace }),
+            recorder = recorder,
+        )
+
+        model.run()
+        advanceUntilIdle()
+
+        assertEquals(DeepIDVException.Kind.CAPTURE_FAILED, recorder.error().kind)
+        assertEquals(
+            "The camera stopped before a selfie could be captured.",
+            recorder.error().message,
+        )
+    }
+
+    @Test
+    fun `a selfie that will not encode is a failure`() = runTest {
+        val recorder = ResultRecorder()
+        val model = model(
+            controller = FakeCameraController.ofFaces(List(40) { framedFace() }),
+            recorder = recorder,
+            encoder = failingEncoder,
+        )
+
+        model.run()
+        advanceUntilIdle()
+
+        assertEquals("Unable to process the selfie.", recorder.error().message)
+    }
+
+    @Test
+    fun `refused camera access never opens the camera`() = runTest {
+        val recorder = ResultRecorder()
+        val controller = FakeCameraController.ofFaces(List(40) { framedFace() })
+        val model = model(
+            controller = controller,
+            recorder = recorder,
+            authorizer = FakeCameraAuthorizer(CameraAuthorizationStatus.DENIED),
+        )
+
+        model.run()
+        advanceUntilIdle()
+
+        assertEquals(DeepIDVException.Kind.CAMERA_PERMISSION_DENIED, recorder.error().kind)
+        assertEquals("Camera access is required to take a selfie.", recorder.error().message)
+        assertTrue(model.state.value.permissionDenied)
+        assertTrue(!controller.started)
+    }
+
+    @Test
+    fun `cancelling ends the capture once and for good`() = runTest {
+        val recorder = ResultRecorder()
+        val controller = FakeCameraController.ofFaces(List(200) { framedFace() })
+        val model = model(controller = controller, recorder = recorder)
+
+        model.run()
+        advanceTimeBy(300.milliseconds)
+        model.cancel()
+        model.cancel()
+        advanceUntilIdle()
+
+        assertEquals(1, recorder.count)
+        assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
+        assertTrue(controller.stopped)
+    }
+}

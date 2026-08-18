@@ -4,6 +4,7 @@ import com.deepidv.internal.http.Echo
 import com.deepidv.internal.http.HttpTransportStub
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.runTest
@@ -55,5 +56,34 @@ class DeepIDVClientTest {
 
         assertEquals(listOf("key-0"), keys)
         assertEquals(2, transport.callCount)
+    }
+
+    @Test
+    fun `scanDocument rejects an unreadable input before opening a socket`() = runTest {
+        val transport = HttpTransportStub()
+        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
+
+        val error = assertFailsWith<DeepIDVException> {
+            client.scanDocument(front = FileInput.Base64("not base64 %%%"))
+        }
+
+        assertEquals(DeepIDVException.Kind.VALIDATION, error.kind)
+        assertEquals(0, transport.callCount)
+    }
+
+    @Test
+    fun `verifyIdentity rejects an unreadable input before opening a socket`() = runTest {
+        val transport = HttpTransportStub()
+        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
+
+        val error = assertFailsWith<DeepIDVException> {
+            client.verifyIdentity(
+                documentFront = FileInput.Bytes(ByteArray(0)),
+                selfie = FileInput.Bytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())),
+            )
+        }
+
+        assertEquals(DeepIDVException.Kind.VALIDATION, error.kind)
+        assertEquals(0, transport.callCount)
     }
 }
