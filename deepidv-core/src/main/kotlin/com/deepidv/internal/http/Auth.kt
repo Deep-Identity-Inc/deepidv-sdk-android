@@ -29,4 +29,26 @@ internal object Auth {
         val cleanPath = path.removePrefix("/")
         return if (cleanPath.isEmpty()) cleanBase else "$cleanBase/$cleanPath"
     }
+
+    /**
+     * Percent-encodes one path segment.
+     *
+     * Hand-rolled rather than taken from `URLEncoder`, which encodes for a query
+     * string and would turn a space into a `+` in the middle of a path. Only the
+     * unreserved set survives; everything else goes out as the UTF-8 bytes it
+     * encodes to, so an id carrying a slash can never open a path of its own.
+     */
+    fun encodePathSegment(segment: String): String = buildString {
+        segment.encodeToByteArray().forEach { byte ->
+            val char = byte.toInt().toChar()
+            if (byte >= 0 && (char.isLetterOrDigit() || char in UNRESERVED_PUNCTUATION)) {
+                append(char)
+            } else {
+                append('%').append(HEX[(byte.toInt() shr 4) and 0xF]).append(HEX[byte.toInt() and 0xF])
+            }
+        }
+    }
+
+    private const val UNRESERVED_PUNCTUATION = "-._~"
+    private const val HEX = "0123456789ABCDEF"
 }

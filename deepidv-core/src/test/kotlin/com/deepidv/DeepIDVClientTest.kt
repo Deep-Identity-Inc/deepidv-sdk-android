@@ -4,6 +4,12 @@ package com.deepidv
 
 import com.deepidv.internal.http.Echo
 import com.deepidv.internal.http.HttpTransportStub
+import com.deepidv.internal.services.workflow.createSessionBody
+import com.deepidv.internal.services.workflow.executionStateBody
+import com.deepidv.internal.services.workflow.idVerificationEnvelope
+import com.deepidv.internal.services.workflow.livenessCompleteEnvelope
+import com.deepidv.internal.services.workflow.livenessStartEnvelope
+import com.deepidv.internal.services.workflow.testUser
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -144,5 +150,86 @@ class DeepIDVClientTest {
 
         assertEquals(DeepIDVException.Kind.VALIDATION, error.kind)
         assertEquals(0, transport.callCount)
+    }
+
+    @Test
+    fun `createWorkflowSession routes through the injected transport`() = runTest {
+        val transport = HttpTransportStub().enqueue(200, createSessionBody)
+        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
+
+        val session = client.createWorkflowSession(workflowId = "wf-42", user = testUser)
+
+        assertEquals("sess-1", session.sessionId)
+        assertEquals(2, session.steps.size)
+        assertEquals(apiKey, transport.onlyRequest.headers["x-api-key"])
+    }
+
+    @Test
+    fun `fetchWorkflowState routes through the injected transport`() = runTest {
+        val transport = HttpTransportStub().enqueue(200, executionStateBody)
+        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
+
+        val state = client.fetchWorkflowState("sess-1")
+
+        assertEquals(1, state.currentStep)
+        assertTrue(transport.onlyRequest.url.endsWith("/v1/sessions/sess-1/workflow"))
+    }
+
+    @Test
+    fun `startWorkflowSession routes through the injected transport`() = runTest {
+        val transport = HttpTransportStub().enqueue(200, executionStateBody)
+        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
+
+        val state = client.startWorkflowSession("sess-1")
+
+        assertEquals(SessionStatus.STARTED, state.status)
+        assertTrue(transport.onlyRequest.url.endsWith("/v1/sessions/sess-1/workflow/start"))
+    }
+
+    @Test
+    fun `the opt-in step methods route through the injected transport`() = runTest {
+        val submitted = HttpTransportStub().enqueue(200, idVerificationEnvelope)
+        val started = HttpTransportStub().enqueue(200, livenessStartEnvelope)
+        val completed = HttpTransportStub().enqueue(200, livenessCompleteEnvelope())
+        fun client(transport: HttpTransportStub) =
+            DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
+
+        val idResult = client(submitted).submitIdVerificationStep(
+            sessionId = "sess-1",
+            submission = IdVerificationSubmission(
+                documentType = "passport",
+                uploads = mapOf(SessionUploadSlot.ID_FRONT to "key-front"),
+            ),
+        )
+        val startResult = client(started).startFaceLivenessStep("sess-1")
+        val completeResult = client(completed).completeFaceLivenessStep("sess-1")
+
+        assertEquals(WorkflowStepId.ID_VERIFICATION, idResult.stepId)
+        assertEquals("live-1", startResult.payload.liveness.livenessSessionId)
+        assertTrue(completeResult.payload.liveness.passed)
+        assertTrue(
+            submitted.onlyRequest.url.endsWith("/v1/sessions/sess-1/steps/ID_VERIFICATION"),
+            submitted.onlyRequest.url,
+        )
+    }
+
+    @Test
+    fun `uploadSessionFiles routes through the injected transport`() = runTest {
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        val transport = HttpTransportStub()
+            .enqueue(
+                200,
+                """{"signed_urls":[{"file_key":"key-1","upload_type":"id_front","upload_url":"https://s3.example.com/0"}]}""",
+            )
+            .enqueue(200, "")
+        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
+
+        val keys = client.uploadSessionFiles(
+            sessionId = "sess-1",
+            files = mapOf(SessionUploadSlot.ID_FRONT to FileInput.Bytes(jpeg)),
+        )
+
+        assertEquals(mapOf(SessionUploadSlot.ID_FRONT to "key-1"), keys)
+        assertEquals(2, transport.callCount)
     }
 }

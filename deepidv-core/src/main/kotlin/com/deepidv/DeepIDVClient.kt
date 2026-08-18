@@ -6,7 +6,15 @@ import com.deepidv.internal.http.OkHttpTransport
 import com.deepidv.internal.services.DocumentScanService
 import com.deepidv.internal.services.FaceLivenessService
 import com.deepidv.internal.services.IdentityVerifyService
+import com.deepidv.internal.services.workflow.WorkflowService
+import com.deepidv.internal.services.workflow.steps.completeFaceLiveness
+import com.deepidv.internal.services.workflow.steps.startFaceLiveness
+import com.deepidv.internal.services.workflow.steps.submitIdVerification
 import com.deepidv.internal.upload.FileUploader
+import com.deepidv.internal.upload.PresignedPutClient
+import com.deepidv.internal.upload.SessionUploader
+import kotlin.random.Random
+import kotlinx.coroutines.delay
 
 /**
  * Build with your API key - or a full [DeepIDVConfig] - and hold onto it;
@@ -103,6 +111,101 @@ class DeepIDVClient internal constructor(
         confidenceThreshold = confidenceThreshold,
     )
 
+    /**
+     * Opens a workflow session and returns the plan the server drew up for it.
+     *
+     * A session opened here is headless: no hosted page, no invite email. The
+     * plan says which steps this workflow runs, what each of them needs, and
+     * which one to start on — hand it to `DeepIDVWorkflowScreen` and it runs
+     * itself, or drive it yourself from the state.
+     *
+     * @param workflowId the workflow to run.
+     * @param user the person being verified. Field formats are validated by the
+     *   server, so a malformed one comes back as a [DeepIDVException.Kind.VALIDATION].
+     * @param expiresInHours how long the session stays usable, 1–8760. Leave it
+     *   `null` for the workflow's own default.
+     */
+    suspend fun createWorkflowSession(
+        workflowId: String,
+        user: WorkflowUser,
+        expiresInHours: Int? = null,
+    ): WorkflowSession = makeWorkflowService().createSession(
+        workflowId = workflowId,
+        user = user,
+        expiresInHours = expiresInHours,
+    )
+
+    /**
+     * Reads where a workflow run currently stands.
+     *
+     * Read-only and safe to poll. This is the authority on the run: which step is
+     * current, how each one went, and how many attempts are left.
+     *
+     * @throws DeepIDVException with [DeepIDVException.Kind.NOT_FOUND] when there
+     *   is no such session, or when the session is not a workflow run.
+     */
+    suspend fun fetchWorkflowState(sessionId: String): WorkflowExecutionState =
+        makeWorkflowService().fetchState(sessionId)
+
+    /**
+     * Takes over a session your backend created, and returns the same state a
+     * read would.
+     *
+     * Validates rather than mutates, so it is safely repeatable until the first
+     * step is submitted. A session that has already been started comes back as a
+     * [DeepIDVException.Kind.CONFLICT] — there is nothing to take over.
+     */
+    suspend fun startWorkflowSession(sessionId: String): WorkflowExecutionState =
+        makeWorkflowService().startRun(sessionId)
+
+    /**
+     * Submits an ID-verification step.
+     *
+     * Not part of the supported surface. Step submission is only meaningful
+     * alongside the capture UI that produced the images, so the workflow runner
+     * is offered as a screen rather than as a headless call, and this exists only
+     * because that screen lives in a different Gradle module.
+     */
+    @InternalDeepIDVApi
+    suspend fun submitIdVerificationStep(
+        sessionId: String,
+        submission: IdVerificationSubmission,
+    ): StepSubmissionResult<EmptyStepPayload> =
+        makeWorkflowService().submitIdVerification(sessionId, submission)
+
+    /**
+     * Mints the liveness session a workflow's challenge streams against.
+     *
+     * Not part of the supported surface; see [submitIdVerificationStep].
+     */
+    @InternalDeepIDVApi
+    suspend fun startFaceLivenessStep(sessionId: String): StepSubmissionResult<LivenessStartPayload> =
+        makeWorkflowService().startFaceLiveness(sessionId)
+
+    /**
+     * Reads back the verdict for a workflow's liveness challenge, waiting for it
+     * while the score is still resolving.
+     *
+     * Not part of the supported surface; see [submitIdVerificationStep].
+     */
+    @InternalDeepIDVApi
+    suspend fun completeFaceLivenessStep(
+        sessionId: String,
+    ): StepSubmissionResult<LivenessCompletePayload> =
+        makeWorkflowService().completeFaceLiveness(sessionId)
+
+    /**
+     * Uploads a session's images into their named slots and returns the key the
+     * server filed each one under.
+     *
+     * Not part of the supported surface; see [submitIdVerificationStep].
+     */
+    @InternalDeepIDVApi
+    suspend fun uploadSessionFiles(
+        sessionId: String,
+        files: Map<SessionUploadSlot, FileInput>,
+    ): Map<SessionUploadSlot, String> = makeSessionUploader().upload(sessionId, files)
+
     /** Builds an API client bound to this client's config and transport. */
     internal fun makeApiClient(): ApiClient = ApiClient(config = config, transport = transport)
 
@@ -128,5 +231,21 @@ class DeepIDVClient internal constructor(
     /** Builds the face liveness service on this client's transport. */
     internal fun makeFaceLivenessService(): FaceLivenessService = FaceLivenessService(
         api = makeApiClient(),
+    )
+
+    /** Builds the workflow service on this client's transport. */
+    internal fun makeWorkflowService(): WorkflowService = WorkflowService(
+        api = makeApiClient(),
+    )
+
+    /** Builds the session uploader on this client's transport. */
+    internal fun makeSessionUploader(): SessionUploader = SessionUploader(
+        api = makeApiClient(),
+        putClient = PresignedPutClient(
+            config = config,
+            transport = transport,
+            sleeper = { delay(it) },
+            jitter = { Random.Default.nextDouble() },
+        ),
     )
 }
