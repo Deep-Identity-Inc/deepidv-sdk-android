@@ -25,6 +25,7 @@ import com.deepidv.ui.capture.selfie.AndroidFaceFrameEvaluator
 import com.deepidv.ui.capture.selfie.SelfieCaptureModel
 import com.deepidv.ui.capture.selfie.SelfieOverlay
 import com.deepidv.ui.theme.DeepIDVThemeProvider
+import kotlinx.coroutines.Dispatchers
 
 /**
  * Takes a selfie for identity verification.
@@ -66,6 +67,9 @@ fun SelfieCaptureScreen(
             encoder = JpegStillEncoder(),
             authorizer = authorizer,
             scope = scope,
+            // Face detection is real work per frame; it runs off the UI thread
+            // and only the resulting numbers come back to it.
+            analysisContext = Dispatchers.Default,
             onResult = { result -> latestOnResult(result) },
         )
     }
@@ -85,9 +89,12 @@ fun SelfieCaptureScreen(
                 onManualCapture = model::triggerManualCapture,
                 onCancel = model::cancel,
                 onOpenSettings = { openAppSettings(context) },
+                finished = state.finished,
             )
 
-            BackHandler { model.cancel() }
+            // Once the result is out there is nothing left to cancel; back goes
+            // to the host, which is the only party that can move on from here.
+            BackHandler(enabled = !state.finished) { model.cancel() }
 
             DisposableEffect(model) {
                 onDispose { model.dispose() }

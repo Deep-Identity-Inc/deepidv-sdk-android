@@ -335,4 +335,62 @@ class DocumentCaptureModelTest {
         assertEquals("Flip your document and scan the back", model.instructionText)
         assertEquals("Back of your ID", model.sideLabel)
     }
+
+    @Test
+    fun `a manual press during the flip window is honoured, not held for the gate`() = runTest {
+        val recorder = ResultRecorder()
+        // The document never leaves the guide, so auto-capture of the back would
+        // wait out the whole grace period; the person presses instead.
+        val model = model(
+            controller = FakeCameraController.ofQualities(steadyFrames(200)),
+            recorder = recorder,
+        )
+
+        model.run()
+        advanceTimeBy(3_500.milliseconds)
+        assertEquals(DocumentCaptureModel.Phase.CAPTURING_BACK, model.state.value.phase)
+
+        model.triggerManualCapture()
+        // Long enough for the next frame plus the side-captured beat, but well
+        // inside the grace period the gate would otherwise have waited out.
+        advanceTimeBy(1_200.milliseconds)
+
+        assertEquals(DocumentCaptureModel.Phase.PROCESSING, model.state.value.phase)
+        advanceUntilIdle()
+        assertEquals("scanned", recorder.result?.getOrNull())
+    }
+
+    @Test
+    fun `a prompt that fails is treated as a refusal rather than escaping the loop`() = runTest {
+        val recorder = ResultRecorder()
+        val authorizer = object : CameraAuthorizer {
+            override fun status() = CameraAuthorizationStatus.NOT_DETERMINED
+            override suspend fun request(): Boolean = throw IllegalStateException("no activity")
+        }
+        val controller = FakeCameraController.ofQualities(steadyFrames())
+        val model = model(controller = controller, recorder = recorder, authorizer = authorizer)
+
+        model.run()
+        advanceUntilIdle()
+
+        assertEquals(DeepIDVException.Kind.CAMERA_PERMISSION_DENIED, recorder.error().kind)
+        assertTrue(model.state.value.permissionDenied)
+        assertFalse(controller.started)
+    }
+
+    @Test
+    fun `the state says when the result is out`() = runTest {
+        val recorder = ResultRecorder()
+        val model = model(
+            controller = FakeCameraController.ofQualities(steadyFrames(200)),
+            recorder = recorder,
+        )
+
+        model.run()
+        advanceTimeBy(500.milliseconds)
+        assertFalse(model.state.value.finished)
+
+        model.cancel()
+        assertTrue(model.state.value.finished)
+    }
 }

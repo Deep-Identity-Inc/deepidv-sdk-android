@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.deepidv.CaptureMode
+import com.deepidv.DeepIDVException
 import com.deepidv.DocumentType
 import com.deepidv.FileInput
 import com.deepidv.ui.capture.camerax.CameraPreview
@@ -32,6 +33,7 @@ import com.deepidv.ui.capture.permission.openAppSettings
 import com.deepidv.ui.capture.permission.rememberCameraAuthorizer
 import com.deepidv.ui.theme.DeepIDVTheme
 import com.deepidv.ui.theme.DeepIDVThemeProvider
+import kotlinx.coroutines.Dispatchers
 
 /**
  * Advice, then the camera, then whatever the caller wants done with the images.
@@ -57,10 +59,20 @@ internal fun <Output> DocumentCaptureFlow(
     // overlay would burn through the auto-capture timeout on frames nobody was
     // looking at, and offer a manual shutter before the person had aimed.
     var started by remember { mutableStateOf(false) }
+    // Backing out of the intro is as much a cancellation as backing out of the
+    // camera, and it is reported once: after that, back belongs to the host.
+    var cancelledAtIntro by remember { mutableStateOf(false) }
+    val latestOnResult by rememberUpdatedState(onResult)
 
     DeepIDVThemeProvider {
         if (!started) {
-            DocumentScanIntro(onStart = { started = true }, modifier = modifier)
+            BackHandler(enabled = !cancelledAtIntro) {
+                cancelledAtIntro = true
+                latestOnResult(
+                    Result.failure(DeepIDVException.cancelled("Document scanning was cancelled.")),
+                )
+            }
+            DocumentScanIntro(onStart = { if (!cancelledAtIntro) started = true }, modifier = modifier)
         } else {
             DocumentCaptureStage(
                 documentType = documentType,
@@ -118,6 +130,9 @@ private fun <Output> DocumentCaptureStage(
                 authorizer = authorizer,
                 guide = guide,
                 scope = scope,
+                // The edge scan is real work per frame; it runs off the UI thread
+                // and only the resulting numbers come back to it.
+                analysisContext = Dispatchers.Default,
                 complete = { front, back, type -> latestComplete(front, back, type) },
                 onResult = { result -> latestOnResult(result) },
             )
@@ -125,6 +140,8 @@ private fun <Output> DocumentCaptureStage(
         val state by model.state.collectAsState()
 
         LaunchedEffect(model) { model.run() }
+        // The model outlives recomposition, so a resize has to be pushed to it.
+        LaunchedEffect(model, guide) { model.updateGuide(guide) }
 
         CameraPreview(controller = controller, modifier = Modifier.matchParentSize())
 
@@ -140,9 +157,12 @@ private fun <Output> DocumentCaptureStage(
             onManualCapture = model::triggerManualCapture,
             onCancel = model::cancel,
             onOpenSettings = { openAppSettings(context) },
+            finished = state.finished,
         )
 
-        BackHandler { model.cancel() }
+        // Once the result is out there is nothing left to cancel; back goes to
+        // the host, which is the only party that can move on from here.
+        BackHandler(enabled = !state.finished) { model.cancel() }
 
         // Leaving composition is the host navigating away, not the person
         // cancelling: shut the camera down and report nothing, because nobody is

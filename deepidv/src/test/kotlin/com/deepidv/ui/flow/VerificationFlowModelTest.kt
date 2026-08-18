@@ -7,10 +7,12 @@ import com.deepidv.FileInput
 import com.deepidv.IdentityVerifyResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -187,6 +189,31 @@ class VerificationFlowModelTest {
         model.cancel()
         model.cancel()
 
+        assertEquals(1, recorder.count)
+        assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
+    }
+
+    @Test
+    fun `cancelling while verifying abandons the request and reports once`() = runTest {
+        val recorder = ResultRecorder()
+        var verifyCompleted = false
+        val model = model(recorder, verify = {
+            delay(5_000)
+            verifyCompleted = true
+            verdict
+        })
+
+        model.selectType(DocumentType.PASSPORT)
+        model.documentCaptured(front = image(), back = null)
+        model.selfieCaptured(image())
+        assertEquals(VerificationFlowModel.Step.VERIFYING, model.step.value)
+        assertFalse(model.finished.value)
+
+        model.cancel()
+        advanceUntilIdle()
+
+        assertTrue(model.finished.value)
+        assertFalse(verifyCompleted, "the verify call should have been cancelled")
         assertEquals(1, recorder.count)
         assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
     }

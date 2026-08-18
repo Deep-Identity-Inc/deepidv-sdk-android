@@ -62,6 +62,12 @@ internal fun CaptureOverlay(
     onCancel: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Whether the result has already been reported. The close affordance is
+     * withdrawn then: cancelling is no longer possible, and a button that does
+     * nothing is worse than none — the host owns what happens next.
+     */
+    finished: Boolean = false,
 ) {
     val inset = DeepIDVTheme.spacing.lg
     val scrimColor = DeepIDVTheme.colors.grey.s900.copy(alpha = CAPTURE_SCRIM_ALPHA)
@@ -129,7 +135,9 @@ internal fun CaptureOverlay(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(DeepIDVTheme.spacing.lg),
             ) {
-                CaptureCloseButton(onCancel = onCancel, modifier = Modifier.align(Alignment.Start))
+                if (!finished) {
+                    CaptureCloseButton(onCancel = onCancel, modifier = Modifier.align(Alignment.Start))
+                }
                 CaptureInstruction(instruction = instruction, sideLabel = sideLabel)
             }
 

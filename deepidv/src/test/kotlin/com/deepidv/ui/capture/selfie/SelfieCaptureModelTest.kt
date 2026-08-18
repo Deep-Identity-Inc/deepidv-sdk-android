@@ -191,5 +191,25 @@ class SelfieCaptureModelTest {
         assertEquals(1, recorder.count)
         assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
         assertTrue(controller.stopped)
+        assertTrue(model.state.value.finished)
+    }
+
+    @Test
+    fun `a prompt that fails is treated as a refusal rather than escaping the loop`() = runTest {
+        val recorder = ResultRecorder()
+        val authorizer = object : CameraAuthorizer {
+            override fun status() = CameraAuthorizationStatus.NOT_DETERMINED
+            override suspend fun request(): Boolean = throw IllegalStateException("no activity")
+        }
+        val controller = FakeCameraController.ofFaces(List(30) { framedFace() })
+        val model = model(controller = controller, recorder = recorder, authorizer = authorizer)
+
+        model.run()
+        advanceUntilIdle()
+
+        assertEquals(DeepIDVException.Kind.CAMERA_PERMISSION_DENIED, recorder.error().kind)
+        assertTrue(model.state.value.permissionDenied)
+        assertTrue(model.state.value.finished)
+        assertTrue(!controller.started)
     }
 }

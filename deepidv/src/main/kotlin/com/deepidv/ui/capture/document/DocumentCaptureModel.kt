@@ -10,6 +10,8 @@ import com.deepidv.ui.capture.image.StillEncoder
 import com.deepidv.ui.capture.permission.AlwaysAuthorizedCamera
 import com.deepidv.ui.capture.permission.CameraAuthorizationStatus
 import com.deepidv.ui.capture.permission.CameraAuthorizer
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The document capture state machine.
@@ -44,9 +47,15 @@ internal class DocumentCaptureModel<Output>(
     private val encoder: StillEncoder,
     private val authorizer: CameraAuthorizer = AlwaysAuthorizedCamera,
     private val tunables: DocumentCaptureTunables = DocumentCaptureTunables(),
-    private val guide: GuideRect,
+    guide: GuideRect,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val scope: CoroutineScope,
+    /**
+     * Where the per-frame measuring and the image encoding run. The screen passes
+     * a background dispatcher so the edge scan never blocks the UI thread; tests
+     * leave it empty so everything stays on the test scheduler.
+     */
+    private val analysisContext: CoroutineContext = EmptyCoroutineContext,
     private val complete: suspend (front: FileInput, back: FileInput?, type: DocumentType) -> Output,
     private val onResult: (Result<Output>) -> Unit,
 ) {
@@ -76,10 +85,18 @@ internal class DocumentCaptureModel<Output>(
         val holdProgress: Float = 0f,
         /** Whether the just-captured-a-side confirmation is showing. */
         val showSideCaptured: Boolean = false,
+        /**
+         * Whether the result has been reported. Nothing further can happen: the
+         * screen should stop intercepting back and let the host move on.
+         */
+        val finished: Boolean = false,
     )
 
     /** One side or two. Taken from the document type unless the caller overrode it. */
     private val captureMode: CaptureMode = captureMode ?: documentType.captureMode
+
+    /** The cut-out being measured against; replaced by [updateGuide] when the screen resizes. */
+    private var guide: GuideRect = guide
 
     private val analyzer = DocumentCaptureAnalyzer(documentType, tunables)
 
@@ -134,6 +151,14 @@ internal class DocumentCaptureModel<Output>(
     fun triggerManualCapture() {
         if (finished || cancelled) return
         manualRequested = true
+    }
+
+    /**
+     * Replaces the guide rectangle, for when the surface it was measured on
+     * changes shape under a running capture. Takes effect from the next frame.
+     */
+    fun updateGuide(guide: GuideRect) {
+        this.guide = guide
     }
 
     /** Ends the capture as a cancellation, which is not a failure. */
@@ -201,7 +226,19 @@ internal class DocumentCaptureModel<Output>(
 
     private suspend fun onFrame(frame: CameraFrame) {
         if (finished || cancelled) return
-        val quality = evaluator.quality(frame, documentType, guide)
+
+        // A manual press is a decision, and it does not wait on the flip gate
+        // either: the person has said the back is in frame, so it is.
+        if (manualRequested) {
+            manualRequested = false
+            backArmed = true
+            captureSide(frame)
+            return
+        }
+
+        val guide = guide
+        val quality = withContext(analysisContext) { evaluator.quality(frame, documentType, guide) }
+        if (finished || cancelled) return
 
         if (!backArmed) {
             if (!quality.documentDetected || backArmDeadline?.hasPassedNow() == true) {
@@ -216,10 +253,6 @@ internal class DocumentCaptureModel<Output>(
 
     /** Whether this frame should be taken, updating the guidance shown either way. */
     private fun shouldCapture(quality: CaptureQuality): Boolean {
-        if (manualRequested) {
-            manualRequested = false
-            return true
-        }
         return when (val decision = analyzer.evaluate(quality)) {
             is CaptureDecision.Capture -> dwellElapsed()
             is CaptureDecision.Guide -> {
@@ -258,7 +291,7 @@ internal class DocumentCaptureModel<Output>(
         }
 
         val image = try {
-            encoder.encode(still)
+            withContext(analysisContext) { encoder.encode(still) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -275,13 +308,15 @@ internal class DocumentCaptureModel<Output>(
 
         if (!isFinalSide) {
             frontImage = image
+            // Armed before the confirmation beat, not after: the grace period is
+            // measured from the shutter, and the beat is part of it.
+            backArmed = false
+            backArmDeadline = timeSource.markNow() + tunables.flipGracePeriod
             confirmSideCaptured()
             _state.update { it.copy(phase = Phase.CAPTURING_BACK, guidance = null, holdProgress = 0f) }
             manualRequested = false
             dwellStart = null
             analyzer.reset()
-            backArmed = false
-            backArmDeadline = timeSource.markNow() + tunables.flipGracePeriod
             restartShutterTimer()
             return
         }
@@ -341,7 +376,7 @@ internal class DocumentCaptureModel<Output>(
     private suspend fun ensureAuthorized(): Boolean {
         val granted = when (authorizer.status()) {
             CameraAuthorizationStatus.AUTHORIZED -> true
-            CameraAuthorizationStatus.NOT_DETERMINED -> authorizer.request()
+            CameraAuthorizationStatus.NOT_DETERMINED -> requestOrDeny()
             CameraAuthorizationStatus.DENIED -> false
         }
         if (granted) return true
@@ -357,13 +392,26 @@ internal class DocumentCaptureModel<Output>(
         return false
     }
 
+    /**
+     * Asks for the permission, treating a prompt that fails as a refusal: the
+     * person was not asked, so the camera cannot be opened, and that has to
+     * surface as a result rather than escape the capture loop.
+     */
+    private suspend fun requestOrDeny(): Boolean = try {
+        authorizer.request()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        false
+    }
+
     /** Reports the outcome, at most once for the life of the model. */
     private fun finish(result: Result<Output>) {
         if (finished) return
         finished = true
         shutterTimer?.cancel()
         shutterTimer = null
-        _state.update { it.copy(holdProgress = 0f) }
+        _state.update { it.copy(holdProgress = 0f, finished = true) }
         onResult(result)
     }
 }

@@ -8,6 +8,8 @@ import com.deepidv.ui.capture.image.StillEncoder
 import com.deepidv.ui.capture.permission.AlwaysAuthorizedCamera
 import com.deepidv.ui.capture.permission.CameraAuthorizationStatus
 import com.deepidv.ui.capture.permission.CameraAuthorizer
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The selfie capture state machine.
@@ -37,6 +40,12 @@ internal class SelfieCaptureModel(
     private val tunables: SelfieCaptureTunables = SelfieCaptureTunables(),
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val scope: CoroutineScope,
+    /**
+     * Where face detection and the image encoding run. The screen passes a
+     * background dispatcher so the detector never blocks the UI thread; tests
+     * leave it empty so everything stays on the test scheduler.
+     */
+    private val analysisContext: CoroutineContext = EmptyCoroutineContext,
     private val onResult: (Result<FileInput>) -> Unit,
 ) {
 
@@ -48,6 +57,11 @@ internal class SelfieCaptureModel(
         val manualShutterVisible: Boolean = false,
         /** Whether camera access was refused. */
         val permissionDenied: Boolean = false,
+        /**
+         * Whether the result has been reported. Nothing further can happen: the
+         * screen should stop intercepting back and let the host move on.
+         */
+        val finished: Boolean = false,
     )
 
     private val analyzer = SelfieCaptureAnalyzer(tunables)
@@ -143,16 +157,19 @@ internal class SelfieCaptureModel(
 
     private suspend fun onFrame(frame: CameraFrame) {
         if (finished || cancelled) return
-        if (!shouldCapture(frame)) return
+        if (manualRequested) {
+            manualRequested = false
+            capture(frame)
+            return
+        }
+        val quality = withContext(analysisContext) { evaluator.quality(frame) }
+        if (finished || cancelled) return
+        if (!shouldCapture(quality)) return
         capture(frame)
     }
 
-    private fun shouldCapture(frame: CameraFrame): Boolean {
-        if (manualRequested) {
-            manualRequested = false
-            return true
-        }
-        return when (val decision = analyzer.evaluate(evaluator.quality(frame))) {
+    private fun shouldCapture(quality: FaceQuality): Boolean {
+        return when (val decision = analyzer.evaluate(quality)) {
             is SelfieCaptureDecision.Capture -> {
                 // Framed correctly, but still inside the warm-up. Keep showing the
                 // hold-steady hint rather than a new one: nothing is wrong, and
@@ -183,7 +200,7 @@ internal class SelfieCaptureModel(
         controller.stop()
 
         val image = try {
-            encoder.encode(still)
+            withContext(analysisContext) { encoder.encode(still) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -197,7 +214,7 @@ internal class SelfieCaptureModel(
     private suspend fun ensureAuthorized(): Boolean {
         val granted = when (authorizer.status()) {
             CameraAuthorizationStatus.AUTHORIZED -> true
-            CameraAuthorizationStatus.NOT_DETERMINED -> authorizer.request()
+            CameraAuthorizationStatus.NOT_DETERMINED -> requestOrDeny()
             CameraAuthorizationStatus.DENIED -> false
         }
         if (granted) return true
@@ -213,12 +230,26 @@ internal class SelfieCaptureModel(
         return false
     }
 
+    /**
+     * Asks for the permission, treating a prompt that fails as a refusal: the
+     * person was not asked, so the camera cannot be opened, and that has to
+     * surface as a result rather than escape the capture loop.
+     */
+    private suspend fun requestOrDeny(): Boolean = try {
+        authorizer.request()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        false
+    }
+
     /** Reports the outcome, at most once for the life of the model. */
     private fun finish(result: Result<FileInput>) {
         if (finished) return
         finished = true
         shutterTimer?.cancel()
         shutterTimer = null
+        _state.update { it.copy(finished = true) }
         onResult(result)
     }
 }

@@ -43,12 +43,13 @@ fun DeepIDVVerificationFlow(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val latestClient by rememberUpdatedState(client)
     val latestOnResult by rememberUpdatedState(onResult)
     val model = remember {
         VerificationFlowModel(
             scope = scope,
             verify = { front, back, selfie, type ->
-                client.verifyIdentity(
+                latestClient.verifyIdentity(
                     documentFront = front,
                     documentBack = back,
                     selfie = selfie,
@@ -59,12 +60,13 @@ fun DeepIDVVerificationFlow(
         )
     }
     val step by model.step.collectAsState()
+    val finished by model.finished.collectAsState()
 
     DeepIDVThemeProvider {
         Box(modifier.fillMaxSize()) {
             when (step) {
                 VerificationFlowModel.Step.SELECT_TYPE -> {
-                    BackHandler { model.cancel() }
+                    BackHandler(enabled = !finished) { model.cancel() }
                     DocumentTypePicker(
                         availableTypes = DocumentType.pickable,
                         heading = "Select your verification method",
@@ -99,7 +101,7 @@ fun DeepIDVVerificationFlow(
                 }
 
                 VerificationFlowModel.Step.VERIFYING -> {
-                    BackHandler { model.cancel() }
+                    BackHandler(enabled = !finished) { model.cancel() }
                     FlowProgress(message = "Verifying your identity…")
                 }
             }

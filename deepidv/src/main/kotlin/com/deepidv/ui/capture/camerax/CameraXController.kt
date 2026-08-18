@@ -115,11 +115,14 @@ internal class CameraXController(
     override suspend fun start() {
         try {
             val cameraProvider = awaitProvider()
+            // Remembered before binding, not after: if the collector is cancelled
+            // while the bind is in flight the binding still lands, and stop() has
+            // to know there is something to unbind.
+            provider = cameraProvider
             withContext(Dispatchers.Main) {
                 cameraProvider.unbindAll()
                 cameraProvider.bindToLifecycle(lifecycleOwner, lens, preview, analysis, imageCapture)
             }
-            provider = cameraProvider
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -141,24 +144,26 @@ internal class CameraXController(
             analysisExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
-                    val rotation = image.imageInfo.rotationDegrees
-                    val jpeg = try {
-                        image.planes[0].buffer.let { buffer ->
-                            ByteArray(buffer.remaining()).also { buffer.get(it) }
+                    // Everything that can throw sits inside the one guard, so the
+                    // continuation is always resumed exactly once.
+                    val frame = try {
+                        val rotation = image.imageInfo.rotationDegrees
+                        val jpeg = try {
+                            image.planes[0].buffer.let { buffer ->
+                                ByteArray(buffer.remaining()).also { buffer.get(it) }
+                            }
+                        } finally {
+                            image.close()
                         }
-                    } finally {
-                        image.close()
-                    }
-                    try {
-                        continuation.resume(
-                            CameraFrame(
-                                index = frameIndex.getAndIncrement(),
-                                jpeg = ImageProcessor.normalise(jpeg, rotation),
-                            ),
+                        CameraFrame(
+                            index = frameIndex.getAndIncrement(),
+                            jpeg = ImageProcessor.normalise(jpeg, rotation),
                         )
                     } catch (e: Throwable) {
                         continuation.resumeWithException(e)
+                        return
                     }
+                    continuation.resume(frame)
                 }
 
                 override fun onError(exception: ImageCaptureException) {

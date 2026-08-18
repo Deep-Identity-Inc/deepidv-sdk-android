@@ -39,13 +39,17 @@ internal class GuideRectDocumentEvaluator(
         val plane = frame.luma ?: return NOT_DETECTED
         if (plane.width < MIN_PLANE || plane.height < MIN_PLANE) return NOT_DETECTED
 
+        // The guide was measured on the screen; the preview is centre-cropped to
+        // fill it, so the same rectangle sits somewhere else in the full frame.
+        val framed = guide.inFrame(plane.width, plane.height)
+
         // One pixel of margin on every side: the gradient test reads its
         // neighbours, and treating off-plane as black would ring the frame in
         // edges that are not there.
-        val left = (guide.left * plane.width).roundToInt().coerceIn(1, plane.width - 3)
-        val right = (guide.right * plane.width).roundToInt().coerceIn(left + 1, plane.width - 2)
-        val top = (guide.top * plane.height).roundToInt().coerceIn(1, plane.height - 3)
-        val bottom = (guide.bottom * plane.height).roundToInt().coerceIn(top + 1, plane.height - 2)
+        val left = (framed.left * plane.width).roundToInt().coerceIn(1, plane.width - 3)
+        val right = (framed.right * plane.width).roundToInt().coerceIn(left + 1, plane.width - 2)
+        val top = (framed.top * plane.height).roundToInt().coerceIn(1, plane.height - 3)
+        val bottom = (framed.bottom * plane.height).roundToInt().coerceIn(top + 1, plane.height - 2)
 
         val guideWidth = right - left
         val guideHeight = bottom - top

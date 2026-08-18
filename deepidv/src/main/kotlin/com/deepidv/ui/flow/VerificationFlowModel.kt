@@ -7,6 +7,7 @@ import com.deepidv.FileInput
 import com.deepidv.IdentityVerifyResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,6 +54,11 @@ internal class VerificationFlowModel(
     private val _step = MutableStateFlow(Step.SELECT_TYPE)
     val step: StateFlow<Step> = _step.asStateFlow()
 
+    private val _finished = MutableStateFlow(false)
+
+    /** Whether the result has been reported; nothing further can happen after it has. */
+    val finished: StateFlow<Boolean> = _finished.asStateFlow()
+
     /**
      * The chosen document.
      *
@@ -64,6 +70,7 @@ internal class VerificationFlowModel(
         private set
 
     private var hasFinished = false
+    private var verifyJob: Job? = null
     private var documentFront: FileInput? = null
     private var documentBack: FileInput? = null
 
@@ -94,7 +101,7 @@ internal class VerificationFlowModel(
         val front = documentFront ?: return
         val back = documentBack
         _step.value = Step.VERIFYING
-        scope.launch { runVerify(front, back, selfie) }
+        verifyJob = scope.launch { runVerify(front, back, selfie) }
     }
 
     /** Ends the flow with whatever went wrong during selfie capture. */
@@ -107,6 +114,9 @@ internal class VerificationFlowModel(
     fun cancel() {
         if (hasFinished) return
         finish(Result.failure(DeepIDVException.cancelled("Identity verification was cancelled.")))
+        // A verdict nobody is waiting for is not worth finishing the request for.
+        verifyJob?.cancel()
+        verifyJob = null
     }
 
     private suspend fun runVerify(front: FileInput, back: FileInput?, selfie: FileInput) {
@@ -136,6 +146,7 @@ internal class VerificationFlowModel(
     private fun finish(result: Result<DeepIDVVerificationResult>) {
         if (hasFinished) return
         hasFinished = true
+        _finished.value = true
         onResult(result)
     }
 }

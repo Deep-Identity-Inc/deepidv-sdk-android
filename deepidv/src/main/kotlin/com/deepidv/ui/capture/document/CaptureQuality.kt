@@ -61,20 +61,55 @@ internal sealed interface CaptureDecision {
 }
 
 /**
- * The on-screen cut-out, in normalised frame coordinates.
+ * The on-screen cut-out, in normalised coordinates of the surface it was measured in.
  *
  * Shared between the overlay that draws it and the evaluator that measures
  * against it: the gates only make sense relative to the rectangle the person can
  * actually see.
+ *
+ * [viewAspect] is the width/height of that surface. The preview fills the screen
+ * centre-cropped, so a screen whose shape differs from the analysis frame's shows
+ * only part of the frame; carrying the surface's shape lets [inFrame] find where
+ * the same rectangle sits inside the full frame. `null` means "already in frame
+ * coordinates" — the test and preview default.
  */
 internal data class GuideRect(
     val left: Float,
     val top: Float,
     val right: Float,
     val bottom: Float,
+    val viewAspect: Float? = null,
 ) {
     val width: Float get() = right - left
     val height: Float get() = bottom - top
+
+    /**
+     * This rectangle re-expressed in the normalised coordinates of a frame that
+     * is [frameWidth]×[frameHeight] and shown centre-cropped to fill the view.
+     *
+     * The frame is scaled until it covers the view in both directions, so the
+     * view is a centred window onto it; a point's frame position is its view
+     * position offset by the cropped margin and rescaled to the full frame.
+     */
+    fun inFrame(frameWidth: Int, frameHeight: Int): GuideRect {
+        val aspect = viewAspect ?: return this
+        if (aspect <= 0f || frameWidth <= 0 || frameHeight <= 0) return this
+
+        val frameAspect = frameWidth.toFloat() / frameHeight.toFloat()
+        // Fraction of the frame's width/height that the view actually shows.
+        val visibleWidth = if (frameAspect > aspect) aspect / frameAspect else 1f
+        val visibleHeight = if (frameAspect > aspect) 1f else frameAspect / aspect
+        val marginX = (1f - visibleWidth) / 2f
+        val marginY = (1f - visibleHeight) / 2f
+
+        return GuideRect(
+            left = marginX + left * visibleWidth,
+            top = marginY + top * visibleHeight,
+            right = marginX + right * visibleWidth,
+            bottom = marginY + bottom * visibleHeight,
+            viewAspect = null,
+        )
+    }
 }
 
 /** Aspect ratio of the guide cut-out — an ID-1 card, which passports also fit inside. */
@@ -111,5 +146,6 @@ internal fun documentGuideRect(
         top = top / height,
         right = min(width, left + guideWidth) / width,
         bottom = min(height, top + guideHeight) / height,
+        viewAspect = width / height,
     )
 }

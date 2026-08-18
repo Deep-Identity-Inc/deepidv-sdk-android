@@ -154,6 +154,66 @@ class GuideRectDocumentEvaluatorTest {
     }
 
     @Test
+    fun `a guide measured on a taller screen is found where it lands in the wider frame`() {
+        // A 9:20 screen showing a 9:16 frame centre-cropped: the screen sees the
+        // middle 80 % of the frame's width. A card drawn there — where the guide
+        // actually points — must be found; the same card at the screen's own
+        // coordinates, which the old code would have measured, must not.
+        val screenGuide = documentGuideRect(width = 360f, height = 800f, inset = 24f)
+        val frame = TestFrame(450, 800)
+        val framed = screenGuide.inFrame(450, 800)
+        frame.fill(
+            left = (framed.left * 450).toInt(),
+            top = (framed.top * 800).toInt(),
+            right = (framed.right * 450).toInt(),
+            bottom = (framed.bottom * 800).toInt(),
+            value = 220,
+        )
+
+        assertTrue(evaluator.quality(frame.toFrame(), DocumentType.ID_CARD, screenGuide).documentDetected)
+        assertFalse(
+            evaluator.quality(
+                frame.toFrame(),
+                DocumentType.ID_CARD,
+                screenGuide.copy(viewAspect = null),
+            ).documentDetected,
+        )
+    }
+
+    @Test
+    fun `mapping a guide into a frame of the same shape changes nothing`() {
+        val guide = documentGuideRect(width = 400f, height = 400f, inset = 24f)
+        val same = guide.inFrame(800, 800)
+
+        assertEquals(guide.left, same.left, 1e-6f)
+        assertEquals(guide.top, same.top, 1e-6f)
+        assertEquals(guide.right, same.right, 1e-6f)
+        assertEquals(guide.bottom, same.bottom, 1e-6f)
+    }
+
+    @Test
+    fun `mapping into a wider frame shrinks and centres the guide horizontally`() {
+        // Full-width guide on a square screen, shown centre-cropped from a 2:1 frame:
+        // the screen sees the middle half of the frame's width.
+        val guide = GuideRect(0f, 0.25f, 1f, 0.75f, viewAspect = 1f).inFrame(200, 100)
+
+        assertEquals(0.25f, guide.left, 1e-6f)
+        assertEquals(0.75f, guide.right, 1e-6f)
+        assertEquals(0.25f, guide.top, 1e-6f)
+        assertEquals(0.75f, guide.bottom, 1e-6f)
+    }
+
+    @Test
+    fun `mapping into a taller frame shrinks and centres the guide vertically`() {
+        val guide = GuideRect(0.25f, 0f, 0.75f, 1f, viewAspect = 1f).inFrame(100, 200)
+
+        assertEquals(0.25f, guide.left, 1e-6f)
+        assertEquals(0.75f, guide.right, 1e-6f)
+        assertEquals(0.25f, guide.top, 1e-6f)
+        assertEquals(0.75f, guide.bottom, 1e-6f)
+    }
+
+    @Test
     fun `a card that only reaches three of the four borders is not found`() {
         // Cropped on the right: three straight edges is a document hanging out of
         // frame, which the fit hint exists for.
