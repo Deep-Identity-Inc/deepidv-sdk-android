@@ -61,14 +61,19 @@ internal fun IdVerificationStepFlow(
 
     val phase by model.phase.collectAsState()
 
+    // Back is the step's own for as long as the step is on screen — the outer
+    // screen leaves it alone during a step. The capture surfaces already report
+    // a cancellation through their own result, so this covers everything else:
+    // the picker, the loading states and the retry screen. Without it, back in
+    // the middle of a submission would reach the host and the run would end
+    // with no result at all.
+    BackHandler(enabled = phase.ownsBack) { model.cancel() }
+
     when (val current = phase) {
         IdVerificationStepModel.Phase.Preparing ->
             WorkflowLoading(message = "Preparing your documents…", modifier = modifier)
 
-        is IdVerificationStepModel.Phase.SelectingType -> {
-            // The picker has no cancel path of its own beyond the close button it
-            // is given, so back is wired to the same place that button goes.
-            BackHandler { model.cancel() }
+        is IdVerificationStepModel.Phase.SelectingType ->
             DocumentTypePicker(
                 availableTypes = model.documentTypeOptions.map { it.documentType },
                 heading = "Select your ${current.slot.label} ID",
@@ -76,7 +81,6 @@ internal fun IdVerificationStepFlow(
                 modifier = modifier,
                 onCancel = model::cancel,
             )
-        }
 
         is IdVerificationStepModel.Phase.CapturingDocument ->
             // Capture only: the images are carried forward as they are, and the
@@ -111,8 +115,7 @@ internal fun IdVerificationStepFlow(
         IdVerificationStepModel.Phase.Submitting ->
             WorkflowLoading(message = "Checking your documents…", modifier = modifier)
 
-        is IdVerificationStepModel.Phase.Retry -> {
-            BackHandler { model.cancel() }
+        is IdVerificationStepModel.Phase.Retry ->
             WorkflowStepRetry(
                 title = "We couldn't verify your documents",
                 message = current.message,
@@ -121,10 +124,30 @@ internal fun IdVerificationStepFlow(
                 onCancel = model::cancel,
                 modifier = modifier,
             )
-        }
 
         // The step has reported. What comes next is the orchestrator's to decide,
         // and it is already deciding it.
         IdVerificationStepModel.Phase.Finished -> Unit
     }
 }
+
+/**
+ * Whether back belongs to this step's own handler in [this] phase.
+ *
+ * Not while a capture surface is up: those install a handler of their own and
+ * report through their result, and a second one here would fight it for the
+ * button. Not once the step has reported either — the orchestrator is moving on.
+ */
+private val IdVerificationStepModel.Phase.ownsBack: Boolean
+    get() = when (this) {
+        IdVerificationStepModel.Phase.Preparing,
+        is IdVerificationStepModel.Phase.SelectingType,
+        IdVerificationStepModel.Phase.Submitting,
+        is IdVerificationStepModel.Phase.Retry,
+        -> true
+
+        is IdVerificationStepModel.Phase.CapturingDocument,
+        IdVerificationStepModel.Phase.CapturingSelfie,
+        IdVerificationStepModel.Phase.Finished,
+        -> false
+    }

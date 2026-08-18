@@ -155,9 +155,15 @@ internal class WorkflowFlowModel(
         cancelStep?.invoke()
     }
 
-    /** Lets the step on screen be ended from here when the run is cancelled. */
+    /**
+     * Lets the step on screen be ended from here when the run is cancelled.
+     *
+     * Only a step that is on screen may register, and the hook is dropped the
+     * moment that step reports or is moved on from — so a cancellation can never
+     * reach a step that has already finished, or one that was never rendered.
+     */
     fun registerActiveStepCancellation(action: () -> Unit) {
-        if (hasFinished) return
+        if (hasFinished || _phase.value !is Phase.RunningStep) return
         activeStepCancellation = action
     }
 
@@ -185,6 +191,8 @@ internal class WorkflowFlowModel(
             return
         }
 
+        // The step has had its say; whatever is cancelled from here on is not it.
+        activeStepCancellation = null
         attemptsRemaining = outcome.attemptsRemaining
         // A step that reported is progress, whether or not it passed: the next
         // conflict is a new disagreement rather than the same one repeating.
@@ -213,6 +221,7 @@ internal class WorkflowFlowModel(
         if (hasFinished) return
         if (_phase.value !is Phase.RunningStep) return
 
+        activeStepCancellation = null
         if (error.kind == DeepIDVException.Kind.CONFLICT && error.conflict?.currentStep != null) {
             recoverFromConflict(error)
         } else {
@@ -286,6 +295,9 @@ internal class WorkflowFlowModel(
      * blank screen would be.
      */
     private fun moveToStep(index: Int) {
+        // Whatever step was on screen is being replaced; the new one registers
+        // its own hook once it is rendered.
+        activeStepCancellation = null
         val plan = steps.getOrNull(index)
         if (plan == null) {
             finish(

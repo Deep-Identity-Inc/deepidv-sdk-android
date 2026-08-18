@@ -184,9 +184,11 @@ private fun WorkflowFlowScreen(
                 WorkflowFlowModel.Phase.Finished -> Unit
             }
 
-            // During a step, back is the step's own: its capture surfaces and the
-            // detector already report a cancellation through the step, and taking
-            // it from them here would shut the camera down behind their backs.
+            // During a step, back is the step's own: each step flow handles it in
+            // every state it is on screen for, either through the capture surface
+            // that is up or with a handler of its own, and reports a cancellation
+            // through the step. Taking it here would shut a camera down behind
+            // its back.
             BackHandler(
                 enabled = phase !is WorkflowFlowModel.Phase.Finished &&
                     phase !is WorkflowFlowModel.Phase.RunningStep,

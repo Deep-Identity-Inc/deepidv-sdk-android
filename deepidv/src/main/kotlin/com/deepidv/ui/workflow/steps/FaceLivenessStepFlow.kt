@@ -115,21 +115,30 @@ internal fun FaceLivenessStepFlow(
                 FaceLivenessStepModel.State.Completing ->
                     WorkflowLoading(message = "Checking your liveness result…")
 
-                is FaceLivenessStepModel.State.Retry -> {
-                    BackHandler { model.cancel() }
-                    WorkflowStepRetry(
-                        title = "We couldn't confirm you're live",
-                        message = current.message,
-                        attemptsRemaining = current.attemptsRemaining,
-                        // Every attempt needs a session of its own, so going
-                        // again starts from the beginning of the step.
-                        onRetry = model::retry,
-                        onCancel = model::cancel,
-                    )
-                }
+                is FaceLivenessStepModel.State.Retry -> WorkflowStepRetry(
+                    title = "We couldn't confirm you're live",
+                    message = current.message,
+                    attemptsRemaining = current.attemptsRemaining,
+                    // Every attempt needs a session of its own, so going
+                    // again starts from the beginning of the step.
+                    onRetry = model::retry,
+                    onCancel = model::cancel,
+                )
 
                 FaceLivenessStepModel.State.Finished -> Unit
             }
+        }
+
+        // Back is the step's own for as long as the step is on screen — the
+        // outer screen leaves it alone during a step. That includes the
+        // challenge itself: the detector has a close button of its own, which
+        // arrives as a cancellation, but no back handling, so back is taken here
+        // exactly as the standalone liveness screen takes it. Once permission
+        // has been refused the run is already ending and back is the host's.
+        BackHandler(
+            enabled = !permissionDenied && state != FaceLivenessStepModel.State.Finished,
+        ) {
+            model.cancel()
         }
     }
 }

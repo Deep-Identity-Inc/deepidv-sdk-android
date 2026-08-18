@@ -180,6 +180,40 @@ class WorkflowFlowModelTest {
     }
 
     @Test
+    fun `a step that has moved on is no longer the one a cancellation reaches`() = runTest {
+        val recorder = RunRecorder()
+        val model = model(recorder)
+        model.start()
+        advanceUntilIdle()
+        var firstStepCancelled = false
+        model.registerActiveStepCancellation { firstStepCancelled = true }
+
+        // The first step reports and the run moves to the second, which has not
+        // yet registered a hook of its own.
+        model.stepCompleted(outcome(currentStep = 1, attemptsRemaining = 2))
+        model.cancel()
+
+        assertFalse(firstStepCancelled)
+        assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
+    }
+
+    @Test
+    fun `only the step on screen may register a cancellation hook`() = runTest {
+        val recorder = RunRecorder()
+        val model = model(recorder)
+        var cancelled = false
+        // Registered before the entry has resolved — nothing is on screen yet.
+        model.registerActiveStepCancellation { cancelled = true }
+        model.start()
+        advanceUntilIdle()
+
+        model.cancel()
+
+        assertFalse(cancelled)
+        assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
+    }
+
+    @Test
     fun `an envelope with nowhere left to go finishes the run against the server`() = runTest {
         val recorder = RunRecorder()
         val model = model(
