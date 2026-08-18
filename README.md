@@ -202,6 +202,110 @@ step with **Try again** and **Continue anyway** — continuing carries
 you decide what it means. Anything that fails outright ends the flow.
 `includeLiveness = false` leaves `liveness` as `null`.
 
+## Run a workflow
+
+A **workflow** is a verification sequence you configure once on the deepidv side —
+which steps run, which documents are accepted, how many attempts a person gets —
+and run from your app with one composable. The server owns the plan; the SDK
+renders whichever step it says is current, captures what that step asks for,
+submits it, and does the same again with whatever comes back.
+
+All it takes is your API key. There is no hosted page to redirect to and no
+session for your backend to mint first.
+
+```kotlin
+DeepIDVWorkflowScreen(
+    client = client,
+    workflowId = "wf_…",
+    user = WorkflowUser(
+        email = "ada@example.com",
+        firstName = "Ada",
+        lastName = "Lovelace",
+        phone = "+15555550123",
+        externalId = "your-own-id",   // optional
+    ),
+    onResult = { result ->
+        result
+            .onSuccess { run -> handle(run) }
+            .onFailure { error -> showError(error) }
+    },
+)
+```
+
+If your backend created the session instead, run that one — it must not have been
+started yet:
+
+```kotlin
+DeepIDVWorkflowScreen(
+    client = client,
+    sessionId = "sess_…",
+    onResult = { result -> … },
+)
+```
+
+`email`, `firstName`, `lastName` and `phone` are all required. Their formats are
+validated by the server, so a malformed one comes back as `VALIDATION`.
+
+### What it can run
+
+v1 runs the two step types the server supports: **ID verification** (documents
+plus a selfie) and **face liveness**. A workflow containing anything else is
+rejected when the session is opened. If a plan somehow reaches a step this SDK
+has no capture UI for, the run fails with `VALIDATION` naming that step — it is
+never silently skipped, because a step nobody ran is not a step that passed.
+
+What each step collects comes from the workflow's own configuration, not from
+anything you pass here: which document types the picker offers, whether a second
+or third document is asked for, and which of them have nothing worth
+photographing on the reverse.
+
+### The result
+
+```kotlin
+run.sessionId
+run.sessionStatus     // SUBMITTED, FAILED, COMPLETED, …
+run.sessionProgress   // PENDING, STARTED, COMPLETED
+run.steps             // per step: id, status, attempts, failureReason
+```
+
+**A run whose attempt budget was spent is a success**, carrying a `sessionStatus`
+of `FAILED` and a reason on the step that ran out. The workflow ran; that was its
+outcome. `onResult` fails only when the run itself did not complete: the person
+backed out (`CANCELLED`), the network gave up, or the plan contained a step the
+SDK cannot render.
+
+There is no verdict on the result and none is computed on the device. The server
+finalises the session to `SUBMITTED`/`COMPLETED`, and whether the person was
+verified resolves downstream of that — read it from your backend or a webhook.
+
+`onResult` fires exactly once per screen instance.
+
+### Cancelling
+
+Backing out mid-run reports `CANCELLED` and leaves the session alone; the SDK
+makes no call to abandon it. It stays visible as pending in the backoffice until
+it expires on the server's own schedule.
+
+### Driving it yourself
+
+The same three calls the screen is built on are public, if you want the state
+without the UI:
+
+```kotlin
+val session = client.createWorkflowSession(
+    workflowId = "wf_…",
+    user = user,
+    expiresInHours = 24,          // optional; 1–8760
+)
+val state = client.fetchWorkflowState(session.sessionId)   // read-only, safe to poll
+val taken = client.startWorkflowSession("sess_…")          // take over an un-started session
+```
+
+`fetchWorkflowState` is the authority on a run: which step is current, how each
+one went, and how many attempts are left (`attemptsRemaining`, `null` meaning
+unlimited). Step submission itself is not part of the public surface — it is only
+meaningful alongside the capture UI that produced the images.
+
 ## Using the screens from a View-based app
 
 No `Fragment` or `View` wrappers are shipped. A `ComposeView` is all it takes:
@@ -256,7 +360,7 @@ Every failure is a `DeepIDVException` carrying a `kind`:
 | `INSUFFICIENT_FUNDS` | The funds or subscription check failed |
 | `AUTHORIZATION` | Authenticated, but not allowed to do this |
 | `NOT_FOUND` | No such resource |
-| `CONFLICT` | Workflow progression conflict |
+| `CONFLICT` | The run is not where the caller thought it was — a step submitted out of order, a session already started, or one that is over. `conflict` carries the server's `currentStep`, `stepId` and `failureReason` where it gave them |
 | `RATE_LIMIT` | Throttled; see `retryAfter` |
 | `SERVICE_UNAVAILABLE` | Temporarily down |
 | `API` | Any other API error, including a response that would not decode |
@@ -272,3 +376,7 @@ back `INSUFFICIENT_FUNDS`.
 
 Retryable failures (`RATE_LIMIT`, `SERVICE_UNAVAILABLE`, `NETWORK`, `TIMEOUT`,
 5xx) are already retried with exponential backoff before they reach you.
+
+A workflow step that the server's checks went against is **not** an error. It
+comes back on the run's result with a failed status and a reason, and the person
+is offered another go for as long as the attempt budget allows.
