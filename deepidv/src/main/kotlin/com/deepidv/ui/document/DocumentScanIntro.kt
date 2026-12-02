@@ -24,11 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deepidv.ui.components.rememberReduceMotion
 import com.deepidv.ui.theme.DeepIDVTheme
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
@@ -55,10 +55,9 @@ private val PAGE_DURATION = 2_800.milliseconds
  */
 @Composable
 internal fun DocumentScanIntro(onStart: () -> Unit, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
     // Auto-advance is motion. Someone who has turned animations off has asked
     // not to have the screen change under them, so the pages wait for a tap.
-    val autoAdvance = remember(context) { !prefersReducedMotion(context) }
+    val autoAdvance = !rememberReduceMotion()
     var page by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(autoAdvance, page) {
@@ -145,11 +144,3 @@ internal fun DocumentScanIntro(onStart: () -> Unit, modifier: Modifier = Modifie
         }
     }
 }
-
-/** Whether the device has animations turned off system-wide. */
-private fun prefersReducedMotion(context: android.content.Context): Boolean =
-    android.provider.Settings.Global.getFloat(
-        context.contentResolver,
-        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-        1f,
-    ) == 0f
