@@ -1,0 +1,300 @@
+Thanks, you're done	deepidv_thanks_youre_done	string
+We've received your details.	deepidv_weve_received_your_details	string
+Done	deepidv_done	string
+%1$@ %2$@	deepidv_fmt_fmt	string
+Driver's License	deepidv_drivers_license_title	string
+ID Card	deepidv_id_card_title	string
+Health Card	deepidv_health_card_title	string
+Government ID	deepidv_government_id	string
+Passport	deepidv_passport	string
+Cancel	deepidv_cancel	string
+Having trouble? Take the photo yourself	deepidv_having_trouble_take_the_photo_yourself	string
+Take photo	deepidv_take_photo	string
+Verifying your identity	deepidv_verifying_your_identity	string
+Securely sending your photos	deepidv_securely_sending_your_photos	string
+Deepfake Detection	deepidv_deepfake_detection	string
+Coming soon	deepidv_coming_soon	string
+Protected by TripleLock® Encryption System	deepidv_protected_by_triplelock_encryption_system	string
+The photo will be taken automatically	deepidv_the_photo_will_be_taken_automatically	string
+Fill the frame with the back of your %@	deepidv_fill_the_frame_with_the_back_of_your_fmt	string
+Fill the frame with your passport photo page	deepidv_fill_the_frame_with_your_passport_photo_page	string
+Fill the frame with your %@	deepidv_fill_the_frame_with_your_fmt	string
+Turn your %@ sideways	deepidv_turn_your_fmt_sideways	string
+Hold it so it's wider than it is tall	deepidv_hold_it_so_its_wider_than_it_is_tall	string
+Move a little closer	deepidv_move_a_little_closer	string
+Your %@ should fill the frame	deepidv_your_fmt_should_fill_the_frame	string
+Fit the whole %@ in the frame	deepidv_fit_the_whole_fmt_in_the_frame	string
+Keep all four corners in view	deepidv_keep_all_four_corners_in_view	string
+Avoid the glare	deepidv_avoid_the_glare	string
+Tilt it slightly away from the light	deepidv_tilt_it_slightly_away_from_the_light	string
+Checking your %@…	deepidv_checking_your_fmt	string
+Hold it steady for a moment	deepidv_hold_it_steady_for_a_moment	string
+Your %@ is upside down	deepidv_your_fmt_is_upside_down	string
+Turn it the right way up	deepidv_turn_it_the_right_way_up	string
+This looks like %@	deepidv_this_looks_like_fmt	string
+Please use your %@ instead	deepidv_please_use_your_fmt_instead	string
+Health cards can't be used	deepidv_health_cards_cant_be_used	string
+Please use a different ID	deepidv_please_use_a_different_id	string
+Hold still…	deepidv_hold_still_ellipsis	string
+Taking the photo	deepidv_taking_the_photo	string
+All done!	deepidv_all_done	string
+Your %@ was captured	deepidv_your_fmt_was_captured	string
+Front captured	deepidv_front_captured	string
+Now show the back of your %@	deepidv_now_show_the_back_of_your_fmt	string
+Turn it over	deepidv_turn_it_over	string
+Analyzing…	deepidv_analyzing	string
+This only takes a moment	deepidv_this_only_takes_a_moment	string
+noun.license	deepidv_noun_license	string
+noun.idCard	deepidv_noun_idcard	string
+noun.passport	deepidv_noun_passport	string
+noun.id	deepidv_noun_id	string
+%@, recognized	deepidv_fmt_recognized	string
+%@, checking	deepidv_fmt_checking	string
+Help with scanning	deepidv_help_with_scanning	string
+Health card	deepidv_health_card	string
+Find good light	deepidv_find_good_light	string
+Bright, even light works best.	deepidv_bright_even_light_works_best	string
+Avoid glare	deepidv_avoid_glare	string
+Tilt your ID away from lamps and windows.	deepidv_tilt_your_id_away_from_lamps_and_windows	string
+Fill the frame	deepidv_fill_the_frame	string
+Hold your ID close so its edges line up with the frame.	deepidv_hold_your_id_close_so_its_edges_line_up_with_the_frame	string
+Hold still	deepidv_hold_still	string
+The photo is taken automatically once your ID is steady.	deepidv_the_photo_is_taken_automatically_once_your_id_is_steady	string
+Still stuck?	deepidv_still_stuck	string
+After a few seconds you can take the photo yourself.	deepidv_after_a_few_seconds_you_can_take_the_photo_yourself	string
+Tips for a quick scan	deepidv_tips_for_a_quick_scan	string
+Got it	deepidv_got_it	string
+scan your ID	deepidv_scan_your_id	string
+Camera access is off	deepidv_camera_access_is_off	string
+Allow camera access in Settings to %@.	deepidv_allow_camera_access_in_settings_to_fmt	string
+Open Settings	deepidv_open_settings	string
+Point the camera at your document	deepidv_point_the_camera_at_your_document	string
+Turn your card to landscape	deepidv_turn_your_card_to_landscape	string
+Move closer	deepidv_move_closer	string
+Fit your document in the frame	deepidv_fit_your_document_in_the_frame	string
+Tilt it away from the light to reduce glare	deepidv_tilt_it_away_from_the_light_to_reduce_glare	string
+Checking your ID…	deepidv_checking_your_id	string
+Your card is upside down. Turn it the right way up	deepidv_your_card_is_upside_down_turn_it_the_right_way_up	string
+This looks like %@. Is this the right document?	deepidv_this_looks_like_fmt_is_this_the_right_document	string
+Health cards can't be used. Please use a different ID.	deepidv_health_cards_cant_be_used_please_use_a_different_id	string
+Now turn it over to scan the back	deepidv_now_turn_it_over_to_scan_the_back	string
+a driver's license	deepidv_a_drivers_license	string
+an ID card	deepidv_an_id_card	string
+a health card	deepidv_a_health_card	string
+a government ID	deepidv_a_government_id	string
+a passport	deepidv_a_passport	string
+Position your document in the frame	deepidv_position_your_document_in_the_frame	string
+Scan the front of your document	deepidv_scan_the_front_of_your_document	string
+Flip your document and scan the back	deepidv_flip_your_document_and_scan_the_back	string
+Processing…	deepidv_processing	string
+Front of your ID	deepidv_front_of_your_id	string
+Back of your ID	deepidv_back_of_your_id	string
+Place your valid ID inside the frame	deepidv_place_your_valid_id_inside_the_frame	string
+Hold your phone steady	deepidv_hold_your_phone_steady	string
+Make sure information is readable	deepidv_make_sure_information_is_readable	string
+Continue	deepidv_continue	string
+Skip	deepidv_skip	string
+Which ID will you use?	deepidv_which_id_will_you_use	string
+Choose the document you have with you	deepidv_choose_the_document_you_have_with_you	string
+Scan the photo page	deepidv_scan_the_photo_page	string
+Government-issued photo ID	deepidv_government_issued_photo_id	string
+Issued by a province or state	deepidv_issued_by_a_province_or_state	string
+Any photo ID	deepidv_any_photo_id	string
+ID card	deepidv_id_card	string
+Driver's license	deepidv_drivers_license	string
+Automatic	deepidv_automatic	string
+Keep looking at the screen	deepidv_keep_looking_at_the_screen	string
+Slowly move closer	deepidv_slowly_move_closer	string
+Keep your face inside the oval	deepidv_keep_your_face_inside_the_oval	string
+The screen will flash a few colors	deepidv_the_screen_will_flash_a_few_colors	string
+Move back a little	deepidv_move_back_a_little	string
+Your whole face should fit in the oval	deepidv_your_whole_face_should_fit_in_the_oval	string
+Position your face in the oval	deepidv_position_your_face_in_the_oval	string
+Look straight at the screen	deepidv_look_straight_at_the_screen	string
+Then hold still while the screen flashes colors	deepidv_then_hold_still_while_the_screen_flashes_colors	string
+Getting ready	deepidv_getting_ready	string
+Next, a quick check that it's really you	deepidv_next_a_quick_check_that_its_really_you	string
+Liveness confirmed	deepidv_liveness_confirmed	string
+Thanks, that's everything we need	deepidv_thanks_thats_everything_we_need	string
+We couldn't verify you	deepidv_we_couldnt_verify_you	string
+Make sure your face is well lit and fills the oval, then try again.	deepidv_make_sure_your_face_is_well_lit_and_fills_the_oval_then_try_again	string
+Try again	deepidv_try_again	string
+check that it's really you	deepidv_check_that_its_really_you	string
+Checking your photo	deepidv_checking_your_photo	string
+This face is already registered	deepidv_this_face_is_already_registered	string
+Check complete	deepidv_check_complete	string
+Center your face in the circle	deepidv_center_your_face_in_the_circle	string
+take a selfie	deepidv_take_a_selfie	string
+Got it!	deepidv_got_it_exclaim	string
+Your selfie was taken	deepidv_your_selfie_was_taken	string
+Only your face, please	deepidv_only_your_face_please	string
+Make sure no one else is in view	deepidv_make_sure_no_one_else_is_in_view	string
+Your face should fill the oval	deepidv_your_face_should_fill_the_oval	string
+Center your face in the oval	deepidv_center_your_face_in_the_oval	string
+Look straight at the camera	deepidv_look_straight_at_the_camera	string
+Your check didn't go through. Please try again.	deepidv_your_check_didnt_go_through_please_try_again	string
+We couldn't reach the server. Check your connection and try again.	deepidv_we_couldnt_reach_the_server_check_your_connection_and_try_again	string
+The service is busy right now. Please try again in a moment.	deepidv_the_service_is_busy_right_now_please_try_again_in_a_moment	string
+We couldn't capture your face. Please try again.	deepidv_we_couldnt_capture_your_face_please_try_again	string
+Allow camera access in Settings to continue.	deepidv_allow_camera_access_in_settings_to_continue	string
+Re-verification isn't set up correctly. Please contact support.	deepidv_re_verification_isnt_set_up_correctly_please_contact_support	string
+Something went wrong. Please contact support.	deepidv_something_went_wrong_please_contact_support	string
+Something went wrong. Please try again.	deepidv_something_went_wrong_please_try_again	string
+Sending your check	deepidv_sending_your_check	string
+Checking it's you	deepidv_checking_its_you	string
+This can take a few seconds	deepidv_this_can_take_a_few_seconds	string
+We couldn't match your face — try again in good lighting, facing the camera	deepidv_we_couldnt_match_your_face_try_again_in_good_lighting_facing_the_camera	string
+The liveness check didn't pass — hold still and follow the prompts	deepidv_the_liveness_check_didnt_pass_hold_still_and_follow_the_prompts	string
+1 attempt remaining	deepidv_attempts_remaining	plural-one
+%d attempts remaining	deepidv_attempts_remaining	plural-other
+That didn't work	deepidv_that_didnt_work	string
+Close	deepidv_close	string
+We couldn't continue	deepidv_we_couldnt_continue	string
+Preparing your verification	deepidv_preparing_your_verification	string
+Picking up where you left off	deepidv_picking_up_where_you_left_off	string
+Finishing up	deepidv_finishing_up	string
+We couldn't start verification	deepidv_we_couldnt_start_verification	string
+Checking your result	deepidv_checking_your_result	string
+primary ID	deepidv_primary_id	string
+secondary ID	deepidv_secondary_id	string
+tertiary ID	deepidv_tertiary_id	string
+Now choose your %@	deepidv_now_choose_your_fmt	string
+1 attempt left	deepidv_attempts_left	plural-one
+%d attempts left	deepidv_attempts_left	plural-other
+We couldn't complete this step. Please try again.	deepidv_we_couldnt_complete_this_step_please_try_again	string
+We couldn't see the photo on your ID	deepidv_we_couldnt_see_the_photo_on_your_id	string
+Make sure the photo on your ID is clearly visible, then try again.	deepidv_make_sure_the_photo_on_your_id_is_clearly_visible_then_try_again	string
+We couldn't read your ID	deepidv_we_couldnt_read_your_id	string
+Place your ID on a flat surface in good light and avoid glare, then try again.	deepidv_place_your_id_on_a_flat_surface_in_good_light_and_avoid_glare_then_try_again	string
+This document isn't accepted	deepidv_this_document_isnt_accepted	string
+Please use a different type of ID.	deepidv_please_use_a_different_type_of_id	string
+We couldn't recognize your ID	deepidv_we_couldnt_recognize_your_id	string
+Make sure you're using the document type you selected, capture the whole document in good light, then try again.	deepidv_make_sure_youre_using_the_document_type_you_selected_capture_the_whole_document_in_good_light_then_try_again	string
+We couldn't see your face	deepidv_we_couldnt_see_your_face	string
+Look straight at the camera in good light, then take your selfie again.	deepidv_look_straight_at_the_camera_in_good_light_then_take_your_selfie_again	string
+More than one face in your selfie	deepidv_more_than_one_face_in_your_selfie	string
+Make sure only you are in the frame, then take your selfie again.	deepidv_make_sure_only_you_are_in_the_frame_then_take_your_selfie_again	string
+Your selfie doesn't match your ID	deepidv_your_selfie_doesnt_match_your_id	string
+Take a clear selfie of yourself, the person on the ID, and try again.	deepidv_take_a_clear_selfie_of_yourself_the_person_on_the_id_and_try_again	string
+Your ID doesn't match your face check	deepidv_your_id_doesnt_match_your_face_check	string
+Please use your own ID and try again.	deepidv_please_use_your_own_id_and_try_again	string
+Your face check doesn't match your ID	deepidv_your_face_check_doesnt_match_your_id	string
+Please make sure you, the person on the ID, complete the face check.	deepidv_please_make_sure_you_the_person_on_the_id_complete_the_face_check	string
+Follow the on-screen prompts in good light, then try again.	deepidv_follow_the_on_screen_prompts_in_good_light_then_try_again	string
+Please capture your ID again.	deepidv_please_capture_your_id_again	string
+Please take your selfie again.	deepidv_please_take_your_selfie_again	string
+Please complete the face check again.	deepidv_please_complete_the_face_check_again	string
+We couldn't verify your identity	deepidv_we_couldnt_verify_your_identity	string
+You've used all your attempts.	deepidv_youve_used_all_your_attempts	string
+This verification has expired	deepidv_this_verification_has_expired	string
+Please start again.	deepidv_please_start_again	string
+This verification can't continue.	deepidv_this_verification_cant_continue	string
+Verification finished	deepidv_verification_finished	string
+This verification is already finished.	deepidv_this_verification_is_already_finished	string
+Verification in progress	deepidv_verification_in_progress	string
+This verification has already been started.	deepidv_this_verification_has_already_been_started	string
+We couldn't use that photo. Please try again.	deepidv_we_couldnt_use_that_photo_please_try_again	string
+Verification isn't available right now. Please contact support.	deepidv_verification_isnt_available_right_now_please_contact_support	string
+Connection problem	deepidv_connection_problem	string
+We couldn't capture your photo. Please try again.	deepidv_we_couldnt_capture_your_photo_please_try_again	string
+Camera access needed	deepidv_camera_access_needed	string
+Verification isn't set up correctly. Please contact support.	deepidv_verification_isnt_set_up_correctly_please_contact_support	string
+We couldn't find this verification. Please contact support.	deepidv_we_couldnt_find_this_verification_please_contact_support	string
+This verification can't continue from here.	deepidv_this_verification_cant_continue_from_here	string
+Let's try that again	deepidv_lets_try_that_again	string
+Something went wrong	deepidv_something_went_wrong	string
+UK Driving Licence	deepidv_uk_driving_licence	string
+UK Provisional Driving Licence	deepidv_uk_provisional_driving_licence	string
+Canadian Citizenship Card	deepidv_canadian_citizenship_card	string
+Canadian Forces ID	deepidv_canadian_forces_id	string
+Canadian Firearms Licence	deepidv_canadian_firearms_licence	string
+Status Card	deepidv_status_card	string
+NEXUS Card	deepidv_nexus_card	string
+US Permanent Resident Card	deepidv_us_permanent_resident_card	string
+Canadian Passport	deepidv_canadian_passport	string
+US Passport	deepidv_us_passport	string
+US Passport Card	deepidv_us_passport_card	string
+Canadian Permanent Resident Card	deepidv_canadian_permanent_resident_card	string
+Nigeria NIN Slip	deepidv_nigeria_nin_slip	string
+Alberta	deepidv_alberta	string
+British Columbia	deepidv_british_columbia	string
+Manitoba	deepidv_manitoba	string
+New Brunswick	deepidv_new_brunswick	string
+Newfoundland and Labrador	deepidv_newfoundland_and_labrador	string
+Nova Scotia	deepidv_nova_scotia	string
+Northwest Territories	deepidv_northwest_territories	string
+Nunavut	deepidv_nunavut	string
+Ontario	deepidv_ontario	string
+Prince Edward Island	deepidv_prince_edward_island	string
+Quebec	deepidv_quebec	string
+Saskatchewan	deepidv_saskatchewan	string
+Yukon	deepidv_yukon	string
+Alabama	deepidv_alabama	string
+Alaska	deepidv_alaska	string
+Arizona	deepidv_arizona	string
+Arkansas	deepidv_arkansas	string
+California	deepidv_california	string
+Colorado	deepidv_colorado	string
+Connecticut	deepidv_connecticut	string
+Delaware	deepidv_delaware	string
+District of Columbia	deepidv_district_of_columbia	string
+Florida	deepidv_florida	string
+Georgia	deepidv_georgia	string
+Hawaii	deepidv_hawaii	string
+Idaho	deepidv_idaho	string
+Illinois	deepidv_illinois	string
+Indiana	deepidv_indiana	string
+Iowa	deepidv_iowa	string
+Kansas	deepidv_kansas	string
+Kentucky	deepidv_kentucky	string
+Louisiana	deepidv_louisiana	string
+Maine	deepidv_maine	string
+Maryland	deepidv_maryland	string
+Massachusetts	deepidv_massachusetts	string
+Michigan	deepidv_michigan	string
+Minnesota	deepidv_minnesota	string
+Mississippi	deepidv_mississippi	string
+Missouri	deepidv_missouri	string
+Montana	deepidv_montana	string
+Nebraska	deepidv_nebraska	string
+Nevada	deepidv_nevada	string
+New Hampshire	deepidv_new_hampshire	string
+New Jersey	deepidv_new_jersey	string
+New Mexico	deepidv_new_mexico	string
+New York	deepidv_new_york	string
+North Carolina	deepidv_north_carolina	string
+North Dakota	deepidv_north_dakota	string
+Ohio	deepidv_ohio	string
+Oklahoma	deepidv_oklahoma	string
+Oregon	deepidv_oregon	string
+Pennsylvania	deepidv_pennsylvania	string
+Rhode Island	deepidv_rhode_island	string
+South Carolina	deepidv_south_carolina	string
+South Dakota	deepidv_south_dakota	string
+Tennessee	deepidv_tennessee	string
+Texas	deepidv_texas	string
+Utah	deepidv_utah	string
+Vermont	deepidv_vermont	string
+Virginia	deepidv_virginia	string
+Washington	deepidv_washington	string
+West Virginia	deepidv_west_virginia	string
+Wisconsin	deepidv_wisconsin	string
+Wyoming	deepidv_wyoming	string
+UK	deepidv_uk	string
+Puerto Rico	deepidv_puerto_rico	string
+Argentina	deepidv_argentina	string
+Bolivia	deepidv_bolivia	string
+Brazil	deepidv_brazil	string
+Chile	deepidv_chile	string
+Colombia	deepidv_colombia	string
+Costa Rica	deepidv_costa_rica	string
+Cuba	deepidv_cuba	string
+Dominican Republic	deepidv_dominican_republic	string
+Ecuador	deepidv_ecuador	string
+Guatemala	deepidv_guatemala	string
+Honduras	deepidv_honduras	string
+Panama	deepidv_panama	string
+Peru	deepidv_peru	string
+Paraguay	deepidv_paraguay	string
+El Salvador	deepidv_el_salvador	string
+Uruguay	deepidv_uruguay	string
