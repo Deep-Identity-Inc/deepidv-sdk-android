@@ -12,6 +12,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class DeepIDVConfigTest {
 
+    // iOS: configAppliesDefaultsWhenOnlyApiKeyGiven
     @Test
     fun `api key alone applies every default`() {
         val config = DeepIDVConfig(apiKey = "sk_test_key")
