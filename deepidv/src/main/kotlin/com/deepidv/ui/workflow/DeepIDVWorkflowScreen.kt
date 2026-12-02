@@ -15,7 +15,7 @@ import androidx.compose.ui.Modifier
 import com.deepidv.DeepIDVClient
 import com.deepidv.WorkflowRunResult
 import com.deepidv.WorkflowUser
-import com.deepidv.ui.theme.DeepIDVThemeProvider
+import com.deepidv.ui.components.DeepIDVScreenRoot
 
 /**
  * Runs a whole verification workflow as one composable.
@@ -136,7 +136,7 @@ private fun WorkflowFlowScreen(
 
     val phase by model.phase.collectAsState()
 
-    DeepIDVThemeProvider {
+    DeepIDVScreenRoot(language = client.config.language) {
         Box(modifier.fillMaxSize()) {
             when (val current = phase) {
                 WorkflowFlowModel.Phase.Creating ->

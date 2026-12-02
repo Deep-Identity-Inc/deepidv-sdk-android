@@ -31,8 +31,8 @@ import com.deepidv.ui.capture.document.documentGuideRect
 import com.deepidv.ui.capture.image.JpegStillEncoder
 import com.deepidv.ui.capture.permission.openAppSettings
 import com.deepidv.ui.capture.permission.rememberCameraAuthorizer
+import com.deepidv.ui.components.DeepIDVScreenRoot
 import com.deepidv.ui.theme.DeepIDVTheme
-import com.deepidv.ui.theme.DeepIDVThemeProvider
 import kotlinx.coroutines.Dispatchers
 
 /**
@@ -64,7 +64,7 @@ internal fun <Output> DocumentCaptureFlow(
     var cancelledAtIntro by remember { mutableStateOf(false) }
     val latestOnResult by rememberUpdatedState(onResult)
 
-    DeepIDVThemeProvider {
+    DeepIDVScreenRoot(forceDark = true) {
         if (!started) {
             BackHandler(enabled = !cancelledAtIntro) {
                 cancelledAtIntro = true

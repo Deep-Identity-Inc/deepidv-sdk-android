@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import com.deepidv.DeepIDVClient
 import com.deepidv.DocumentScanResult
 import com.deepidv.DocumentType
+import com.deepidv.ui.components.DeepIDVScreenRoot
 
 /**
  * Captures an identity document and runs it through server-side OCR.
@@ -34,10 +35,12 @@ fun DocumentScannerScreen(
     onResult: (Result<DocumentScanResult>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    DocumentCaptureFlow(
-        documentType = documentType,
-        complete = { front, back, type -> client.scanDocument(front, back, type) },
-        onResult = onResult,
-        modifier = modifier,
-    )
+    DeepIDVScreenRoot(language = client.config.language) {
+        DocumentCaptureFlow(
+            documentType = documentType,
+            complete = { front, back, type -> client.scanDocument(front, back, type) },
+            onResult = onResult,
+            modifier = modifier,
+        )
+    }
 }

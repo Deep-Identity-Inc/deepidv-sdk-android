@@ -1,36 +1,62 @@
 package com.deepidv.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 
 // `static` locals rather than the dynamic kind: the tokens never change during a
 // composition, so there is nothing to gain from tracking reads — and plenty to
 // lose in recomposition scope bookkeeping on every screen.
 
-/** The active colour tokens. */
-internal val LocalDeepIDVColors = staticCompositionLocalOf { DeepIDVColors.Brand }
+/** The active design tokens: the brand with the host's appearance laid over it. */
+internal val LocalDeepIDVThemeValues = staticCompositionLocalOf { DeepIDVThemeValues.Brand }
 
-/** The active typography tokens. */
-internal val LocalDeepIDVTypography = staticCompositionLocalOf { DeepIDVTypography.Brand }
+/** Whether the nearest SDK root draws dark. */
+internal val LocalDeepIDVDark: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { false }
 
-/** The active spacing tokens. */
-internal val LocalDeepIDVSpacing = staticCompositionLocalOf { DeepIDVSpacing.Brand }
+/** Whether an enclosing SDK root forced dark (a camera screen); nested roots stay dark. */
+internal val LocalDeepIDVForcedDark: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { false }
 
 /**
- * Installs the deepidv tokens for [content].
+ * Whether a screen draws dark: always when it [forceDark]s or an enclosing root
+ * did ([inheritedForcedDark]), otherwise the host's [scheme], with `null` and
+ * [DeepIDVColorScheme.SYSTEM] following [systemDark].
+ */
+internal fun resolveDark(
+    forceDark: Boolean,
+    inheritedForcedDark: Boolean,
+    scheme: DeepIDVColorScheme?,
+    systemDark: Boolean,
+): Boolean = when {
+    forceDark || inheritedForcedDark -> true
+    scheme == DeepIDVColorScheme.DARK -> true
+    scheme == DeepIDVColorScheme.LIGHT -> false
+    else -> systemDark
+}
+
+/**
+ * Installs the deepidv tokens for [content]: the brand with the host's
+ * [DeepIDVAppearance] over it, in light or dark.
  *
- * Every SDK screen wraps itself in this rather than relying on the host to do
- * it, so a screen dropped into an app with no theme of its own still renders on
- * brand. When the whitelabel story lands, this is the one place that has to
- * start reading a per-org override.
+ * Idempotent: it derives everything from the host's appearance and the enclosing
+ * root's forced-dark flag rather than resetting to the brand, so a screen nested
+ * in another SDK screen keeps the host's choices, and a camera screen's
+ * [forceDark] stays in force for anything drawn inside it.
  */
 @Composable
-internal fun DeepIDVThemeProvider(content: @Composable () -> Unit) {
+internal fun DeepIDVThemeProvider(forceDark: Boolean = false, content: @Composable () -> Unit) {
+    val appearance = LocalDeepIDVAppearance.current
+    val inheritedForcedDark = LocalDeepIDVForcedDark.current
+    val values = remember(appearance) { DeepIDVThemeValues.Brand.applying(appearance) }
+    val dark = resolveDark(forceDark, inheritedForcedDark, appearance.colorScheme, isSystemInDarkTheme())
+
     CompositionLocalProvider(
-        LocalDeepIDVColors provides DeepIDVColors.Brand,
-        LocalDeepIDVTypography provides DeepIDVTypography.Brand,
-        LocalDeepIDVSpacing provides DeepIDVSpacing.Brand,
+        LocalDeepIDVThemeValues provides values,
+        LocalDeepIDVDark provides dark,
+        LocalDeepIDVForcedDark provides (forceDark || inheritedForcedDark),
         content = content,
     )
 }

@@ -1,6 +1,9 @@
 package com.deepidv.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
@@ -51,4 +54,31 @@ public enum class DeepIDVColorScheme {
 
     /** Always dark. */
     DARK,
+}
+
+/** The host's appearance, as the nearest [ProvideDeepIDVAppearance] set it. */
+internal val LocalDeepIDVAppearance = staticCompositionLocalOf { DeepIDVAppearance() }
+
+/**
+ * Restyles every SDK screen inside [content] with [appearance]: your accent,
+ * status colours, fonts, corner radius and light or dark scheme. The Compose
+ * counterpart of the iOS SDK's `.deepIDVAppearance(_:)` modifier.
+ *
+ * ```
+ * ProvideDeepIDVAppearance(
+ *     DeepIDVAppearance(
+ *         accentColor = Color(0xFF6200EE),
+ *         cornerRadius = 8.dp,
+ *         colorScheme = DeepIDVColorScheme.LIGHT,
+ *     ),
+ * ) {
+ *     DeepIDVWorkflowScreen(client, sessionId = sessionId, onResult = onResult)
+ * }
+ * ```
+ *
+ * The innermost call wins; there is no merging with an outer one.
+ */
+@Composable
+public fun ProvideDeepIDVAppearance(appearance: DeepIDVAppearance, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalDeepIDVAppearance provides appearance, content = content)
 }

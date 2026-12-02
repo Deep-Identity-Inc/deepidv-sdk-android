@@ -36,8 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deepidv.DocumentType
 import com.deepidv.ui.capture.CaptureCloseButton
+import com.deepidv.ui.components.DeepIDVScreenRoot
 import com.deepidv.ui.theme.DeepIDVTheme
-import com.deepidv.ui.theme.DeepIDVThemeProvider
 
 /** The label shown on a document's card. */
 internal fun DocumentType.pickerTitle(): String = when (this) {
@@ -85,7 +85,7 @@ internal fun DocumentTypePicker(
 ) {
     var selected by remember { mutableStateOf<DocumentType?>(null) }
 
-    DeepIDVThemeProvider {
+    DeepIDVScreenRoot {
         Column(
             modifier = modifier
                 .fillMaxSize()

@@ -24,7 +24,7 @@ import com.deepidv.ui.capture.permission.rememberCameraAuthorizer
 import com.deepidv.ui.capture.selfie.AndroidFaceFrameEvaluator
 import com.deepidv.ui.capture.selfie.SelfieCaptureModel
 import com.deepidv.ui.capture.selfie.SelfieOverlay
-import com.deepidv.ui.theme.DeepIDVThemeProvider
+import com.deepidv.ui.components.DeepIDVScreenRoot
 import kotlinx.coroutines.Dispatchers
 
 /**
@@ -77,7 +77,7 @@ fun SelfieCaptureScreen(
 
     LaunchedEffect(model) { model.run() }
 
-    DeepIDVThemeProvider {
+    DeepIDVScreenRoot(forceDark = true) {
         Box(modifier.fillMaxSize()) {
             CameraPreview(controller = controller, modifier = Modifier.matchParentSize())
 

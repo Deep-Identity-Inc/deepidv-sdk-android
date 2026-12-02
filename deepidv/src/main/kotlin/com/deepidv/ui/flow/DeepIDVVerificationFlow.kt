@@ -14,10 +14,10 @@ import com.deepidv.DeepIDVClient
 import com.deepidv.DeepIDVVerificationResult
 import com.deepidv.DocumentType
 import com.deepidv.FileInput
+import com.deepidv.ui.components.DeepIDVScreenRoot
 import com.deepidv.ui.document.DocumentCaptureFlow
 import com.deepidv.ui.document.DocumentTypePicker
 import com.deepidv.ui.selfie.SelfieCaptureScreen
-import com.deepidv.ui.theme.DeepIDVThemeProvider
 
 /**
  * The drop-in guided verification flow: one composable that runs a host through
@@ -62,7 +62,7 @@ fun DeepIDVVerificationFlow(
     val step by model.step.collectAsState()
     val finished by model.finished.collectAsState()
 
-    DeepIDVThemeProvider {
+    DeepIDVScreenRoot(language = client.config.language) {
         Box(modifier.fillMaxSize()) {
             when (step) {
                 VerificationFlowModel.Step.SELECT_TYPE -> {

@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import com.deepidv.ui.theme.DeepIDVTheme
-import com.deepidv.ui.theme.DeepIDVThemeProvider
 
 /**
  * The themed surface every step composable renders until its capture pipeline
@@ -27,7 +26,7 @@ internal fun PlaceholderSurface(
     message: String,
     modifier: Modifier = Modifier,
 ) {
-    DeepIDVThemeProvider {
+    DeepIDVScreenRoot {
         Box(
             modifier = modifier
                 .fillMaxSize()
