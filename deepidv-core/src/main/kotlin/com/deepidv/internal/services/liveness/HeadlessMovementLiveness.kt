@@ -6,6 +6,9 @@ import com.deepidv.DeepIDVException
 import com.deepidv.FaceLivenessResult
 import com.deepidv.FileInput
 import com.deepidv.normalize
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Minimum frames the server needs to score a movement attempt. */
 internal const val MIN_MOVEMENT_FRAMES = 3
@@ -21,20 +24,27 @@ internal const val MAX_MOVEMENT_FRAMES = 8
  * Movement only: the light challenge needs SDK-driven full-screen flashes and
  * cannot run headless. If the session's `face-liveness` step is configured for
  * the light challenge, this fails with `VALIDATION` before any frame uploads.
+ *
+ * Main-safe: the frames are read on [ioDispatcher].
  */
 internal suspend fun runMovementLiveness(
     sessionId: String,
     frames: List<FileInput>,
     clip: ByteArray? = null,
     service: CustomFaceLivenessServicing,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): FaceLivenessResult {
     if (frames.size < MIN_MOVEMENT_FRAMES) {
         throw DeepIDVException.validation(
             "Face movement liveness needs at least $MIN_MOVEMENT_FRAMES frames, got ${frames.size}.",
         )
     }
-    // Resolved to bytes before any network I/O, so bad input fails as VALIDATION.
-    val data = frames.sampledEvenly(MAX_MOVEMENT_FRAMES).map { it.normalize() }
+    // Resolved to bytes before any network I/O, so bad input fails as VALIDATION. A File or
+    // ContentUri frame is blocking disk/IPC I/O, so the read runs on [ioDispatcher], never the
+    // caller's (usually main) dispatcher.
+    val data = withContext(ioDispatcher) {
+        frames.sampledEvenly(MAX_MOVEMENT_FRAMES).map { it.normalize() }
+    }
 
     val session = service.createSession(sessionId)
     if (session.script.challengeType != ChallengeType.FACE_MOVEMENT) {

@@ -233,6 +233,7 @@ class DeepIDVClient internal constructor(
         frames = frames,
         clip = clip,
         service = makeCustomFaceLivenessService(),
+        ioDispatcher = Dispatchers.IO,
     )
 
     /**

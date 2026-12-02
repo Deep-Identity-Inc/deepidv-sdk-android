@@ -8,12 +8,15 @@ import com.deepidv.DeepIDVException
 import com.deepidv.FaceLivenessResult
 import com.deepidv.FileInput
 import com.deepidv.LivenessUploadUrls
+import kotlin.coroutines.CoroutineContext
+import kotlin.io.path.createTempFile
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.test.runTest
 
 /** Records every call so tests can assert the orchestration's sequence and arguments. */
@@ -63,7 +66,53 @@ private fun frame(i: Int): FileInput = FileInput.Bytes(byteArrayOf(i.toByte()))
 
 private fun frames(count: Int, from: Int = 0): List<FileInput> = (from until from + count).map(::frame)
 
+/** Runs each dispatched block inline, flagging the thread while it does. */
+private class RecordingDispatcher : CoroutineDispatcher() {
+    private val running = ThreadLocal<Boolean>()
+
+    val isRunningOnIt: Boolean get() = running.get() == true
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        running.set(true)
+        try {
+            block.run()
+        } finally {
+            running.set(false)
+        }
+    }
+}
+
 class HeadlessMovementLivenessTest {
+
+    // Main-safety: hosts call from Dispatchers.Main, and a File/ContentUri frame is blocking I/O.
+    @Test
+    fun `frames are read on the injected io dispatcher, not the caller's`() = runTest {
+        val dispatcher = RecordingDispatcher()
+        val readsOnDispatcher = mutableListOf<Boolean>()
+        val tmp = createTempFile().toFile().apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        try {
+            // File.readBytes() sizes its buffer with length(), so this observes the actual read.
+            val observed = object : java.io.File(tmp.path) {
+                override fun length(): Long {
+                    readsOnDispatcher += dispatcher.isRunningOnIt
+                    return super.length()
+                }
+            }
+            val svc = RecordingLivenessService()
+
+            runMovementLiveness(
+                sessionId = "sess-1",
+                frames = List(3) { FileInput.File(observed) },
+                service = svc,
+                ioDispatcher = dispatcher,
+            )
+
+            assertEquals(listOf(true, true, true), readsOnDispatcher)
+            assertEquals(3, svc.uploadedFrames?.size)
+        } finally {
+            tmp.delete()
+        }
+    }
 
     // iOS: sequencesCreateUploadResultForMovement
     @Test
