@@ -60,6 +60,20 @@ class WorkflowServiceTest {
     }
 
     @Test
+    fun `a user without a phone omits it from the create body`() = runTest {
+        // iOS: createSessionOmitsPhoneWhenNil / workflowUserOmitsNilPhone
+        val transport = HttpTransportStub().enqueue(200, createSessionBody)
+
+        transport.workflowService().createSession("wf-42", testUser.copy(phone = null))
+
+        val body = kotlinx.serialization.json.Json.parseToJsonElement(
+            transport.onlyRequest.body!!.decodeToString(),
+        ) as kotlinx.serialization.json.JsonObject
+        assertTrue("phone" !in body, body.toString())
+        assertTrue("email" in body, body.toString())
+    }
+
+    @Test
     fun `an external id rides along when the caller supplied one`() = runTest {
         val transport = HttpTransportStub().enqueue(200, createSessionBody)
 

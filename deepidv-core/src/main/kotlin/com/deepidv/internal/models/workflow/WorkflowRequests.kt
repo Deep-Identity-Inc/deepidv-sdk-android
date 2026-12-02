@@ -17,7 +17,7 @@ internal data class CreateSessionRequest(
     val email: String,
     @SerialName("first_name") val firstName: String,
     @SerialName("last_name") val lastName: String,
-    val phone: String,
+    val phone: String? = null,
     @SerialName("external_id") val externalId: String? = null,
     @SerialName("expires_in_hours") val expiresInHours: Int? = null,
 )

@@ -149,6 +149,28 @@ class WorkflowModelsDecodingTest {
     }
 
     @Test
+    fun `automatic decisions read as the public status`() {
+        // iOS: automaticDecisionsReadAsThePublicStatus
+        val statuses = listOf("AUTO_APPROVE", "DECLINED", "VERIFIED", "REJECTED", "SUBMITTED").map {
+            state(
+                """{"session_id":"s","status":"$it","session_progress":"STARTED",
+                    "current_step":0,"steps":[]}""",
+            ).status
+        }
+
+        assertEquals(
+            listOf(
+                SessionStatus.VERIFIED,
+                SessionStatus.REJECTED,
+                SessionStatus.VERIFIED,
+                SessionStatus.REJECTED,
+                SessionStatus.SUBMITTED,
+            ),
+            statuses,
+        )
+    }
+
+    @Test
     fun `a value outside a closed set is a decode failure`() {
         val badProgress = assertFailsWith<DeepIDVException> {
             state(

@@ -67,7 +67,16 @@ internal fun String.toSessionProgress(): SessionProgress =
     SessionProgress.entries.firstOrNull { it.name == this }
         ?: throw unknownValue("session progress", this)
 
-internal fun String.toSessionStatus(): SessionStatus = SessionStatus(this)
+/**
+ * Reads a raw session status as the public one: the server's automatic
+ * decisions (`AUTO_APPROVE`, `DECLINED`) surface as [SessionStatus.VERIFIED] and
+ * [SessionStatus.REJECTED]; every other value passes through unchanged.
+ */
+internal fun String.toSessionStatus(): SessionStatus = when (this) {
+    "AUTO_APPROVE" -> SessionStatus.VERIFIED
+    "DECLINED" -> SessionStatus.REJECTED
+    else -> SessionStatus(this)
+}
 
 private fun unknownValue(what: String, value: String): DeepIDVException =
     DeepIDVException.api("Unknown $what '$value' in response.")

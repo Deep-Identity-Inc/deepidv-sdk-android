@@ -84,6 +84,12 @@ value class SessionStatus(val value: String) {
         /** The run finished. */
         val COMPLETED: SessionStatus = SessionStatus("COMPLETED")
 
+        /** The applicant was verified. The server stores this as `AUTO_APPROVE`. */
+        val VERIFIED: SessionStatus = SessionStatus("VERIFIED")
+
+        /** The applicant was rejected. The server stores this as `DECLINED`. */
+        val REJECTED: SessionStatus = SessionStatus("REJECTED")
+
         /** The session outlived its window before it was finished. */
         val EXPIRED: SessionStatus = SessionStatus("EXPIRED")
     }

@@ -144,6 +144,8 @@ private val TERMINAL_SESSION_STATUSES: Set<SessionStatus> = setOf(
     SessionStatus.FAILED,
     SessionStatus.COMPLETED,
     SessionStatus.EXPIRED,
+    SessionStatus.VERIFIED,
+    SessionStatus.REJECTED,
 )
 
 /**
