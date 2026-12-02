@@ -15,12 +15,14 @@ import kotlin.test.assertTrue
 internal class FakeAntiCheatImageCodec(
     private val longest: Int?,
     private val failAt: Set<Int> = emptySet(),
+    private val onLongestSide: () -> Unit = {},
 ) : AntiCheatImageCodec {
     val rungs = mutableListOf<Int>()
     var longestSideCalls = 0
 
     override fun longestSide(bytes: ByteArray): Int? {
         longestSideCalls++
+        onLongestSide()
         return longest
     }
 

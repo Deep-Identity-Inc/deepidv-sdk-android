@@ -13,6 +13,9 @@ import com.deepidv.internal.models.igaming.toIPCheckResult
 import com.deepidv.internal.services.workflow.requireSessionId
 import com.deepidv.normalize
 import kotlin.io.encoding.Base64
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The iGaming compliance checks: three one-shot POSTs against an existing
@@ -21,10 +24,14 @@ import kotlin.io.encoding.Base64
  *
  * The SDK never creates the session; the host, or its backend, opens one on a
  * workflow that has the matching steps.
+ *
+ * Reading, downscaling and base64-encoding the image is CPU- and I/O-heavy, so it
+ * runs on [workDispatcher] rather than the caller's (usually main) dispatcher.
  */
 internal class IGamingService(
     private val api: ApiClient,
     private val codec: AntiCheatImageCodec = BitmapAntiCheatImageCodec,
+    private val workDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
 
     /**
@@ -38,16 +45,19 @@ internal class IGamingService(
         deviceFingerprint: String?,
     ): AntiCheatResult {
         requireSessionId(sessionId)
-        val normalized = AntiCheatImageNormalizer.normalize(
-            bytes = image.normalize(),
-            maxBase64Bytes = MAX_BASE64_IMAGE_BYTES,
-            codec = codec,
-        )
+        val base64 = withContext(workDispatcher) {
+            val normalized = AntiCheatImageNormalizer.normalize(
+                bytes = image.normalize(),
+                maxBase64Bytes = MAX_BASE64_IMAGE_BYTES,
+                codec = codec,
+            )
+            Base64.Default.encode(normalized)
+        }
         return api.post<AntiCheatRequest, AntiCheatResultWire>(
             path = "/v1/igaming/anti-cheat",
             body = AntiCheatRequest(
                 sessionId = sessionId,
-                image = Base64.Default.encode(normalized),
+                image = base64,
                 deviceFingerprint = deviceFingerprint,
             ),
         ).toAntiCheatResult()

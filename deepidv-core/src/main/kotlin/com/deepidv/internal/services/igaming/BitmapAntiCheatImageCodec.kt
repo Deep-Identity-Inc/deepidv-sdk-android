@@ -6,7 +6,6 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.IOException
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -27,35 +26,44 @@ internal object BitmapAntiCheatImageCodec : AntiCheatImageCodec {
     }
 
     override fun encodeThumbnail(bytes: ByteArray, maxDimension: Int, quality: Int): ByteArray? {
-        // Every bitmap made along the way, recycled once in `finally`.
-        // createScaledBitmap and createBitmap may hand back their input, hence distinct().
-        val bitmaps = mutableListOf<Bitmap>()
+        // The bitmap this call currently owns, recycled in `finally`. Each step
+        // recycles its input as soon as it has a distinct output, so at most two
+        // frames are ever alive at once.
+        var current: Bitmap? = null
         return try {
             val longest = longestSide(bytes) ?: return null
             val options = BitmapFactory.Options().apply {
                 inSampleSize = sampleSizeFor(longest, maxDimension)
+                // Half the memory of ARGB_8888; a JPEG has no alpha to lose.
+                inPreferredConfig = Bitmap.Config.RGB_565
             }
-            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                ?.also(bitmaps::add)
-                ?: return null
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+            current = decoded
 
             val decodedLongest = max(decoded.width, decoded.height)
             val scaled = if (decodedLongest > maxDimension) {
                 val factor = maxDimension.toDouble() / decodedLongest
-                Bitmap.createScaledBitmap(
+                replace(
                     decoded,
-                    (decoded.width * factor).roundToInt().coerceAtLeast(1),
-                    (decoded.height * factor).roundToInt().coerceAtLeast(1),
-                    true,
-                ).also(bitmaps::add)
+                    Bitmap.createScaledBitmap(
+                        decoded,
+                        (decoded.width * factor).roundToInt().coerceAtLeast(1),
+                        (decoded.height * factor).roundToInt().coerceAtLeast(1),
+                        true,
+                    ),
+                )
             } else {
                 decoded
             }
+            current = scaled
 
             val oriented = orientationMatrix(bytes)?.let { matrix ->
-                Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, matrix, true)
-                    .also(bitmaps::add)
+                replace(
+                    scaled,
+                    Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, matrix, true),
+                )
             } ?: scaled
+            current = oriented
 
             val out = ByteArrayOutputStream()
             if (!oriented.compress(Bitmap.CompressFormat.JPEG, quality, out)) return null
@@ -66,8 +74,17 @@ internal object BitmapAntiCheatImageCodec : AntiCheatImageCodec {
             // A smaller rung may still fit in memory.
             null
         } finally {
-            bitmaps.distinct().forEach { it.recycle() }
+            current?.recycle()
         }
+    }
+
+    /**
+     * Returns [next], recycling [previous] when they differ. createScaledBitmap and
+     * createBitmap may hand back their input unchanged, which must stay alive.
+     */
+    private fun replace(previous: Bitmap, next: Bitmap): Bitmap {
+        if (next !== previous) previous.recycle()
+        return next
     }
 
     /** The largest power-of-two sample size that keeps the longest side at or above [maxDimension]. */
@@ -84,7 +101,8 @@ internal object BitmapAntiCheatImageCodec : AntiCheatImageCodec {
                 ExifInterface.TAG_ORIENTATION,
                 ExifInterface.ORIENTATION_NORMAL,
             )
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            // Unreadable or malformed EXIF: treat the image as already upright.
             return null
         }
         return when (orientation) {

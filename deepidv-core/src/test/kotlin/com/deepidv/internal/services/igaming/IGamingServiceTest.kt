@@ -10,12 +10,15 @@ import com.deepidv.internal.http.HttpMethod
 import com.deepidv.internal.http.HttpTransportStub
 import com.deepidv.internal.json.DeepIDVJson
 import com.deepidv.internal.services.testConfig
+import kotlin.coroutines.CoroutineContext
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -27,7 +30,31 @@ private val imageBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()
 
 private fun HttpTransportStub.service(
     codec: AntiCheatImageCodec = FakeAntiCheatImageCodec(longest = null),
-): IGamingService = IGamingService(api = ApiClient(config = testConfig(), transport = this), codec = codec)
+    workDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+): IGamingService = IGamingService(
+    api = ApiClient(config = testConfig(), transport = this),
+    codec = codec,
+    workDispatcher = workDispatcher,
+)
+
+/** Runs each dispatched block inline, flagging the thread while it does. */
+private class RecordingDispatcher : CoroutineDispatcher() {
+    private val running = ThreadLocal<Boolean>()
+    var dispatches = 0
+        private set
+
+    val isRunningOnIt: Boolean get() = running.get() == true
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        dispatches++
+        running.set(true)
+        try {
+            block.run()
+        } finally {
+            running.set(false)
+        }
+    }
+}
 
 private val HttpTransportStub.onlyBody: JsonObject
     get() = DeepIDVJson.parseToJsonElement(onlyRequest.body!!.decodeToString()).jsonObject
@@ -208,5 +235,42 @@ class IGamingServiceTest {
             assertEquals(DeepIDVException.Kind.VALIDATION, error.kind)
         }
         assertEquals(0, stub.callCount)
+    }
+
+    @Test
+    fun `the image work runs on the injected dispatcher, not the caller's`() = runTest {
+        val stub = HttpTransportStub().enqueue(200, UNIQUE_BODY)
+        val dispatcher = RecordingDispatcher()
+        var codecRanOnDispatcher: Boolean? = null
+        val codec = FakeAntiCheatImageCodec(longest = 800) {
+            codecRanOnDispatcher = dispatcher.isRunningOnIt
+        }
+
+        stub.service(codec, workDispatcher = dispatcher).checkAntiCheat(
+            sessionId = "sess-1",
+            image = FileInput.Bytes(ByteArray(4_500_000)),
+            deviceFingerprint = null,
+        )
+
+        assertEquals(true, codecRanOnDispatcher)
+        assertTrue(dispatcher.dispatches > 0)
+        assertEquals(1, stub.callCount)
+    }
+
+    @Test
+    fun `an anti-cheat answer missing a required field fails as an API error`() = runTest {
+        listOf("""{"action":"allow"}""", """{"verdict":"UNIQUE"}""").forEach { body ->
+            val stub = HttpTransportStub().enqueue(200, body)
+
+            val error = assertFailsWith<DeepIDVException> {
+                stub.service().checkAntiCheat(
+                    sessionId = "sess-1",
+                    image = FileInput.Bytes(imageBytes),
+                    deviceFingerprint = null,
+                )
+            }
+
+            assertEquals(DeepIDVException.Kind.API, error.kind, body)
+        }
     }
 }

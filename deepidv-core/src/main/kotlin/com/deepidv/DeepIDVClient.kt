@@ -5,6 +5,7 @@ import com.deepidv.internal.http.HttpTransport
 import com.deepidv.internal.http.OkHttpTransport
 import com.deepidv.internal.services.DocumentScanService
 import com.deepidv.internal.services.IdentityVerifyService
+import com.deepidv.internal.services.igaming.BitmapAntiCheatImageCodec
 import com.deepidv.internal.services.igaming.IGamingService
 import com.deepidv.internal.services.liveness.CustomFaceLivenessService
 import com.deepidv.internal.services.liveness.runMovementLiveness
@@ -319,7 +320,11 @@ class DeepIDVClient internal constructor(
     )
 
     /** Builds the iGaming service on this client's transport. */
-    internal fun makeIGamingService(): IGamingService = IGamingService(api = makeApiClient())
+    internal fun makeIGamingService(): IGamingService = IGamingService(
+        api = makeApiClient(),
+        codec = BitmapAntiCheatImageCodec,
+        workDispatcher = Dispatchers.Default,
+    )
 
     /** Builds the session uploader on this client's transport. */
     internal fun makeSessionUploader(): SessionUploader = SessionUploader(
