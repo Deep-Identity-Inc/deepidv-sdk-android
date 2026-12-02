@@ -1,6 +1,7 @@
 package com.deepidv.internal.device
 
 import java.io.File
+import java.io.IOException
 
 /** Persistence seam for [com.deepidv.DeviceFingerprint]'s minted fallback value. */
 internal interface FingerprintStore {
@@ -22,8 +23,19 @@ internal class NoBackupFileFingerprintStore(private val file: File) : Fingerprin
             null
         }
 
+    /**
+     * Writes a temp file in the same directory, then renames it over [file], so a crash mid-write
+     * can never leave a torn value that would read back as a different device.
+     */
     override fun write(value: String) {
-        file.parentFile?.mkdirs()
-        file.writeText(value, Charsets.UTF_8)
+        val dir = file.absoluteFile.parentFile ?: throw IOException("No parent directory for ${file.path}")
+        dir.mkdirs()
+        val tmp = File(dir, "${file.name}.tmp")
+        try {
+            tmp.writeText(value, Charsets.UTF_8)
+            if (!tmp.renameTo(file)) throw IOException("Could not rename ${tmp.path} to ${file.path}")
+        } finally {
+            tmp.delete()
+        }
     }
 }
