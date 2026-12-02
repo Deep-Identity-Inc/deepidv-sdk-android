@@ -18,6 +18,12 @@ data class DeepIDVColors(
     val warning: Color,
     val error: Color,
     val grey: GreyScale,
+    /** Text and icons on [primary], such as button labels. */
+    val onPrimary: Color = Color.White,
+    /** Ticks and icons on [success]. */
+    val onSuccess: Color = Color.White,
+    /** Icons on [warning]. */
+    val onWarning: Color = Color.White,
 ) {
     companion object {
         /** The fixed deepidv brand palette. */
