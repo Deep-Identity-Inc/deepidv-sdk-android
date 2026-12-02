@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.deepidv.DeepIDVLanguage
 import com.deepidv.R
 import java.util.Locale
@@ -70,6 +71,7 @@ internal fun LocalizedDeepIDVContent(language: DeepIDVLanguage?, content: @Compo
     CompositionLocalProvider(
         LocalContext provides context,
         LocalConfiguration provides config,
+        LocalResources provides context.resources,
         LocalDeepIDVLanguage provides effective,
         content = content,
     )
