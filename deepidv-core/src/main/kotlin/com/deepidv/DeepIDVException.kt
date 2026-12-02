@@ -85,14 +85,6 @@ class DeepIDVException internal constructor(
         CAPTURE_FAILED,
 
         /**
-         * The liveness provider — the Amplify UI detector and the Rekognition
-         * stream behind it — failed in a way the SDK does not own: the face
-         * never matched the oval in time, the socket closed, the session timed
-         * out. Not retryable; the cause is retained.
-         */
-        FACE_LIVENESS_PROVIDER_ERROR,
-
-        /**
          * An iGaming anti-cheat check returned a "block" verdict and ended the
          * guided flow.
          *
@@ -307,24 +299,6 @@ class DeepIDVException internal constructor(
                 code = "capture_failed_error",
                 cause = cause,
             )
-
-        /**
-         * The liveness provider failed on its own terms. Named for the role
-         * rather than for Amplify, so swapping the provider out later does not
-         * mean renaming a kind hosts are already branching on.
-         *
-         * [message] is the provider's own wording, which is more specific than
-         * anything the SDK could substitute for it.
-         */
-        fun faceLivenessProviderError(
-            message: String,
-            cause: Throwable? = null,
-        ): DeepIDVException = DeepIDVException(
-            kind = Kind.FACE_LIVENESS_PROVIDER_ERROR,
-            message = message,
-            code = "face_liveness_provider_error",
-            cause = cause,
-        )
 
         /**
          * The guided flow ended because an iGaming anti-cheat check returned a

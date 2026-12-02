@@ -4,7 +4,6 @@ import com.deepidv.WorkflowUser
 import com.deepidv.internal.http.ApiClient
 import com.deepidv.internal.http.HttpTransportStub
 import com.deepidv.internal.services.testConfig
-import kotlin.time.Duration
 
 /** The bodies the workflow endpoints answer with, shared across the suites. */
 
@@ -65,20 +64,6 @@ internal val executionStateBody = """
     }
 """.trimIndent()
 
-internal val livenessSessionBody = """
-    {
-      "liveness_session_id": "live-1",
-      "region": "us-east-1",
-      "credentials": {
-        "access_key_id": "ASIA123",
-        "secret_access_key": "shh",
-        "session_token": "token-abc",
-        "expiration": "2026-08-18T12:15:00Z"
-      },
-      "expires_at": "2026-08-18T12:15:00Z"
-    }
-""".trimIndent()
-
 internal val idVerificationEnvelope = """
     {
       "step_id": "ID_VERIFICATION",
@@ -88,39 +73,6 @@ internal val idVerificationEnvelope = """
       "attempts_remaining": 2,
       "session_status": "STARTED",
       "session_progress": "STARTED"
-    }
-""".trimIndent()
-
-internal val livenessStartEnvelope = """
-    {
-      "step_id": "FACE_LIVENESS",
-      "step_status": "IN_PROGRESS",
-      "current_step": 1,
-      "attempts_remaining": 3,
-      "session_status": "STARTED",
-      "session_progress": "STARTED",
-      "liveness": $livenessSessionBody
-    }
-""".trimIndent()
-
-internal fun livenessCompleteEnvelope(
-    passed: Boolean = true,
-    stepStatus: String = "COMPLETED",
-    currentStep: String = "null",
-    attemptsRemaining: String = "2",
-    failureReason: String? = null,
-    failure: String = "null",
-): String = """
-    {
-      "step_id": "FACE_LIVENESS",
-      "step_status": "$stepStatus",
-      "failure_reason": ${failureReason?.let { "\"$it\"" } ?: "null"},
-      "failure": $failure,
-      "current_step": $currentStep,
-      "attempts_remaining": $attemptsRemaining,
-      "session_status": "${if (currentStep == "null") "SUBMITTED" else "STARTED"}",
-      "session_progress": "${if (currentStep == "null") "COMPLETED" else "STARTED"}",
-      "liveness": {"status":"${if (passed) "SUCCEEDED" else "FAILED"}","confidence":${if (passed) "93.5" else "12.0"},"passed":$passed}
     }
 """.trimIndent()
 
@@ -144,17 +96,8 @@ internal val testUser = WorkflowUser(
     phone = "+15555550123",
 )
 
-/** Records what the poll loop asked to wait for, without waiting for it. */
-internal class RecordingSleeper {
-    val sleeps = mutableListOf<Duration>()
-    val sleep: suspend (Duration) -> Unit = { duration -> sleeps += duration }
-}
-
-internal fun HttpTransportStub.workflowService(
-    sleeper: RecordingSleeper = RecordingSleeper(),
-): WorkflowService = WorkflowService(
+internal fun HttpTransportStub.workflowService(): WorkflowService = WorkflowService(
     api = ApiClient(config = testConfig(), transport = this),
-    pollSleeper = sleeper.sleep,
 )
 
 /** A state body with the given session fields and one ID-verification step. */

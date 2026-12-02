@@ -38,25 +38,3 @@ data class StepSubmissionResult<Payload>(
  */
 @InternalDeepIDVApi
 object EmptyStepPayload
-
-/**
- * The session and credentials a liveness challenge is started against.
- *
- * Not part of the supported surface: a session is of no use without the detector
- * that consumes it, and that detector is the SDK's own screen.
- */
-@InternalDeepIDVApi
-data class LivenessStartPayload(val liveness: LivenessSession)
-
-/**
- * The verdict a finished liveness challenge was scored at.
- *
- * [Outcome.passed] is the server's decision, taken against the workflow's own
- * confidence threshold. It is never recomputed on the device.
- *
- * Not part of the supported surface; hidden for parity with iOS 1.3.0.
- */
-@InternalDeepIDVApi
-data class LivenessCompletePayload(val liveness: Outcome) {
-    data class Outcome(val status: String, val confidence: Double, val passed: Boolean)
-}

@@ -179,10 +179,11 @@ validated by the server, so a malformed one comes back as `VALIDATION`.
 
 ### What it can run
 
-v1 runs the two step types the server supports: **ID verification** (documents
-plus a selfie) and **face liveness**. A workflow containing anything else is
-rejected when the session is opened. If a plan somehow reaches a step this SDK
-has no capture UI for, the run fails with `VALIDATION` naming that step — it is
+This build runs **ID verification** (documents plus a selfie). **Face liveness**
+steps are not yet supported in this build and fail with `VALIDATION`; native
+liveness is coming. A workflow containing any other step type is rejected when
+the session is opened. If a plan somehow reaches a step this SDK has no capture
+UI for, the run fails with `VALIDATION` naming that step — it is
 never silently skipped, because a step nobody ran is not a step that passed.
 
 What each step collects comes from the workflow's own configuration, not from
@@ -263,7 +264,7 @@ class VerifyActivity : AppCompatActivity() {
 
 ## Camera and permissions
 
-The capture screens and the liveness check all ask for `CAMERA` themselves. What
+The capture screens all ask for `CAMERA` themselves. What
 happens next:
 
 | What the person does | What you get |
@@ -300,10 +301,6 @@ Every failure is a `DeepIDVException` carrying a `kind`:
 | `CAMERA_PERMISSION_DENIED` | Camera access was refused |
 | `CANCELLED` | The person backed out |
 | `CAPTURE_FAILED` | The camera produced no usable image |
-| `FACE_LIVENESS_PROVIDER_ERROR` | The liveness provider failed on its own terms — the face never matched the oval, the session timed out, the stream dropped. Not retryable; `cause` is kept |
-
-Opening a liveness session is billed per use, so it is the one call that can come
-back `INSUFFICIENT_FUNDS`.
 
 Retryable failures (`RATE_LIMIT`, `SERVICE_UNAVAILABLE`, `NETWORK`, `TIMEOUT`,
 5xx) are already retried with exponential backoff before they reach you.

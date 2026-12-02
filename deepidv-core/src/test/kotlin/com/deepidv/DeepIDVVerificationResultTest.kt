@@ -43,26 +43,6 @@ class DeepIDVVerificationResultTest {
         assertEquals("selfie-key", result.identity.selfieKey)
     }
 
-    private fun liveness(passed: Boolean = true) = FaceLivenessResult(
-        status = FaceLivenessResult.Status.SUCCEEDED,
-        confidence = if (passed) 92.5 else 41.0,
-        passed = passed,
-    )
-
-    @Test
-    fun `liveness is absent unless the flow collected one`() {
-        assertNull(DeepIDVVerificationResult(identity = identity()).liveness)
-    }
-
-    @Test
-    fun `a verdict that did not pass is carried rather than dropped`() {
-        val result =
-            DeepIDVVerificationResult(identity = identity(), liveness = liveness(passed = false))
-
-        assertEquals(false, result.liveness?.passed)
-        assertEquals(41.0, result.liveness?.confidence)
-    }
-
     @Test
     fun `two results are equal when the verdict they wrap is`() {
         assertEquals(
@@ -72,10 +52,6 @@ class DeepIDVVerificationResultTest {
         assertNotEquals(
             DeepIDVVerificationResult(identity = identity()),
             DeepIDVVerificationResult(identity = identity(verified = false)),
-        )
-        assertNotEquals(
-            DeepIDVVerificationResult(identity = identity(), liveness = liveness()),
-            DeepIDVVerificationResult(identity = identity(), liveness = liveness(passed = false)),
         )
     }
 }

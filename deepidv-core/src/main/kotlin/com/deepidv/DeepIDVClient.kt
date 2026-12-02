@@ -4,12 +4,9 @@ import com.deepidv.internal.http.ApiClient
 import com.deepidv.internal.http.HttpTransport
 import com.deepidv.internal.http.OkHttpTransport
 import com.deepidv.internal.services.DocumentScanService
-import com.deepidv.internal.services.FaceLivenessService
 import com.deepidv.internal.services.IdentityVerifyService
 import com.deepidv.internal.services.liveness.CustomFaceLivenessService
 import com.deepidv.internal.services.workflow.WorkflowService
-import com.deepidv.internal.services.workflow.steps.completeFaceLiveness
-import com.deepidv.internal.services.workflow.steps.startFaceLiveness
 import com.deepidv.internal.services.workflow.steps.submitIdVerification
 import com.deepidv.internal.upload.FileUploader
 import com.deepidv.internal.upload.LivenessFrameUploader
@@ -97,33 +94,6 @@ class DeepIDVClient internal constructor(
     )
 
     /**
-     * Opens a face liveness session and returns the credentials the on-device
-     * detector needs to stream to it.
-     *
-     * Not part of the supported surface. A session on its own is of no use
-     * without the detector that consumes it, so the liveness check is offered as
-     * a screen rather than as a headless call, and this exists only because the
-     * screen lives in a different Gradle module.
-     */
-    @InternalDeepIDVApi
-    suspend fun createLivenessSession(): LivenessSession = makeFaceLivenessService().createSession()
-
-    /**
-     * Reads the verdict for a session opened by [createLivenessSession], waiting
-     * for it while the check is still resolving.
-     *
-     * Not part of the supported surface; see [createLivenessSession].
-     */
-    @InternalDeepIDVApi
-    suspend fun fetchLivenessResult(
-        livenessSessionId: String,
-        confidenceThreshold: Int? = null,
-    ): FaceLivenessResult = makeFaceLivenessService().fetchResult(
-        livenessSessionId = livenessSessionId,
-        confidenceThreshold = confidenceThreshold,
-    )
-
-    /**
      * Opens a workflow session and returns the plan the server drew up for it.
      *
      * A session opened here is headless: no hosted page, no invite email. The
@@ -203,27 +173,6 @@ class DeepIDVClient internal constructor(
         makeWorkflowService().submitIdVerification(sessionId, submission)
 
     /**
-     * Mints the liveness session a workflow's challenge streams against.
-     *
-     * Not part of the supported surface; see [submitIdVerificationStep].
-     */
-    @InternalDeepIDVApi
-    suspend fun startFaceLivenessStep(sessionId: String): StepSubmissionResult<LivenessStartPayload> =
-        makeWorkflowService().startFaceLiveness(sessionId)
-
-    /**
-     * Reads back the verdict for a workflow's liveness challenge, waiting for it
-     * while the score is still resolving.
-     *
-     * Not part of the supported surface; see [submitIdVerificationStep].
-     */
-    @InternalDeepIDVApi
-    suspend fun completeFaceLivenessStep(
-        sessionId: String,
-    ): StepSubmissionResult<LivenessCompletePayload> =
-        makeWorkflowService().completeFaceLiveness(sessionId)
-
-    /**
      * Uploads a session's images into their named slots and returns the key the
      * server filed each one under.
      *
@@ -270,11 +219,6 @@ class DeepIDVClient internal constructor(
     internal fun makeIdentityVerifyService(): IdentityVerifyService = IdentityVerifyService(
         api = makeApiClient(),
         uploader = makeFileUploader(),
-    )
-
-    /** Builds the face liveness service on this client's transport. */
-    internal fun makeFaceLivenessService(): FaceLivenessService = FaceLivenessService(
-        api = makeApiClient(),
     )
 
     /** Builds the workflow service on this client's transport. */

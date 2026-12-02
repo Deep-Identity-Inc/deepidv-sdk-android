@@ -18,8 +18,6 @@ import com.deepidv.WorkflowStepStatus
 import com.deepidv.internal.http.HttpMethod
 import com.deepidv.internal.http.HttpResponse
 import com.deepidv.internal.http.HttpTransportStub
-import com.deepidv.internal.services.workflow.steps.completeFaceLiveness
-import com.deepidv.internal.services.workflow.steps.startFaceLiveness
 import com.deepidv.internal.services.workflow.steps.submitIdVerification
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -278,8 +276,6 @@ class WorkflowServiceTest {
             assertFailsWith<DeepIDVException> {
                 service.submitIdVerification("", submission())
             },
-            assertFailsWith<DeepIDVException> { service.startFaceLiveness("") },
-            assertFailsWith<DeepIDVException> { service.completeFaceLiveness("") },
         )
 
         errors.forEach { assertEquals(DeepIDVException.Kind.VALIDATION, it.kind) }
@@ -363,136 +359,6 @@ class WorkflowServiceTest {
     }
 
     // MARK: liveness start
-
-    @Test
-    fun `starting liveness posts the start action and decodes the spread session`() = runTest {
-        val transport = HttpTransportStub().enqueue(200, livenessStartEnvelope)
-
-        val result = transport.workflowService().startFaceLiveness("sess-1")
-
-        val request = transport.onlyRequest
-        assertTrue(request.url.endsWith("/v1/sessions/sess-1/steps/FACE_LIVENESS"), request.url)
-        assertEquals("""{"action":"start"}""", request.body!!.decodeToString())
-
-        assertEquals(WorkflowStepStatus.IN_PROGRESS, result.stepStatus)
-        assertEquals("live-1", result.payload.liveness.livenessSessionId)
-        assertEquals("us-east-1", result.payload.liveness.region)
-        assertEquals("token-abc", result.payload.liveness.credentials.sessionToken)
-    }
-
-    @Test
-    fun `a start payload with no credentials is a decode failure`() = runTest {
-        val transport = HttpTransportStub().enqueue(
-            200,
-            """
-                {"step_id":"FACE_LIVENESS","step_status":"IN_PROGRESS","current_step":1,
-                 "session_status":"STARTED","session_progress":"STARTED",
-                 "liveness":{"liveness_session_id":"live-1","expires_at":"2026-08-18T12:15:00Z"}}
-            """.trimIndent(),
-        )
-
-        val error = assertFailsWith<DeepIDVException> {
-            transport.workflowService().startFaceLiveness("sess-1")
-        }
-
-        assertEquals(DeepIDVException.Kind.API, error.kind)
-    }
-
-    // MARK: liveness complete
-
-    @Test
-    fun `completing liveness posts the complete action and decodes the verdict`() = runTest {
-        val transport = HttpTransportStub().enqueue(200, livenessCompleteEnvelope())
-
-        val result = transport.workflowService().completeFaceLiveness("sess-1")
-
-        assertEquals("""{"action":"complete"}""", transport.onlyRequest.body!!.decodeToString())
-        assertTrue(result.payload.liveness.passed)
-        assertEquals(93.5, result.payload.liveness.confidence)
-        assertEquals("SUCCEEDED", result.payload.liveness.status)
-        assertNull(result.currentStep)
-        assertEquals(SessionStatus.SUBMITTED, result.sessionStatus)
-        assertEquals(SessionProgress.COMPLETED, result.sessionProgress)
-    }
-
-    @Test
-    fun `a verdict that went against the person is returned rather than thrown`() = runTest {
-        val transport = HttpTransportStub().enqueue(
-            200,
-            livenessCompleteEnvelope(
-                passed = false,
-                stepStatus = "IN_PROGRESS",
-                currentStep = "1",
-                attemptsRemaining = "1",
-                failureReason = "FACE_LIVENESS_NOT_PASSED",
-                failure = """{"code":"LIVENESS_FAILED","category":"LIVENESS",
-                    "user_action":"RETRY_LIVENESS","retryable":true,"message":"m"}""",
-            ),
-        )
-
-        val result = transport.workflowService().completeFaceLiveness("sess-1")
-
-        assertTrue(!result.payload.liveness.passed)
-        assertEquals(WorkflowFailure.Code.LIVENESS_FAILED, result.failure?.code)
-        assertEquals(WorkflowFailure.UserAction.RETRY_LIVENESS, result.failure?.userAction)
-        assertEquals(1, result.attemptsRemaining)
-    }
-
-    @Test
-    fun `a not ready conflict is re-submitted after the poll interval`() = runTest {
-        val sleeper = RecordingSleeper()
-        val transport = HttpTransportStub()
-            .enqueue(409, conflictBody("1", "FACE_LIVENESS", "FACE_LIVENESS_RESULT_NOT_READY"))
-            .enqueue(409, conflictBody("1", "FACE_LIVENESS", "FACE_LIVENESS_RESULT_NOT_READY"))
-            .enqueue(200, livenessCompleteEnvelope())
-
-        val result = transport.workflowService(sleeper).completeFaceLiveness("sess-1")
-
-        assertTrue(result.payload.liveness.passed)
-        assertEquals(3, transport.callCount)
-        assertEquals(listOf(1.5.seconds, 1.5.seconds), sleeper.sleeps)
-    }
-
-    @Test
-    fun `a result that never arrives gives up at the cap`() = runTest {
-        val sleeper = RecordingSleeper()
-        val transport = HttpTransportStub().apply {
-            fallback = {
-                HttpResponse(
-                    status = 409,
-                    headers = emptyMap(),
-                    body = conflictBody("1", "FACE_LIVENESS", "FACE_LIVENESS_RESULT_NOT_READY")
-                        .encodeToByteArray(),
-                )
-            }
-        }
-
-        val error = assertFailsWith<DeepIDVException> {
-            transport.workflowService(sleeper).completeFaceLiveness("sess-1")
-        }
-
-        assertEquals(DeepIDVException.Kind.TIMEOUT, error.kind)
-        assertTrue(error.message.contains("20s"), error.message)
-        // The last wait that would overrun the cap is never taken.
-        assertEquals(13, sleeper.sleeps.size)
-        assertEquals(14, transport.callCount)
-    }
-
-    @Test
-    fun `every other conflict surfaces immediately`() = runTest {
-        val sleeper = RecordingSleeper()
-        val transport = HttpTransportStub()
-            .enqueue(409, conflictBody("1", "FACE_LIVENESS", "FACE_LIVENESS_NOT_STARTED"))
-
-        val error = assertFailsWith<DeepIDVException> {
-            transport.workflowService(sleeper).completeFaceLiveness("sess-1")
-        }
-
-        assertEquals(DeepIDVException.Kind.CONFLICT, error.kind)
-        assertEquals("FACE_LIVENESS_NOT_STARTED", error.conflict?.failureReason)
-        assertEquals(1, transport.callCount)
-        assertTrue(sleeper.sleeps.isEmpty())
-    }
 
     @Test
     fun `a step the server cannot run surfaces as an api error`() = runTest {

@@ -4,13 +4,9 @@ package com.deepidv.internal.models.workflow
 
 import com.deepidv.DeepIDVException
 import com.deepidv.InternalDeepIDVApi
-import com.deepidv.LivenessCompletePayload
-import com.deepidv.LivenessStartPayload
 import com.deepidv.StepSubmissionResult
 import com.deepidv.WorkflowStepId
 import com.deepidv.internal.json.DeepIDVJson
-import com.deepidv.internal.models.LivenessSessionWire
-import com.deepidv.internal.models.toSession
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -35,18 +31,6 @@ internal data class StepEnvelopeWire(
     @SerialName("session_progress") val sessionProgress: String,
 )
 
-/** What a liveness `start` adds: the session the challenge streams against. */
-@Serializable
-internal data class LivenessStartWire(val liveness: LivenessSessionWire)
-
-/** What a liveness `complete` adds: the score the attempt was given. */
-@Serializable
-internal data class LivenessCompleteWire(val liveness: Outcome) {
-
-    @Serializable
-    internal data class Outcome(val status: String, val confidence: Double, val passed: Boolean)
-}
-
 internal fun <Payload> StepEnvelopeWire.toResult(payload: Payload): StepSubmissionResult<Payload> =
     StepSubmissionResult(
         stepId = WorkflowStepId(stepId),
@@ -59,17 +43,6 @@ internal fun <Payload> StepEnvelopeWire.toResult(payload: Payload): StepSubmissi
         sessionProgress = sessionProgress.toSessionProgress(),
         payload = payload,
     )
-
-internal fun LivenessStartWire.toPayload(): LivenessStartPayload =
-    LivenessStartPayload(liveness = liveness.toSession())
-
-internal fun LivenessCompleteWire.toPayload(): LivenessCompletePayload = LivenessCompletePayload(
-    liveness = LivenessCompletePayload.Outcome(
-        status = liveness.status,
-        confidence = liveness.confidence,
-        passed = liveness.passed,
-    ),
-)
 
 /**
  * Reads one shape out of an already-parsed body.

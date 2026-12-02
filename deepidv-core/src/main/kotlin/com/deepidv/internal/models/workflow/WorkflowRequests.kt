@@ -36,20 +36,6 @@ internal data class IdVerificationSubmissionWire(
     val uploads: Map<String, String>,
 )
 
-/**
- * The liveness step body.
- *
- * One endpoint, two actions: `start` mints a session to stream against, and
- * `complete` asks for the verdict once the challenge is over.
- */
-@Serializable
-internal data class FaceLivenessActionBody(val action: String) {
-    internal companion object {
-        val START = FaceLivenessActionBody("start")
-        val COMPLETE = FaceLivenessActionBody("complete")
-    }
-}
-
 internal fun WorkflowUser.toCreateRequest(expiresInHours: Int?): CreateSessionRequest =
     CreateSessionRequest(
         email = email,
