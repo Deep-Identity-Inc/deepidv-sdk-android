@@ -15,7 +15,10 @@ package com.deepidv
  * [payload] is whatever the step type adds on top of the shared fields. The
  * server spreads those keys alongside the rest rather than nesting them, and the
  * decode reflects that.
+ *
+ * Not part of the supported surface; hidden for parity with iOS 1.3.0.
  */
+@InternalDeepIDVApi
 data class StepSubmissionResult<Payload>(
     val stepId: WorkflowStepId,
     val stepStatus: WorkflowStepStatus,
@@ -27,7 +30,12 @@ data class StepSubmissionResult<Payload>(
     val payload: Payload,
 )
 
-/** The payload of a step that adds nothing to the shared envelope. */
+/**
+ * The payload of a step that adds nothing to the shared envelope.
+ *
+ * Not part of the supported surface; hidden for parity with iOS 1.3.0.
+ */
+@InternalDeepIDVApi
 object EmptyStepPayload
 
 /**
@@ -44,7 +52,10 @@ data class LivenessStartPayload(val liveness: LivenessSession)
  *
  * [Outcome.passed] is the server's decision, taken against the workflow's own
  * confidence threshold. It is never recomputed on the device.
+ *
+ * Not part of the supported surface; hidden for parity with iOS 1.3.0.
  */
+@InternalDeepIDVApi
 data class LivenessCompletePayload(val liveness: Outcome) {
     data class Outcome(val status: String, val confidence: Double, val passed: Boolean)
 }

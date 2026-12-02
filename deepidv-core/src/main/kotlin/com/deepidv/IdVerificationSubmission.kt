@@ -6,7 +6,10 @@ package com.deepidv
  * A slot is claimed at most once per submission, which is why uploads are keyed
  * by slot rather than listed: two images competing for the same slot is not
  * something a caller can express.
+ *
+ * Not part of the supported surface; hidden for parity with iOS 1.3.0.
  */
+@InternalDeepIDVApi
 enum class SessionUploadSlot(internal val wireValue: String) {
     /** Front of the primary document. */
     ID_FRONT("id_front"),
@@ -45,7 +48,10 @@ enum class SessionUploadSlot(internal val wireValue: String) {
  * [uploads] carries the opaque keys a session upload handed back, echoed exactly
  * as they were given. They are never taken apart or rebuilt: their shape is the
  * server's business, and a key assembled on the device would be a guess.
+ *
+ * Not part of the supported surface; hidden for parity with iOS 1.3.0.
  */
+@InternalDeepIDVApi
 data class IdVerificationSubmission(
     val documentType: String,
     val secondaryDocumentType: String? = null,

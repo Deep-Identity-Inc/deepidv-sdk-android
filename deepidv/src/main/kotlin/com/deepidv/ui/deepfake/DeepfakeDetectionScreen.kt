@@ -15,7 +15,7 @@ import com.deepidv.ui.components.PlaceholderSurface
  * @param onResult invoked once when the check finishes or fails.
  */
 @Composable
-fun DeepfakeDetectionScreen(
+internal fun DeepfakeDetectionScreen(
     client: DeepIDVClient,
     onResult: (Result<Unit>) -> Unit,
     modifier: Modifier = Modifier,

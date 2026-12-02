@@ -49,6 +49,7 @@ kotlin {
         optIn.addAll(
             "kotlin.time.ExperimentalTime",
             "kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "com.deepidv.InternalDeepIDVApi",
         )
     }
 }

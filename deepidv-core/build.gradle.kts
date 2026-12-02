@@ -38,6 +38,7 @@ kotlin {
         optIn.addAll(
             "kotlin.time.ExperimentalTime",
             "kotlin.io.encoding.ExperimentalEncodingApi",
+            "com.deepidv.InternalDeepIDVApi",
         )
     }
 }
