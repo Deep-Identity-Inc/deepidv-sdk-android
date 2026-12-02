@@ -307,10 +307,7 @@ class DeepIDVClient internal constructor(
     @InternalDeepIDVApi
     fun makeCustomFaceLivenessService(): CustomFaceLivenessServicing = CustomFaceLivenessService(
         api = makeApiClient(),
-        uploader = LivenessFrameUploader(
-            putClient = makePresignedPutClient(),
-            clipScope = backgroundScope,
-        ),
+        uploader = makeLivenessFrameUploader(),
     )
 
     /**
@@ -322,10 +319,17 @@ class DeepIDVClient internal constructor(
     @InternalDeepIDVApi
     fun makeReVerificationService(): ReVerificationServicing = ReVerificationService(
         api = makeApiClient(),
-        uploader = LivenessFrameUploader(
-            putClient = makePresignedPutClient(),
-            clipScope = backgroundScope,
-        ),
+        uploader = makeLivenessFrameUploader(),
+    )
+
+    /**
+     * Builds the liveness frame/timeline/clip uploader shared by custom liveness
+     * and re-verification: presigned PUTs on this client's transport, with the
+     * best-effort clip launched on the client-owned background scope.
+     */
+    internal fun makeLivenessFrameUploader(): LivenessFrameUploader = LivenessFrameUploader(
+        putClient = makePresignedPutClient(),
+        clipScope = backgroundScope,
     )
 
     /**

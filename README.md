@@ -174,8 +174,8 @@ DeepIDVWorkflowScreen(
 )
 ```
 
-`email`, `firstName`, `lastName` and `phone` are all required. Their formats are
-validated by the server, so a malformed one comes back as `VALIDATION`.
+`email`, `firstName` and `lastName` are required; `phone` is optional. Their formats
+are validated by the server, so a malformed one comes back as `VALIDATION`.
 
 ### What it can run
 
@@ -195,9 +195,10 @@ photographing on the reverse.
 
 ```kotlin
 run.sessionId
-run.sessionStatus     // SUBMITTED, FAILED, COMPLETED, …
+run.sessionStatus     // SUBMITTED, FAILED, COMPLETED, VERIFIED, REJECTED, …
 run.sessionProgress   // PENDING, STARTED, COMPLETED
-run.steps             // per step: id, status, attempts, failureReason
+run.steps             // per step: id, status, attempts, failure
+run.sessionFailure    // why the session failed, when it did
 ```
 
 **A run whose attempt budget was spent is a success**, carrying a `sessionStatus`
@@ -207,8 +208,9 @@ backed out (`CANCELLED`), the network gave up, or the plan contained a step the
 SDK cannot render.
 
 There is no verdict on the result and none is computed on the device. The server
-finalises the session to `SUBMITTED`/`COMPLETED`, and whether the person was
-verified resolves downstream of that — read it from your backend or a webhook.
+finalises the session to `SUBMITTED`/`COMPLETED`, or to `VERIFIED`/`REJECTED` when it
+decides automatically; otherwise whether the person was verified resolves downstream
+of that — read it from your backend or a webhook.
 
 `onResult` fires exactly once per screen instance.
 

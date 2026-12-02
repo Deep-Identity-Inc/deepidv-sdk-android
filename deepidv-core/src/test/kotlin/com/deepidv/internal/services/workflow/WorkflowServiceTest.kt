@@ -367,6 +367,44 @@ class WorkflowServiceTest {
         assertEquals(1, result.attemptsRemaining)
     }
 
+    // Review Focus 1, envelope path: a malformed `failure` never fails the submission it rides in.
+    @Test
+    fun `a malformed failure in a step submission decodes leniently instead of failing it`() = runTest {
+        fun envelope(failure: String) = """
+            {"step_id":"ID_VERIFICATION","step_status":"IN_PROGRESS","current_step":0,
+             "failure":$failure,
+             "attempts_remaining":1,"session_status":"STARTED","session_progress":"STARTED"}
+        """.trimIndent()
+        val transport = HttpTransportStub()
+            .enqueue(200, envelope(""""X""""))
+            .enqueue(200, envelope("""{"code":42,"retryable":"yes"}"""))
+
+        val notAnObject = transport.workflowService().submitIdVerification("sess-1", submission())
+        val wrongTypes = transport.workflowService().submitIdVerification("sess-1", submission())
+
+        assertEquals(WorkflowStepStatus.IN_PROGRESS, notAnObject.stepStatus)
+        assertNull(notAnObject.failure)
+        assertEquals(WorkflowFailure.Code.UNKNOWN, wrongTypes.failure?.code)
+        assertEquals(false, wrongTypes.failure?.isRetryable)
+        assertEquals(WorkflowFailure.UserAction.NONE, wrongTypes.failure?.userAction)
+    }
+
+    // Review Focus 2, envelope path: the AI auto-approval status reads as VERIFIED mid-run.
+    @Test
+    fun `an AUTO_APPROVE session status in a step submission maps to verified`() = runTest {
+        val transport = HttpTransportStub().enqueue(
+            200,
+            """
+                {"step_id":"ID_VERIFICATION","step_status":"COMPLETED","current_step":1,
+                 "attempts_remaining":2,"session_status":"AUTO_APPROVE","session_progress":"COMPLETED"}
+            """.trimIndent(),
+        )
+
+        val result = transport.workflowService().submitIdVerification("sess-1", submission())
+
+        assertEquals(SessionStatus.VERIFIED, result.sessionStatus)
+    }
+
     // MARK: submitIdVerification fallback
 
     @Test
