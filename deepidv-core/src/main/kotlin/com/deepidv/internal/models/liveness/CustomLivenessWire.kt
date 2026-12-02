@@ -121,11 +121,13 @@ internal fun LivenessUploadUrlsWire.toUrls(): LivenessUploadUrls = LivenessUploa
 )
 
 internal fun LivenessResultWire.toResult(): FaceLivenessResult = FaceLivenessResult(
-    status = when (status) {
-        LivenessResultWire.StatusWire.SUCCEEDED -> FaceLivenessResult.Status.SUCCEEDED
-        LivenessResultWire.StatusWire.IN_PROGRESS -> FaceLivenessResult.Status.IN_PROGRESS
-        LivenessResultWire.StatusWire.FAILED -> FaceLivenessResult.Status.FAILED
-    },
+    status = status.toStatus(),
     confidence = confidence,
     passed = passed,
 )
+
+internal fun LivenessResultWire.StatusWire.toStatus(): FaceLivenessResult.Status = when (this) {
+    LivenessResultWire.StatusWire.SUCCEEDED -> FaceLivenessResult.Status.SUCCEEDED
+    LivenessResultWire.StatusWire.IN_PROGRESS -> FaceLivenessResult.Status.IN_PROGRESS
+    LivenessResultWire.StatusWire.FAILED -> FaceLivenessResult.Status.FAILED
+}

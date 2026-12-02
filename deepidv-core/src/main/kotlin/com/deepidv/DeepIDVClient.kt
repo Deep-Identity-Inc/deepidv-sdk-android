@@ -9,6 +9,7 @@ import com.deepidv.internal.services.igaming.BitmapAntiCheatImageCodec
 import com.deepidv.internal.services.igaming.IGamingService
 import com.deepidv.internal.services.liveness.CustomFaceLivenessService
 import com.deepidv.internal.services.liveness.runMovementLiveness
+import com.deepidv.internal.services.reverification.ReVerificationService
 import com.deepidv.internal.services.workflow.WorkflowService
 import com.deepidv.internal.services.workflow.steps.submitIdVerification
 import com.deepidv.internal.upload.FileUploader
@@ -285,6 +286,21 @@ class DeepIDVClient internal constructor(
      */
     @InternalDeepIDVApi
     fun makeCustomFaceLivenessService(): CustomFaceLivenessServicing = CustomFaceLivenessService(
+        api = makeApiClient(),
+        uploader = LivenessFrameUploader(
+            putClient = makePresignedPutClient(),
+            clipScope = backgroundScope,
+        ),
+    )
+
+    /**
+     * Builds the service behind re-verification.
+     *
+     * Not part of the supported surface. It exists only because the re-verify
+     * screen lives in a different Gradle module.
+     */
+    @InternalDeepIDVApi
+    fun makeReVerificationService(): ReVerificationServicing = ReVerificationService(
         api = makeApiClient(),
         uploader = LivenessFrameUploader(
             putClient = makePresignedPutClient(),
