@@ -1,5 +1,6 @@
 package com.deepidv
 
+import com.deepidv.classifier.DetectClient
 import com.deepidv.internal.http.ApiClient
 import com.deepidv.internal.http.HttpTransport
 import com.deepidv.internal.http.OkHttpTransport
@@ -307,6 +308,20 @@ class DeepIDVClient internal constructor(
             clipScope = backgroundScope,
         ),
     )
+
+    /**
+     * Builds the client that sends capture frames to [sessionId]'s document
+     * classifier.
+     *
+     * Not part of the supported surface. It exists only because the capture
+     * screen lives in a different Gradle module.
+     *
+     * @throws DeepIDVException with [DeepIDVException.Kind.VALIDATION] when
+     *   [sessionId] is blank.
+     */
+    @InternalDeepIDVApi
+    fun makeDetectClient(sessionId: String): DetectClient =
+        DetectClient(api = makeApiClient(), sessionId = sessionId)
 
     /** Builds an API client bound to this client's config and transport. */
     internal fun makeApiClient(): ApiClient = ApiClient(config = config, transport = transport)
