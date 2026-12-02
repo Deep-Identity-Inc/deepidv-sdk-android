@@ -8,6 +8,8 @@ import com.deepidv.SessionProgress
 import com.deepidv.SessionStatus
 import com.deepidv.StepRequirements
 import com.deepidv.StepSubmissionResult
+import com.deepidv.WorkflowFailure
+import com.deepidv.WorkflowSessionFailure
 import com.deepidv.WorkflowStepId
 import com.deepidv.WorkflowStepStatus
 import com.deepidv.ui.workflow.steps.FaceLivenessStepFlow
@@ -23,12 +25,13 @@ import com.deepidv.ui.workflow.steps.IdVerificationStepFlow
 internal data class WorkflowStepOutcome(
     val stepId: WorkflowStepId,
     val stepStatus: WorkflowStepStatus,
-    val failureReason: String?,
+    val failure: WorkflowFailure?,
     val currentStep: Int?,
     val attemptsRemaining: Int?,
     val sessionStatus: SessionStatus,
     val sessionProgress: SessionProgress,
     val attempts: Int = 0,
+    val sessionFailure: WorkflowSessionFailure? = null,
 ) {
 
     /** Whether the run itself is over, whatever this step's own status says. */
@@ -55,12 +58,13 @@ internal data class WorkflowStepOutcome(
         ): WorkflowStepOutcome = WorkflowStepOutcome(
             stepId = result.stepId,
             stepStatus = result.stepStatus,
-            failureReason = result.failureReason,
+            failure = result.failure,
             currentStep = result.currentStep,
             attemptsRemaining = result.attemptsRemaining,
             sessionStatus = result.sessionStatus,
             sessionProgress = result.sessionProgress,
             attempts = attempts,
+            sessionFailure = result.sessionFailure,
         )
     }
 }

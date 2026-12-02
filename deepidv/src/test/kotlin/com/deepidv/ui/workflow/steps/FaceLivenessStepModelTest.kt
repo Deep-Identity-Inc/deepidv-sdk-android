@@ -11,10 +11,13 @@ import com.deepidv.LivenessStartPayload
 import com.deepidv.SessionProgress
 import com.deepidv.SessionStatus
 import com.deepidv.StepSubmissionResult
+import com.deepidv.WorkflowFailure
 import com.deepidv.WorkflowStepId
 import com.deepidv.WorkflowStepStatus
 import com.deepidv.ui.workflow.StepRecorder
+import com.deepidv.ui.workflow.WorkflowCopy
 import com.deepidv.ui.workflow.envelope
+import com.deepidv.ui.workflow.serverFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -47,7 +50,7 @@ private fun completeEnvelope(
     stepStatus: WorkflowStepStatus = WorkflowStepStatus.COMPLETED,
     currentStep: Int? = null,
     attemptsRemaining: Int? = 2,
-    failureReason: String? = null,
+    failure: WorkflowFailure? = null,
     sessionStatus: SessionStatus = SessionStatus.SUBMITTED,
     sessionProgress: SessionProgress = SessionProgress.COMPLETED,
 ): StepSubmissionResult<LivenessCompletePayload> = envelope(
@@ -64,7 +67,7 @@ private fun completeEnvelope(
     attemptsRemaining = attemptsRemaining,
     sessionStatus = sessionStatus,
     sessionProgress = sessionProgress,
-    failureReason = failureReason,
+    failure = failure,
 )
 
 class FaceLivenessStepModelTest {
@@ -122,7 +125,7 @@ class FaceLivenessStepModelTest {
                     stepStatus = WorkflowStepStatus.IN_PROGRESS,
                     currentStep = 1,
                     attemptsRemaining = 1,
-                    failureReason = "FACE_LIVENESS_NOT_PASSED",
+                    failure = serverFailure(isRetryable = true),
                     sessionStatus = SessionStatus.STARTED,
                     sessionProgress = SessionProgress.STARTED,
                 )
@@ -134,7 +137,8 @@ class FaceLivenessStepModelTest {
         advanceUntilIdle()
 
         val retry = assertIs<FaceLivenessStepModel.State.Retry>(model.state.value)
-        assertEquals("FACE_LIVENESS_NOT_PASSED", retry.message)
+        // The server's own wording is for logs; the applicant only sees SDK copy.
+        assertEquals(WorkflowCopy.STEP_RETRY, retry.message)
         assertEquals(1, retry.attemptsRemaining)
         assertEquals(0, recorder.count)
         assertEquals(1, starts.size)
@@ -158,7 +162,7 @@ class FaceLivenessStepModelTest {
                     stepStatus = WorkflowStepStatus.FAILED,
                     currentStep = 1,
                     attemptsRemaining = 0,
-                    failureReason = "FACE_LIVENESS_NOT_PASSED",
+                    failure = serverFailure(isRetryable = false),
                     sessionStatus = SessionStatus.STARTED,
                     sessionProgress = SessionProgress.STARTED,
                 )
@@ -171,7 +175,7 @@ class FaceLivenessStepModelTest {
 
         val outcome = recorder.outcome()
         assertEquals(WorkflowStepStatus.FAILED, outcome.stepStatus)
-        assertEquals("FACE_LIVENESS_NOT_PASSED", outcome.failureReason)
+        assertEquals(serverFailure(isRetryable = false), outcome.failure)
         assertEquals(0, outcome.attemptsRemaining)
     }
 
@@ -245,7 +249,7 @@ class FaceLivenessStepModelTest {
         )
 
         val retry = assertIs<FaceLivenessStepModel.State.Retry>(model.state.value)
-        assertEquals("the stream dropped", retry.message)
+        assertEquals(WorkflowCopy.STEP_RETRY, retry.message)
         assertEquals(0, recorder.count)
     }
 

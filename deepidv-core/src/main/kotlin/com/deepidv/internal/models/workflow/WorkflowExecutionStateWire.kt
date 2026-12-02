@@ -23,6 +23,7 @@ internal data class WorkflowExecutionStateWire(
     val steps: List<WorkflowStepStateWire> = emptyList(),
     @SerialName("current_step") val currentStep: Int? = null,
     @SerialName("attempts_remaining") val attemptsRemaining: Int? = null,
+    @SerialName("session_failure") val sessionFailure: JsonElement? = null,
 )
 
 /** A planned step plus everything the run has since recorded against it. */
@@ -33,7 +34,7 @@ internal data class WorkflowStepStateWire(
     val attempts: Int = 0,
     @SerialName("started_at") val startedAt: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
-    @SerialName("failure_reason") val failureReason: String? = null,
+    val failure: JsonElement? = null,
     val requirements: JsonElement? = null,
 )
 
@@ -44,6 +45,7 @@ internal fun WorkflowExecutionStateWire.toState(): WorkflowExecutionState = Work
     steps = steps.map { it.toStepState() },
     currentStep = currentStep,
     attemptsRemaining = attemptsRemaining,
+    sessionFailure = sessionFailure.toSessionFailure(),
 )
 
 internal fun WorkflowStepStateWire.toStepState(): WorkflowStepState {
@@ -54,7 +56,7 @@ internal fun WorkflowStepStateWire.toStepState(): WorkflowStepState {
         attempts = attempts,
         startedAt = startedAt,
         completedAt = completedAt,
-        failureReason = failureReason,
+        failure = failure.toWorkflowFailure(),
         requirements = WorkflowStepRegistry.decodeRequirements(id, requirements),
     )
 }

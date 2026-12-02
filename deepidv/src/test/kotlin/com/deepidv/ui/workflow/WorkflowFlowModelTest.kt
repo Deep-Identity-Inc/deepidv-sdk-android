@@ -4,6 +4,7 @@ import com.deepidv.DeepIDVException
 import com.deepidv.SessionProgress
 import com.deepidv.SessionStatus
 import com.deepidv.WorkflowExecutionState
+import com.deepidv.WorkflowFailure
 import com.deepidv.WorkflowStepId
 import com.deepidv.WorkflowStepStatus
 import java.io.IOException
@@ -260,6 +261,13 @@ class WorkflowFlowModelTest {
 
     @Test
     fun `a spent attempt budget is an outcome, not a failure`() = runTest {
+        val documentFailure = WorkflowFailure(
+            code = WorkflowFailure.Code("DOCUMENT_UNREADABLE"),
+            category = WorkflowFailure.Category.DOCUMENT,
+            userAction = WorkflowFailure.UserAction.RETAKE_DOCUMENT,
+            isRetryable = false,
+            message = "m",
+        )
         val recorder = RunRecorder()
         val model = model(
             recorder,
@@ -274,7 +282,7 @@ class WorkflowFlowModelTest {
                             WorkflowStepId.ID_VERIFICATION,
                             WorkflowStepStatus.FAILED,
                             attempts = 3,
-                            failureReason = "DOCUMENT_UNREADABLE",
+                            failure = documentFailure,
                         ),
                         stepState(WorkflowStepId.FACE_LIVENESS, WorkflowStepStatus.SKIPPED),
                     ),
@@ -290,14 +298,14 @@ class WorkflowFlowModelTest {
                 currentStep = null,
                 attemptsRemaining = 0,
                 sessionStatus = SessionStatus.FAILED,
-                failureReason = "DOCUMENT_UNREADABLE",
+                failure = documentFailure,
             ),
         )
         advanceUntilIdle()
 
         val result = recorder.success()
         assertEquals(SessionStatus.FAILED, result.sessionStatus)
-        assertEquals("DOCUMENT_UNREADABLE", result.steps.first().failureReason)
+        assertEquals(documentFailure, result.steps.first().failure)
     }
 
     @Test

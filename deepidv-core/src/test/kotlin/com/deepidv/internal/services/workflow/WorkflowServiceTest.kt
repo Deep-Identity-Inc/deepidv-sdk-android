@@ -9,6 +9,8 @@ import com.deepidv.SessionProgress
 import com.deepidv.SessionStatus
 import com.deepidv.SessionUploadSlot
 import com.deepidv.StepRequirements
+import com.deepidv.WorkflowDocumentSlot
+import com.deepidv.WorkflowFailure
 import com.deepidv.WorkflowStepId
 import com.deepidv.WorkflowStepStatus
 import com.deepidv.internal.http.HttpMethod
@@ -143,7 +145,7 @@ class WorkflowServiceTest {
         assertEquals(2, state.attemptsRemaining)
         assertEquals(1, state.steps.first().attempts)
         assertEquals("2026-08-18T12:01:00Z", state.steps.first().completedAt)
-        assertNull(state.steps.first().failureReason)
+        assertNull(state.steps.first().failure)
         assertNull(state.steps[1].startedAt)
     }
 
@@ -222,7 +224,8 @@ class WorkflowServiceTest {
         assertEquals(2, result.attemptsRemaining)
         assertEquals(SessionStatus.STARTED, result.sessionStatus)
         assertEquals(SessionProgress.STARTED, result.sessionProgress)
-        assertNull(result.failureReason)
+        assertNull(result.failure)
+        assertNull(result.sessionFailure)
     }
 
     @Test
@@ -257,6 +260,9 @@ class WorkflowServiceTest {
             """
                 {"step_id":"ID_VERIFICATION","step_status":"IN_PROGRESS",
                  "failure_reason":"DOCUMENT_UNREADABLE","current_step":0,
+                 "failure":{"code":"ID_TEXT_NOT_READABLE","category":"DOCUMENT",
+                            "user_action":"RETAKE_DOCUMENT","retryable":true,"slot":"PRIMARY",
+                            "message":"m"},
                  "attempts_remaining":1,"session_status":"STARTED","session_progress":"STARTED"}
             """.trimIndent(),
         )
@@ -264,7 +270,8 @@ class WorkflowServiceTest {
         val result = transport.workflowService().submitIdVerification("sess-1", submission())
 
         assertEquals(WorkflowStepStatus.IN_PROGRESS, result.stepStatus)
-        assertEquals("DOCUMENT_UNREADABLE", result.failureReason)
+        assertEquals(WorkflowFailure.Code.ID_TEXT_NOT_READABLE, result.failure?.code)
+        assertEquals(WorkflowDocumentSlot.PRIMARY, result.failure?.slot)
         assertEquals(1, result.attemptsRemaining)
     }
 
@@ -331,13 +338,16 @@ class WorkflowServiceTest {
                 currentStep = "1",
                 attemptsRemaining = "1",
                 failureReason = "FACE_LIVENESS_NOT_PASSED",
+                failure = """{"code":"LIVENESS_FAILED","category":"LIVENESS",
+                    "user_action":"RETRY_LIVENESS","retryable":true,"message":"m"}""",
             ),
         )
 
         val result = transport.workflowService().completeFaceLiveness("sess-1")
 
         assertTrue(!result.payload.liveness.passed)
-        assertEquals("FACE_LIVENESS_NOT_PASSED", result.failureReason)
+        assertEquals(WorkflowFailure.Code.LIVENESS_FAILED, result.failure?.code)
+        assertEquals(WorkflowFailure.UserAction.RETRY_LIVENESS, result.failure?.userAction)
         assertEquals(1, result.attemptsRemaining)
     }
 

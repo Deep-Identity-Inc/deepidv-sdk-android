@@ -13,8 +13,10 @@ import com.deepidv.StepRequirements
 import com.deepidv.StepSubmissionResult
 import com.deepidv.WorkflowStepStatus
 import com.deepidv.ui.workflow.StepRecorder
+import com.deepidv.ui.workflow.WorkflowCopy
 import com.deepidv.ui.workflow.envelope
 import com.deepidv.ui.workflow.idRequirements
+import com.deepidv.ui.workflow.serverFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -236,7 +238,7 @@ class IdVerificationStepModelTest {
                     stepStatus = WorkflowStepStatus.IN_PROGRESS,
                     currentStep = 0,
                     attemptsRemaining = 2,
-                    failureReason = "DOCUMENT_UNREADABLE",
+                    failure = serverFailure(isRetryable = true),
                 )
             },
         )
@@ -244,7 +246,8 @@ class IdVerificationStepModelTest {
         advanceUntilIdle()
 
         val retry = assertIs<IdVerificationStepModel.Phase.Retry>(model.phase.value)
-        assertEquals("DOCUMENT_UNREADABLE", retry.message)
+        // The server's own wording is for logs; the applicant only sees SDK copy.
+        assertEquals(WorkflowCopy.STEP_RETRY, retry.message)
         assertEquals(2, retry.attemptsRemaining)
         assertEquals(0, recorder.count)
 
@@ -273,7 +276,7 @@ class IdVerificationStepModelTest {
                     stepStatus = WorkflowStepStatus.FAILED,
                     currentStep = 0,
                     attemptsRemaining = 0,
-                    failureReason = "DOCUMENT_UNREADABLE",
+                    failure = serverFailure(isRetryable = false),
                 )
             },
         )
@@ -282,7 +285,7 @@ class IdVerificationStepModelTest {
 
         val outcome = recorder.outcome()
         assertEquals(WorkflowStepStatus.FAILED, outcome.stepStatus)
-        assertEquals("DOCUMENT_UNREADABLE", outcome.failureReason)
+        assertEquals(serverFailure(isRetryable = false), outcome.failure)
         assertEquals(0, outcome.attemptsRemaining)
     }
 
@@ -317,7 +320,7 @@ class IdVerificationStepModelTest {
         advanceUntilIdle()
 
         val retry = assertIs<IdVerificationStepModel.Phase.Retry>(model.phase.value)
-        assertEquals("no route", retry.message)
+        assertEquals(WorkflowCopy.STEP_RETRY, retry.message)
         assertEquals(0, recorder.count)
     }
 

@@ -203,7 +203,7 @@ internal class WorkflowFlowModel(
             stepId = outcome.stepId,
             status = outcome.stepStatus,
             attempts = priorAttempts + outcome.attempts,
-            failureReason = outcome.failureReason,
+            failure = outcome.failure,
         )
 
         val next = outcome.currentStep
@@ -274,7 +274,7 @@ internal class WorkflowFlowModel(
                 stepId = step.stepId,
                 status = step.status,
                 attempts = step.attempts,
-                failureReason = step.failureReason,
+                failure = step.failure,
             )
         }
 
@@ -401,9 +401,10 @@ internal class WorkflowFlowModel(
                 stepId = plan.stepId,
                 status = plan.status,
                 attempts = 0,
-                failureReason = null,
+                failure = null,
             )
         },
+        sessionFailure = outcome.sessionFailure,
     )
 
     /**

@@ -11,6 +11,7 @@ import com.deepidv.StepRequirements
 import com.deepidv.StepSubmissionResult
 import com.deepidv.WorkflowStepStatus
 import com.deepidv.ui.workflow.RETRYABLE_STEP_ERROR_KINDS
+import com.deepidv.ui.workflow.WorkflowCopy
 import com.deepidv.ui.workflow.WorkflowStepOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -241,7 +242,7 @@ internal class IdVerificationStepModel(
                     settle(outcome)
 
                 outcome.canRetry -> _phase.value = Phase.Retry(
-                    message = result.failureReason ?: "That didn't go through. You can try again.",
+                    message = WorkflowCopy.STEP_RETRY,
                     attemptsRemaining = result.attemptsRemaining,
                 )
 
@@ -265,7 +266,7 @@ internal class IdVerificationStepModel(
     private fun handleError(error: DeepIDVException) {
         val remaining = attemptsRemaining
         if (error.kind in RETRYABLE_STEP_ERROR_KINDS && (remaining == null || remaining > 0)) {
-            _phase.value = Phase.Retry(message = error.message, attemptsRemaining = remaining)
+            _phase.value = Phase.Retry(message = WorkflowCopy.STEP_RETRY, attemptsRemaining = remaining)
         } else {
             fail(error)
         }

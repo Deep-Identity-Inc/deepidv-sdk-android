@@ -144,7 +144,7 @@ private fun WorkflowFlowScreen(
                     WorkflowLoading(message = "Preparing your verification…")
 
                 is WorkflowFlowModel.Phase.Failed -> WorkflowEntryFailure(
-                    message = current.error.message,
+                    message = WorkflowCopy.GENERIC_FAILURE,
                     onRetry = if (model.canRetryEntry) model::retryEntry else null,
                     onDismiss = model::dismissFailure,
                 )

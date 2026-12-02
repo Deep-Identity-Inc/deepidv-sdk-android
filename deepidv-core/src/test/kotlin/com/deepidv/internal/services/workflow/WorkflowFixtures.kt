@@ -109,11 +109,13 @@ internal fun livenessCompleteEnvelope(
     currentStep: String = "null",
     attemptsRemaining: String = "2",
     failureReason: String? = null,
+    failure: String = "null",
 ): String = """
     {
       "step_id": "FACE_LIVENESS",
       "step_status": "$stepStatus",
       "failure_reason": ${failureReason?.let { "\"$it\"" } ?: "null"},
+      "failure": $failure,
       "current_step": $currentStep,
       "attempts_remaining": $attemptsRemaining,
       "session_status": "${if (currentStep == "null") "SUBMITTED" else "STARTED"}",

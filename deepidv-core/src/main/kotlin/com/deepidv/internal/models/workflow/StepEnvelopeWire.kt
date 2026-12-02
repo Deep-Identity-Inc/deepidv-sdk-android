@@ -13,6 +13,7 @@ import com.deepidv.internal.models.LivenessSessionWire
 import com.deepidv.internal.models.toSession
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 
@@ -26,7 +27,8 @@ import kotlinx.serialization.json.decodeFromJsonElement
 internal data class StepEnvelopeWire(
     @SerialName("step_id") val stepId: String,
     @SerialName("step_status") val stepStatus: String,
-    @SerialName("failure_reason") val failureReason: String? = null,
+    val failure: JsonElement? = null,
+    @SerialName("session_failure") val sessionFailure: JsonElement? = null,
     @SerialName("current_step") val currentStep: Int? = null,
     @SerialName("attempts_remaining") val attemptsRemaining: Int? = null,
     @SerialName("session_status") val sessionStatus: String,
@@ -49,7 +51,8 @@ internal fun <Payload> StepEnvelopeWire.toResult(payload: Payload): StepSubmissi
     StepSubmissionResult(
         stepId = WorkflowStepId(stepId),
         stepStatus = stepStatus.toStepStatus(),
-        failureReason = failureReason,
+        failure = failure.toWorkflowFailure(),
+        sessionFailure = sessionFailure.toSessionFailure(),
         currentStep = currentStep,
         attemptsRemaining = attemptsRemaining,
         sessionStatus = sessionStatus.toSessionStatus(),
