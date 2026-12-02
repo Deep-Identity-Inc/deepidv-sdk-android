@@ -76,6 +76,20 @@ internal class WorkflowService(
     }
 
     /**
+     * Picks a run back up from where it stands.
+     *
+     * One read, no mutation: the state it returns is the one to continue from,
+     * attempt budget included. A session that has already finished is refused
+     * with [DeepIDVException.sessionTerminal] rather than handed back, because
+     * there is nothing left to run.
+     */
+    suspend fun resumeRun(sessionId: String): WorkflowExecutionState {
+        val state = fetchState(sessionId)
+        if (state.isTerminal) throw DeepIDVException.sessionTerminal()
+        return state
+    }
+
+    /**
      * Takes over a session someone else created, and returns the same state a
      * read would.
      *

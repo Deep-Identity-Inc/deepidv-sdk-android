@@ -9,6 +9,7 @@ import com.deepidv.internal.services.workflow.executionStateBody
 import com.deepidv.internal.services.workflow.idVerificationEnvelope
 import com.deepidv.internal.services.workflow.livenessCompleteEnvelope
 import com.deepidv.internal.services.workflow.livenessStartEnvelope
+import com.deepidv.internal.services.workflow.resumeStateBody
 import com.deepidv.internal.services.workflow.testUser
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -184,6 +185,20 @@ class DeepIDVClientTest {
 
         assertEquals(SessionStatus.STARTED, state.status)
         assertTrue(transport.onlyRequest.url.endsWith("/v1/sessions/sess-1/workflow/start"))
+    }
+
+    @Test
+    fun `resumeWorkflowSession routes through the injected transport`() = runTest {
+        val transport = HttpTransportStub().enqueue(
+            200,
+            resumeStateBody(status = "PENDING", progress = "STARTED", stepStatus = "IN_PROGRESS", attempts = 1),
+        )
+        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
+
+        val state = client.resumeWorkflowSession("sess-1")
+
+        assertEquals(0, state.currentStep)
+        assertTrue(transport.onlyRequest.url.endsWith("/v1/sessions/sess-1/workflow"))
     }
 
     @Test

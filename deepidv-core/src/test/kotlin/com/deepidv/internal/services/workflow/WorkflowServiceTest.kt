@@ -2,6 +2,8 @@
 
 package com.deepidv.internal.services.workflow
 
+import com.deepidv.ApiErrorCode
+import com.deepidv.ConflictInfo
 import com.deepidv.DeepIDVException
 import com.deepidv.IdVerificationSubmission
 import com.deepidv.InternalDeepIDVApi
@@ -175,6 +177,91 @@ class WorkflowServiceTest {
         assertEquals(DeepIDVException.Kind.CONFLICT, error.kind)
         assertNull(error.conflict?.currentStep)
         assertEquals(1, transport.callCount)
+    }
+
+    // MARK: resume
+
+    // iOS: resumeRunReturnsStateForANonTerminalSessionWithOnlyAGet
+    @Test
+    fun `resumeRun returns the state of a non terminal session with only a GET`() = runTest {
+        val rows = listOf(
+            Triple("PENDING", "PENDING", Pair("PENDING", 0)),
+            Triple("PENDING", "STARTED", Pair("IN_PROGRESS", 1)),
+        )
+        for ((status, progress, step) in rows) {
+            val transport = HttpTransportStub()
+                .enqueue(200, resumeStateBody(status, progress, step.first, step.second))
+
+            val state = transport.workflowService().resumeRun("sess-1")
+
+            assertEquals(1, transport.callCount)
+            assertEquals(HttpMethod.GET, transport.onlyRequest.method)
+            assertTrue(transport.onlyRequest.url.endsWith("/v1/sessions/sess-1/workflow"))
+            assertEquals(0, state.currentStep)
+            assertEquals(2, state.attemptsRemaining)
+            assertEquals(step.second, state.steps[0].attempts)
+        }
+    }
+
+    // iOS: resumeRunOnATerminalSessionThrowsSessionTerminal
+    @Test
+    fun `resumeRun on a terminal session throws session terminal`() = runTest {
+        val rows = listOf(
+            Triple("PENDING", "STARTED", "null"),
+            Triple("PENDING", "COMPLETED", "0"),
+            Triple("SUBMITTED", "STARTED", "0"),
+            Triple("COMPLETED", "STARTED", "0"),
+            Triple("FAILED", "STARTED", "0"),
+            Triple("EXPIRED", "STARTED", "0"),
+            Triple("VERIFIED", "STARTED", "0"),
+            Triple("REJECTED", "STARTED", "0"),
+        )
+        for ((status, progress, currentStep) in rows) {
+            val transport = HttpTransportStub()
+                .enqueue(200, resumeStateBody(status, progress, currentStep = currentStep))
+
+            val error = assertFailsWith<DeepIDVException> {
+                transport.workflowService().resumeRun("sess-1")
+            }
+
+            assertEquals(DeepIDVException.Kind.CONFLICT, error.kind, status)
+            assertEquals(ApiErrorCode.SESSION_TERMINAL, error.apiCode)
+            assertEquals(ConflictInfo(null, null, null), error.conflict)
+            assertNull(error.status)
+            assertNull(error.rawResponse)
+            assertEquals(1, transport.callCount)
+        }
+    }
+
+    // Review Focus 2
+    @Test
+    fun `a session the server auto-approved cannot be resumed`() = runTest {
+        for (raw in listOf("AUTO_APPROVE", "DECLINED")) {
+            val transport = HttpTransportStub()
+                .enqueue(200, resumeStateBody(raw, "STARTED"))
+
+            val error = assertFailsWith<DeepIDVException> {
+                transport.workflowService().resumeRun("sess-1")
+            }
+
+            assertEquals(ApiErrorCode.SESSION_TERMINAL, error.apiCode, raw)
+        }
+    }
+
+    // iOS: resumeRunPropagatesNotFound
+    @Test
+    fun `resumeRun propagates not found`() = runTest {
+        val transport = HttpTransportStub().enqueue(
+            404,
+            """{"error":"No execution state.","code":"EXECUTION_STATE_NOT_FOUND"}""",
+        )
+
+        val error = assertFailsWith<DeepIDVException> {
+            transport.workflowService().resumeRun("sess-1")
+        }
+
+        assertEquals(DeepIDVException.Kind.NOT_FOUND, error.kind)
+        assertEquals(ApiErrorCode.EXECUTION_STATE_NOT_FOUND, error.apiCode)
     }
 
     // MARK: local validation

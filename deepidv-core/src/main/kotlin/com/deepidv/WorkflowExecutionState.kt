@@ -36,4 +36,27 @@ data class WorkflowExecutionState(
     val currentStep: Int?,
     val attemptsRemaining: Int?,
     val sessionFailure: WorkflowSessionFailure? = null,
-)
+) {
+    /**
+     * Whether the run is over: no current step, a completed run, or a status
+     * that only a finished session can have. The server's raw `AUTO_APPROVE` and
+     * `DECLINED` are already mapped to [SessionStatus.VERIFIED] and
+     * [SessionStatus.REJECTED] by the time they get here.
+     */
+    @InternalDeepIDVApi
+    val isTerminal: Boolean
+        get() = currentStep == null ||
+            sessionProgress == SessionProgress.COMPLETED ||
+            status in terminalStatuses
+
+    private companion object {
+        val terminalStatuses = setOf(
+            SessionStatus.SUBMITTED,
+            SessionStatus.FAILED,
+            SessionStatus.COMPLETED,
+            SessionStatus.EXPIRED,
+            SessionStatus.VERIFIED,
+            SessionStatus.REJECTED,
+        )
+    }
+}

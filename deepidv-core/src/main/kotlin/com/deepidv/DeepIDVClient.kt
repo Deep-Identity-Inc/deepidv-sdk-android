@@ -159,6 +159,23 @@ class DeepIDVClient internal constructor(
         makeWorkflowService().startRun(sessionId)
 
     /**
+     * Resumes an existing headless session from its current step, returning the
+     * execution state the run continues from.
+     *
+     * Use this to continue a run that ended before the session finished: the
+     * applicant cancelled, the app was killed, or a run ended on an error. It
+     * works on any non-terminal session, started or not, and the attempt budget
+     * is kept.
+     *
+     * @throws DeepIDVException with [DeepIDVException.Kind.CONFLICT] and
+     *   [DeepIDVException.apiCode] [ApiErrorCode.SESSION_TERMINAL] when the
+     *   session has already finished; read its outcome with [fetchWorkflowState]
+     *   instead.
+     */
+    suspend fun resumeWorkflowSession(sessionId: String): WorkflowExecutionState =
+        makeWorkflowService().resumeRun(sessionId)
+
+    /**
      * Submits an ID-verification step.
      *
      * Not part of the supported surface. Step submission is only meaningful

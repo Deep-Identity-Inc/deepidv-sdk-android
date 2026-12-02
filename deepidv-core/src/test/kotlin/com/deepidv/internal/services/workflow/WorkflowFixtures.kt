@@ -156,3 +156,29 @@ internal fun HttpTransportStub.workflowService(
     api = ApiClient(config = testConfig(), transport = this),
     pollSleeper = sleeper.sleep,
 )
+
+/** A state body with the given session fields and one ID-verification step. */
+internal fun resumeStateBody(
+    status: String,
+    progress: String,
+    stepStatus: String = "PENDING",
+    attempts: Int = 0,
+    currentStep: String = "0",
+): String = """
+    {
+      "session_id": "sess-1",
+      "status": "$status",
+      "session_progress": "$progress",
+      "current_step": $currentStep,
+      "attempts_remaining": 2,
+      "steps": [
+        {
+          "step_id": "ID_VERIFICATION",
+          "status": "$stepStatus",
+          "attempts": $attempts,
+          "failure": null,
+          "requirements": $idRequirements
+        }
+      ]
+    }
+""".trimIndent()
