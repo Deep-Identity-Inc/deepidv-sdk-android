@@ -244,12 +244,16 @@ class DeepIDVClient internal constructor(
      * limit is downscaled and re-encoded as JPEG to fit; one that already fits is
      * sent byte-identical.
      *
-     * The check is fail-soft: bad input, a terminal session or a workflow without
-     * the `anti-cheat` step all answer with a successful
-     * [AntiCheatResult.Verdict.Unavailable] / [AntiCheatResult.Action.Allow].
-     * [AntiCheatResult.Action.Block] means the server has already marked the
-     * session FAILED.
+     * The check is fail-soft for bad input, a terminal session or a server error:
+     * those answer with a successful [AntiCheatResult.Verdict.Unavailable] /
+     * [AntiCheatResult.Action.Allow]. [AntiCheatResult.Action.Block] means the
+     * server has already marked the session FAILED.
      *
+     * @throws DeepIDVException with [DeepIDVException.Kind.CONFLICT] and
+     *   [DeepIDVException.apiCode] [ApiErrorCode.STEP_NOT_CONFIGURED] when the
+     *   session has no workflow or its workflow has no `anti-cheat` step. This is
+     *   the backend's real behaviour; the iOS SDK documents a 200 `UNAVAILABLE`
+     *   answer instead, which the server no longer sends.
      * @throws DeepIDVException with [DeepIDVException.Kind.NOT_FOUND] when the
      *   session does not exist or belongs to another organisation.
      * @throws DeepIDVException with [DeepIDVException.Kind.VALIDATION], before any

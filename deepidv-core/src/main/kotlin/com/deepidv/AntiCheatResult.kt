@@ -4,11 +4,13 @@ package com.deepidv
  * The outcome of the iGaming anti-cheat face check: face dedup and
  * self-exclusion.
  *
- * The endpoint is **fail-soft**. Bad input, a terminal session, a workflow
- * without the `anti-cheat` step, or a server error all come back as a normal
- * success with [Verdict.Unavailable] and [Action.Allow], never as an error. The
- * only hard failure is a missing session, which surfaces as
- * [DeepIDVException.Kind.NOT_FOUND].
+ * The endpoint is **fail-soft** for bad input, a terminal session or a server
+ * error: those come back as a normal success with [Verdict.Unavailable] and
+ * [Action.Allow], never as an error. Two cases are hard failures: a missing
+ * session surfaces as [DeepIDVException.Kind.NOT_FOUND], and a session whose
+ * workflow has no `anti-cheat` step (or no workflow at all) surfaces as
+ * [DeepIDVException.Kind.CONFLICT] with [DeepIDVException.apiCode]
+ * [ApiErrorCode.STEP_NOT_CONFIGURED].
  *
  * The server redacts the match details (matched session, similarity, face id),
  * so this carries only the two wire fields. Both decode leniently: a value this

@@ -190,6 +190,25 @@ class IGamingServiceTest {
     }
 
     @Test
+    fun `a workflow without the anti-cheat step surfaces STEP_NOT_CONFIGURED as a conflict`() = runTest {
+        val stub = HttpTransportStub().enqueue(
+            409,
+            """{"code":"STEP_NOT_CONFIGURED","error":"Workflow has no anti-cheat step"}""",
+        )
+
+        val error = assertFailsWith<DeepIDVException> {
+            stub.service().checkAntiCheat(
+                sessionId = "sess-1",
+                image = FileInput.Bytes(imageBytes),
+                deviceFingerprint = null,
+            )
+        }
+
+        assertEquals(DeepIDVException.Kind.CONFLICT, error.kind)
+        assertEquals(ApiErrorCode.STEP_NOT_CONFIGURED, error.apiCode)
+    }
+
+    @Test
     fun `a workflow without the ip step surfaces STEP_NOT_CONFIGURED as a conflict`() = runTest {
         val stub = HttpTransportStub().enqueue(
             409,
