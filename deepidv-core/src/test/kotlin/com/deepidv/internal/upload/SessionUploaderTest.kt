@@ -267,4 +267,16 @@ class SessionUploaderTest {
         assertEquals(DeepIDVException.Kind.VALIDATION, error.kind)
         assertEquals(0, transport.callCount)
     }
+
+    @Test
+    fun `a session upload larger than the presign cap is still sent`() = runTest {
+        val transport = sessionUploadStub()
+        val big = jpegBytes + ByteArray(16 * 1024 * 1024 - 4)
+
+        transport.uploader().upload("sess-1", mapOf(SessionUploadSlot.ID_FRONT to FileInput.Bytes(big)))
+
+        val puts = transport.requests.filter { it.url.startsWith(UPLOAD_HOST) }
+        assertEquals(1, puts.size)
+        assertEquals(16 * 1024 * 1024, puts.single().body!!.size)
+    }
 }

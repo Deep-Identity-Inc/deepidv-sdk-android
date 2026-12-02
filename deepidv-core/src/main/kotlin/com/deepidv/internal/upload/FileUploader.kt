@@ -6,6 +6,7 @@ import com.deepidv.FileInput
 import com.deepidv.internal.http.ApiClient
 import com.deepidv.internal.http.HttpTransport
 import com.deepidv.normalize
+import com.deepidv.requirePresignable
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlinx.coroutines.async
@@ -42,7 +43,7 @@ internal class FileUploader(
         }
 
         val files = inputs.map { input ->
-            val bytes = input.normalize()
+            val bytes = input.normalize().requirePresignable()
             PreparedFile(bytes = bytes, contentType = contentType ?: detectContentType(bytes))
         }
 
