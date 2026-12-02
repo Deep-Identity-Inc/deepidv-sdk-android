@@ -6,14 +6,19 @@ import com.deepidv.internal.http.OkHttpTransport
 import com.deepidv.internal.services.DocumentScanService
 import com.deepidv.internal.services.FaceLivenessService
 import com.deepidv.internal.services.IdentityVerifyService
+import com.deepidv.internal.services.liveness.CustomFaceLivenessService
 import com.deepidv.internal.services.workflow.WorkflowService
 import com.deepidv.internal.services.workflow.steps.completeFaceLiveness
 import com.deepidv.internal.services.workflow.steps.startFaceLiveness
 import com.deepidv.internal.services.workflow.steps.submitIdVerification
 import com.deepidv.internal.upload.FileUploader
+import com.deepidv.internal.upload.LivenessFrameUploader
 import com.deepidv.internal.upload.PresignedPutClient
 import com.deepidv.internal.upload.SessionUploader
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 
 /**
@@ -34,6 +39,13 @@ class DeepIDVClient internal constructor(
      */
     internal val transport: HttpTransport,
 ) {
+
+    /**
+     * Where best-effort work that must outlive its caller runs, such as the
+     * liveness replay clip upload. A supervisor, so one failure never cancels
+     * the rest, and owned by the client rather than `GlobalScope`.
+     */
+    internal val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Creates a client with default configuration and the given API key. */
     constructor(apiKey: String) : this(DeepIDVConfig(apiKey = apiKey))
@@ -223,6 +235,21 @@ class DeepIDVClient internal constructor(
         files: Map<SessionUploadSlot, FileInput>,
     ): Map<SessionUploadSlot, String> = makeSessionUploader().upload(sessionId, files)
 
+    /**
+     * Builds the service behind a workflow's custom liveness step.
+     *
+     * Not part of the supported surface. It exists only because the liveness
+     * screen lives in a different Gradle module.
+     */
+    @InternalDeepIDVApi
+    fun makeCustomFaceLivenessService(): CustomFaceLivenessServicing = CustomFaceLivenessService(
+        api = makeApiClient(),
+        uploader = LivenessFrameUploader(
+            putClient = makePresignedPutClient(),
+            clipScope = backgroundScope,
+        ),
+    )
+
     /** Builds an API client bound to this client's config and transport. */
     internal fun makeApiClient(): ApiClient = ApiClient(config = config, transport = transport)
 
@@ -258,11 +285,14 @@ class DeepIDVClient internal constructor(
     /** Builds the session uploader on this client's transport. */
     internal fun makeSessionUploader(): SessionUploader = SessionUploader(
         api = makeApiClient(),
-        putClient = PresignedPutClient(
-            config = config,
-            transport = transport,
-            sleeper = { delay(it) },
-            jitter = { Random.Default.nextDouble() },
-        ),
+        putClient = makePresignedPutClient(),
+    )
+
+    /** Builds the client for presigned S3 PUTs on this client's transport. */
+    internal fun makePresignedPutClient(): PresignedPutClient = PresignedPutClient(
+        config = config,
+        transport = transport,
+        sleeper = { delay(it) },
+        jitter = { Random.Default.nextDouble() },
     )
 }
