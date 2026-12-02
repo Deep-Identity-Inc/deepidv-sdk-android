@@ -6,6 +6,7 @@ import com.deepidv.internal.http.OkHttpTransport
 import com.deepidv.internal.services.DocumentScanService
 import com.deepidv.internal.services.IdentityVerifyService
 import com.deepidv.internal.services.liveness.CustomFaceLivenessService
+import com.deepidv.internal.services.liveness.runMovementLiveness
 import com.deepidv.internal.services.workflow.WorkflowService
 import com.deepidv.internal.services.workflow.steps.submitIdVerification
 import com.deepidv.internal.upload.FileUploader
@@ -183,6 +184,38 @@ class DeepIDVClient internal constructor(
         sessionId: String,
         files: Map<SessionUploadSlot, FileInput>,
     ): Map<SessionUploadSlot, String> = makeSessionUploader().upload(sessionId, files)
+
+    /**
+     * Runs a headless face-movement liveness check on frames you captured, and
+     * returns the server's verdict.
+     *
+     * [sessionId] is an existing session whose `face-liveness` step is configured
+     * for the movement challenge. [frames] is the ordered "move closer" sequence,
+     * from farthest to closest: at least 3 and at most 8 are sent. More than 8
+     * are down-sampled evenly to 8, always keeping the first and the last. Each
+     * frame is uploaded as `image/jpeg` exactly as given, without re-encoding, so
+     * pass JPEG data. [clip], when given, is an optional `video/mp4` replay that
+     * is uploaded on a best-effort basis and never fails the check.
+     *
+     * [FaceLivenessResult.passed] is decided by the server against the step's
+     * own threshold. A face that is not live is a result with `passed == false`,
+     * not an error.
+     *
+     * @throws DeepIDVException with [DeepIDVException.Kind.VALIDATION] when fewer
+     *   than 3 frames are given or a frame cannot be read, before any request is
+     *   sent, or when the step is configured for the light challenge, which needs
+     *   the on-screen flashes of `CustomFaceLivenessScreen` and cannot run headless.
+     */
+    suspend fun checkMovementLiveness(
+        sessionId: String,
+        frames: List<FileInput>,
+        clip: ByteArray? = null,
+    ): FaceLivenessResult = runMovementLiveness(
+        sessionId = sessionId,
+        frames = frames,
+        clip = clip,
+        service = makeCustomFaceLivenessService(),
+    )
 
     /**
      * Builds the service behind a workflow's custom liveness step.
