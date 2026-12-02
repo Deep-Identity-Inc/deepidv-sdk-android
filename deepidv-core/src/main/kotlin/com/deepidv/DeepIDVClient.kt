@@ -5,6 +5,7 @@ import com.deepidv.internal.http.HttpTransport
 import com.deepidv.internal.http.OkHttpTransport
 import com.deepidv.internal.services.DocumentScanService
 import com.deepidv.internal.services.IdentityVerifyService
+import com.deepidv.internal.services.igaming.IGamingService
 import com.deepidv.internal.services.liveness.CustomFaceLivenessService
 import com.deepidv.internal.services.liveness.runMovementLiveness
 import com.deepidv.internal.services.workflow.WorkflowService
@@ -218,6 +219,64 @@ class DeepIDVClient internal constructor(
     )
 
     /**
+     * Runs the iGaming anti-cheat face check (dedup, self-exclusion,
+     * multi-accounting) on [image] against [sessionId], enrolling the face on
+     * first sight.
+     *
+     * The image is sent inline as base64. One too large for the API's 5 MB body
+     * limit is downscaled and re-encoded as JPEG to fit; one that already fits is
+     * sent byte-identical.
+     *
+     * The check is fail-soft: bad input, a terminal session or a workflow without
+     * the `anti-cheat` step all answer with a successful
+     * [AntiCheatResult.Verdict.Unavailable] / [AntiCheatResult.Action.Allow].
+     * [AntiCheatResult.Action.Block] means the server has already marked the
+     * session FAILED.
+     *
+     * @throws DeepIDVException with [DeepIDVException.Kind.NOT_FOUND] when the
+     *   session does not exist or belongs to another organisation.
+     * @throws DeepIDVException with [DeepIDVException.Kind.VALIDATION], before any
+     *   request is sent, when [sessionId] is blank, the image cannot be read, or
+     *   it is too large and cannot be decoded or shrunk enough.
+     */
+    suspend fun checkAntiCheat(
+        sessionId: String,
+        image: FileInput,
+        deviceFingerprint: String? = null,
+    ): AntiCheatResult = makeIGamingService().checkAntiCheat(sessionId, image, deviceFingerprint)
+
+    /**
+     * Checks whether [ipAddress] is a VPN, proxy, Tor or datacenter address,
+     * against the session's `vpn-detection` workflow step. The SDK cannot know
+     * the device's public IP, so the caller supplies it.
+     *
+     * @throws DeepIDVException with [DeepIDVException.Kind.CONFLICT] and
+     *   [DeepIDVException.apiCode] [ApiErrorCode.STEP_NOT_CONFIGURED] when the
+     *   session's workflow has no `vpn-detection` step. This is the backend's
+     *   real behaviour; the iOS SDK documents a 200 `UNAVAILABLE` answer instead,
+     *   which the server no longer sends.
+     * @throws DeepIDVException with [DeepIDVException.Kind.NOT_FOUND] when the
+     *   session does not exist.
+     */
+    suspend fun checkVPN(sessionId: String, ipAddress: String): IPCheckResult =
+        makeIGamingService().checkVPN(sessionId, ipAddress)
+
+    /**
+     * Resolves [ipAddress] to a jurisdiction and checks it against the session's
+     * `ip-jurisdiction` workflow step. Same contract as [checkVPN].
+     *
+     * @throws DeepIDVException with [DeepIDVException.Kind.CONFLICT] and
+     *   [DeepIDVException.apiCode] [ApiErrorCode.STEP_NOT_CONFIGURED] when the
+     *   session's workflow has no `ip-jurisdiction` step. This is the backend's
+     *   real behaviour; the iOS SDK documents a 200 `UNAVAILABLE` answer instead,
+     *   which the server no longer sends.
+     * @throws DeepIDVException with [DeepIDVException.Kind.NOT_FOUND] when the
+     *   session does not exist.
+     */
+    suspend fun checkIPJurisdiction(sessionId: String, ipAddress: String): IPCheckResult =
+        makeIGamingService().checkIPJurisdiction(sessionId, ipAddress)
+
+    /**
      * Builds the service behind a workflow's custom liveness step.
      *
      * Not part of the supported surface. It exists only because the liveness
@@ -258,6 +317,9 @@ class DeepIDVClient internal constructor(
     internal fun makeWorkflowService(): WorkflowService = WorkflowService(
         api = makeApiClient(),
     )
+
+    /** Builds the iGaming service on this client's transport. */
+    internal fun makeIGamingService(): IGamingService = IGamingService(api = makeApiClient())
 
     /** Builds the session uploader on this client's transport. */
     internal fun makeSessionUploader(): SessionUploader = SessionUploader(

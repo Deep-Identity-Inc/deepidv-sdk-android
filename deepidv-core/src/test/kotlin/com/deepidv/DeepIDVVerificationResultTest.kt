@@ -54,4 +54,34 @@ class DeepIDVVerificationResultTest {
             DeepIDVVerificationResult(identity = identity(verified = false)),
         )
     }
+
+    // iOS: verificationResultPairsIdentityWithAntiCheat
+    @Test
+    fun `it pairs the identity verdict with the anti-cheat result`() {
+        val antiCheat = AntiCheatResult(AntiCheatResult.Verdict.Unique, AntiCheatResult.Action.Allow)
+        val result = DeepIDVVerificationResult(identity = identity(), antiCheat = antiCheat)
+
+        assertEquals(true, result.identity.verified)
+        assertEquals(antiCheat, result.antiCheat)
+    }
+
+    // iOS: verificationResultDefaultsAntiCheatToNil
+    @Test
+    fun `the anti-cheat result defaults to null`() {
+        assertNull(DeepIDVVerificationResult(identity = identity()).antiCheat)
+    }
+
+    // iOS: verificationResultIsEquatable
+    @Test
+    fun `two results differ when only their anti-cheat results do`() {
+        val a = DeepIDVVerificationResult(identity = identity())
+        val b = DeepIDVVerificationResult(identity = identity())
+        val c = DeepIDVVerificationResult(
+            identity = identity(),
+            antiCheat = AntiCheatResult(AntiCheatResult.Verdict.Duplicate, AntiCheatResult.Action.Flag),
+        )
+
+        assertEquals(a, b)
+        assertNotEquals(a, c)
+    }
 }

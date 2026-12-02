@@ -10,4 +10,9 @@ package com.deepidv
 data class DeepIDVVerificationResult(
     /** The document and face verdict the flow collected. */
     val identity: IdentityVerifyResult,
+    /**
+     * The anti-cheat face check the flow ran on the selfie, or `null` when the
+     * flow was not asked to run one.
+     */
+    val antiCheat: AntiCheatResult? = null,
 )
