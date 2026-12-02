@@ -134,6 +134,17 @@ class DeepIDVExceptionTest {
         assertFalse(rendered.contains("status="))
     }
 
+    // iOS: antiCheatBlockedFactoryBuildsTheBlockedKind
+    @Test
+    fun `the anti-cheat blocked factory builds the blocked kind`() {
+        val error = DeepIDVException.antiCheatBlocked("Verification was blocked (verdict: duplicate).")
+
+        assertEquals(DeepIDVException.Kind.ANTI_CHEAT_BLOCKED, error.kind)
+        assertEquals("anti_cheat_blocked_error", error.code)
+        assertNull(error.status)
+        assertTrue(error.message.contains("duplicate"))
+    }
+
     @Test
     fun `retryAfter is carried only by rate limit`() {
         assertEquals(12.seconds, DeepIDVException.rateLimit("slow", 12.seconds).retryAfter)
