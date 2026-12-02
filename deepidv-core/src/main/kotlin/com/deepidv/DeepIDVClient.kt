@@ -1,6 +1,7 @@
 package com.deepidv
 
 import com.deepidv.classifier.DetectClient
+import com.deepidv.classifier.ExtraFrameSlot
 import com.deepidv.internal.http.ApiClient
 import com.deepidv.internal.http.HttpTransport
 import com.deepidv.internal.http.OkHttpTransport
@@ -188,6 +189,19 @@ class DeepIDVClient internal constructor(
         sessionId: String,
         files: Map<SessionUploadSlot, FileInput>,
     ): Map<SessionUploadSlot, String> = makeSessionUploader().upload(sessionId, files)
+
+    /**
+     * Uploads the extra frames of the document fronts, each under its own upload
+     * type, and returns the key the server filed each one under. The keys go in
+     * an ID submission's extra frames, never in its `uploads`.
+     *
+     * Not part of the supported surface; see [submitIdVerificationStep].
+     */
+    @InternalDeepIDVApi
+    suspend fun uploadExtraFrames(
+        sessionId: String,
+        files: Map<ExtraFrameSlot, FileInput>,
+    ): Map<ExtraFrameSlot, String> = makeSessionUploader().uploadExtraFrames(sessionId, files)
 
     /**
      * Runs a headless face-movement liveness check on frames you captured, and

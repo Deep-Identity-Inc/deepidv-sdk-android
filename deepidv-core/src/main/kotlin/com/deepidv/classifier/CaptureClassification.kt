@@ -1,0 +1,165 @@
+package com.deepidv.classifier
+
+import com.deepidv.InternalDeepIDVApi
+import com.deepidv.SessionUploadSlot
+import kotlin.math.roundToLong
+
+/** Which of a session's documents a capture belongs to. */
+@InternalDeepIDVApi
+enum class DocumentTier(val wireValue: String, val frontSlot: SessionUploadSlot) {
+    PRIMARY("primary", SessionUploadSlot.ID_FRONT),
+    SECONDARY("secondary", SessionUploadSlot.SECONDARY_ID_FRONT),
+    TERTIARY("tertiary", SessionUploadSlot.TERTIARY_ID_FRONT),
+}
+
+/**
+ * How far the confirmed type was trusted: the classifier's own, or our vote by
+ * its strength.
+ */
+@InternalDeepIDVApi
+enum class CaptureTrust(val wireValue: String) {
+    API("api"),
+    STRONG_VOTE("strong_vote"),
+    MARGIN_VOTE("margin_vote"),
+    WEAK_VOTE("weak_vote"),
+}
+
+/** How the photo was taken. */
+@InternalDeepIDVApi
+enum class CaptureTrigger(val wireValue: String) {
+    AUTO("auto"),
+    MANUAL("manual"),
+}
+
+/**
+ * One frame the classifier judged, for review only (never shown). Every field is
+ * sent, `null` when it has no value.
+ */
+@InternalDeepIDVApi
+data class FrameDiagnostic(
+    /** Milliseconds into the scan. */
+    val t: Int,
+    /** Degrees the frame was turned before it was sent. */
+    val rot: Int,
+    val top1: String?,
+    val conf: Double?,
+    val margin: Double?,
+    /** The card's share of the frame, from the on-device check. */
+    val area: Double?,
+    /** The card's distance from the frame edge, from the on-device check. */
+    val edge: Double?,
+    val decision: String,
+) {
+    companion object {
+        /** The decision name logged for an upside-down probe. */
+        const val PROBE_DECISION = "wrong_way_probe"
+
+        /** Rounds to 3 decimals, as the server stores it. `null` or non-finite gives `null`. */
+        fun round3(value: Double?): Double? {
+            if (value == null || !value.isFinite()) return null
+            return (value * 1000).roundToLong() / 1000.0
+        }
+    }
+}
+
+/** What the classifier had confirmed when one tier's front was photographed. */
+@InternalDeepIDVApi
+data class TierCaptureClassification(
+    val documentType: String,
+    val trust: CaptureTrust,
+    /** 0..1. */
+    val confidence: Double,
+    /** At most 3, best first. */
+    val top3: List<DetectAnswer.Candidate>,
+    /** 0..5: frames of the vote window that agreed. */
+    val votes: Int,
+    val captureMode: CaptureTrigger,
+    val modelVersion: String?,
+    /** 0 or 180. */
+    val captureRotation: Int,
+    /** The last frames judged before the photo; left out of the JSON when there are none. */
+    val frames: List<FrameDiagnostic> = emptyList(),
+) {
+    companion object {
+        /** Frames from the device are always upright, so there's no forced turn. */
+        const val ORIENTATION_MODE = "none"
+
+        /** How many judged frames are kept, the most recent ones. */
+        const val FRAME_LOG_CAPACITY = 12
+
+        /** Clamps confidence to 0..1, votes to 0..5, top3 to 3, frames to the last 12. */
+        fun of(
+            documentType: String,
+            trust: CaptureTrust,
+            confidence: Double,
+            top3: List<DetectAnswer.Candidate>,
+            votes: Int,
+            captureMode: CaptureTrigger,
+            modelVersion: String?,
+            captureRotation: Int,
+            frames: List<FrameDiagnostic> = emptyList(),
+        ): TierCaptureClassification = TierCaptureClassification(
+            documentType = documentType,
+            trust = trust,
+            confidence = confidence.coerceIn(0.0, 1.0),
+            top3 = top3.take(3),
+            votes = votes.coerceIn(0, 5),
+            captureMode = captureMode,
+            modelVersion = modelVersion,
+            captureRotation = captureRotation,
+            frames = frames.takeLast(FRAME_LOG_CAPACITY),
+        )
+    }
+}
+
+/**
+ * The `capture_classification` field of an ID-step submission, keyed by tier.
+ *
+ * Only fronts with a confirmed type are recorded. An untyped or mismatched front,
+ * or one taken after the classifier switched off, removes its tier, so a retake
+ * never carries a stale classification. A back leaves its tier alone.
+ */
+@InternalDeepIDVApi
+data class CaptureClassificationPayload(
+    val tiers: Map<DocumentTier, TierCaptureClassification> = emptyMap(),
+) {
+    val isEmpty: Boolean get() = tiers.isEmpty()
+
+    /** Records one tier's front capture: its classification, or `null` for none. */
+    fun recordFront(
+        tier: DocumentTier,
+        classification: TierCaptureClassification?,
+    ): CaptureClassificationPayload = CaptureClassificationPayload(
+        if (classification == null) tiers - tier else tiers + (tier to classification),
+    )
+
+    /**
+     * The field to send: the tiers whose front photo is in [uploads], or `null`
+     * when there are none, so the field is left out.
+     */
+    fun sent(uploads: Map<SessionUploadSlot, String>): CaptureClassificationPayload? {
+        val kept = tiers.filterKeys { it.frontSlot in uploads }
+        return if (kept.isEmpty()) null else CaptureClassificationPayload(kept)
+    }
+}
+
+/**
+ * The upload slot of one extra frame of a tier's front. Kept apart from
+ * [SessionUploadSlot], so it never shows up in a submission's `uploads`.
+ */
+@InternalDeepIDVApi
+enum class ExtraFrameSlot(val wireValue: String, val tier: DocumentTier) {
+    ID_FRONT_1("id_front_extra_1", DocumentTier.PRIMARY),
+    ID_FRONT_2("id_front_extra_2", DocumentTier.PRIMARY),
+    SECONDARY_ID_FRONT_1("secondary_id_front_extra_1", DocumentTier.SECONDARY),
+    SECONDARY_ID_FRONT_2("secondary_id_front_extra_2", DocumentTier.SECONDARY),
+    TERTIARY_ID_FRONT_1("tertiary_id_front_extra_1", DocumentTier.TERTIARY),
+    TERTIARY_ID_FRONT_2("tertiary_id_front_extra_2", DocumentTier.TERTIARY),
+    ;
+
+    companion object {
+        /** The [number]th (1 or 2) extra frame of [tier]'s front, or `null` for any other number. */
+        fun of(tier: DocumentTier, number: Int): ExtraFrameSlot? =
+            entries.firstOrNull { it.tier == tier && it.wireValue == "${tier.frontSlot.wireValue}_extra_$number" }
+    }
+}

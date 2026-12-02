@@ -4,6 +4,7 @@ import com.deepidv.DeepIDVConfig
 import com.deepidv.DeepIDVException
 import com.deepidv.FileInput
 import com.deepidv.SessionUploadSlot
+import com.deepidv.classifier.ExtraFrameSlot
 import com.deepidv.internal.http.ApiClient
 import com.deepidv.internal.http.HttpMethod
 import com.deepidv.internal.http.HttpRequest
@@ -26,7 +27,7 @@ private val pngBytes: ByteArray
 
 /** The slots a presign body asked for, in the order it asked for them. */
 private fun uploadTypes(body: String): List<String> =
-    Regex("\"upload_type\"\\s*:\\s*\"([a-z_]+)\"").findAll(body).map { it.groupValues[1] }.toList()
+    Regex("\"upload_type\"\\s*:\\s*\"([a-z0-9_]+)\"").findAll(body).map { it.groupValues[1] }.toList()
 
 private fun signedUrls(slots: List<String>): String {
     val entries = slots.joinToString(",") { slot ->
@@ -278,5 +279,53 @@ class SessionUploaderTest {
         val puts = transport.requests.filter { it.url.startsWith(UPLOAD_HOST) }
         assertEquals(1, puts.size)
         assertEquals(16 * 1024 * 1024, puts.single().body!!.size)
+    }
+
+    // MARK: extra frames
+
+    // iOS: extraFramesUploadUnderTheirOwnUploadTypes
+    @Test
+    fun `extra frames upload under their own upload types`() = runTest {
+        val transport = sessionUploadStub()
+
+        val keys = transport.uploader().uploadExtraFrames(
+            "sess-1",
+            mapOf(
+                ExtraFrameSlot.ID_FRONT_1 to FileInput.Bytes(jpegBytes),
+                ExtraFrameSlot.ID_FRONT_2 to FileInput.Bytes(jpegBytes),
+            ),
+        )
+
+        assertEquals(
+            mapOf(
+                ExtraFrameSlot.ID_FRONT_1 to "key-id_front_extra_1",
+                ExtraFrameSlot.ID_FRONT_2 to "key-id_front_extra_2",
+            ),
+            keys,
+        )
+        val body = transport.requests.single { it.url.endsWith(UPLOADS_PATH) }.body!!.decodeToString()
+        assertEquals(setOf("id_front_extra_1", "id_front_extra_2"), uploadTypes(body).toSet())
+        assertTrue(body.contains(""""file_name":"id_front_extra_1.jpg""""), body)
+        assertTrue(body.contains(""""file_name":"id_front_extra_2.jpg""""), body)
+        assertEquals(2, transport.requests.count { it.url.startsWith(UPLOAD_HOST) })
+    }
+
+    // iOS: aPresignAnswerForAnotherTypeIsAnError
+    @Test
+    fun `a presign answer for another type is an error`() = runTest {
+        val transport = sessionUploadStub(
+            presign = { HttpResponse(200, emptyMap(), signedUrls(listOf("id_back")).encodeToByteArray()) },
+        )
+
+        val error = assertFailsWith<DeepIDVException> {
+            transport.uploader().upload(
+                "sess-1",
+                mapOf(SessionUploadSlot.ID_FRONT to FileInput.Bytes(pngBytes)),
+            )
+        }
+
+        assertEquals(DeepIDVException.Kind.API, error.kind)
+        assertEquals("Presign returned upload_type 'id_back' not in the request.", error.message)
+        assertEquals(0, transport.requests.count { it.url.startsWith(UPLOAD_HOST) })
     }
 }

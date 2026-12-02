@@ -2,8 +2,10 @@ package com.deepidv.internal.models.workflow
 
 import com.deepidv.IdVerificationSubmission
 import com.deepidv.WorkflowUser
+import com.deepidv.internal.models.classifier.toJson
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 /**
  * The create-session body.
@@ -26,7 +28,8 @@ internal data class CreateSessionRequest(
  * The ID-verification step body.
  *
  * [uploads] goes out keyed by slot name, and its values are the keys a session
- * upload handed back — echoed verbatim, never reconstructed.
+ * upload handed back — echoed verbatim, never reconstructed. The classifier's
+ * [captureClassification] and [extraFrameUploads] are omitted unless set.
  */
 @Serializable
 internal data class IdVerificationSubmissionWire(
@@ -34,6 +37,8 @@ internal data class IdVerificationSubmissionWire(
     @SerialName("secondary_document_type") val secondaryDocumentType: String? = null,
     @SerialName("tertiary_document_type") val tertiaryDocumentType: String? = null,
     val uploads: Map<String, String>,
+    @SerialName("capture_classification") val captureClassification: JsonObject? = null,
+    @SerialName("extra_frame_uploads") val extraFrameUploads: Map<String, String>? = null,
 )
 
 internal fun WorkflowUser.toCreateRequest(expiresInHours: Int?): CreateSessionRequest =
@@ -52,4 +57,9 @@ internal fun IdVerificationSubmission.toWire(): IdVerificationSubmissionWire =
         secondaryDocumentType = secondaryDocumentType,
         tertiaryDocumentType = tertiaryDocumentType,
         uploads = uploads.entries.associate { (slot, key) -> slot.wireValue to key },
+        captureClassification = captureClassification?.takeUnless { it.isEmpty }?.toJson(),
+        extraFrameUploads = extraFrameUploads
+            .takeIf { it.isNotEmpty() }
+            ?.entries
+            ?.associate { (slot, key) -> slot.wireValue to key },
     )

@@ -15,9 +15,17 @@ import com.deepidv.WorkflowDocumentSlot
 import com.deepidv.WorkflowFailure
 import com.deepidv.WorkflowStepId
 import com.deepidv.WorkflowStepStatus
+import com.deepidv.classifier.CaptureClassificationPayload
+import com.deepidv.classifier.CaptureTrigger
+import com.deepidv.classifier.CaptureTrust
+import com.deepidv.classifier.DetectAnswer
+import com.deepidv.classifier.DocumentTier
+import com.deepidv.classifier.ExtraFrameSlot
+import com.deepidv.classifier.TierCaptureClassification
 import com.deepidv.internal.http.HttpMethod
 import com.deepidv.internal.http.HttpResponse
 import com.deepidv.internal.http.HttpTransportStub
+import com.deepidv.internal.json.DeepIDVJson
 import com.deepidv.internal.services.workflow.steps.submitIdVerification
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,6 +35,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonObject
 
 class WorkflowServiceTest {
 
@@ -358,6 +367,85 @@ class WorkflowServiceTest {
         assertEquals(1, result.attemptsRemaining)
     }
 
+    // MARK: submitIdVerification fallback
+
+    @Test
+    fun `a validation rejection of classifier fields resubmits once without them`() = runTest {
+        val transport = HttpTransportStub()
+            .enqueue(400, """{"message":"unknown field capture_classification"}""")
+            .enqueue(200, idVerificationEnvelope)
+
+        val result = transport.workflowService().submitIdVerification("sess-1", classifiedSubmission())
+
+        assertEquals(WorkflowStepStatus.COMPLETED, result.stepStatus)
+        assertEquals(2, transport.requests.size)
+        val first = transport.requests[0].body!!.decodeToString()
+        val second = transport.requests[1].body!!.decodeToString()
+        assertTrue(first.contains("capture_classification"), first)
+        assertTrue(!second.contains("capture_classification"), second)
+        assertTrue(!second.contains("extra_frame_uploads"), second)
+        assertTrue(second.contains(""""id_front":"key-front""""), second)
+    }
+
+    @Test
+    fun `a validation rejection without classifier fields is not resubmitted`() = runTest {
+        val transport = HttpTransportStub()
+            .enqueue(400, """{"message":"bad"}""")
+            .enqueue(200, idVerificationEnvelope)
+
+        val error = assertFailsWith<DeepIDVException> {
+            transport.workflowService().submitIdVerification("sess-1", submission())
+        }
+
+        assertEquals(DeepIDVException.Kind.VALIDATION, error.kind)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun `a non-validation failure with classifier fields is not resubmitted`() = runTest {
+        val transport = HttpTransportStub()
+            .enqueue(409, """{"error":"Session is closed"}""")
+            .enqueue(200, idVerificationEnvelope)
+
+        val error = assertFailsWith<DeepIDVException> {
+            transport.workflowService().submitIdVerification("sess-1", classifiedSubmission())
+        }
+
+        assertEquals(DeepIDVException.Kind.CONFLICT, error.kind)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun `a second validation rejection surfaces`() = runTest {
+        val transport = HttpTransportStub()
+            .enqueue(400, """{"message":"first"}""")
+            .enqueue(400, """{"message":"second"}""")
+            .enqueue(200, idVerificationEnvelope)
+
+        val error = assertFailsWith<DeepIDVException> {
+            transport.workflowService().submitIdVerification("sess-1", classifiedSubmission())
+        }
+
+        assertEquals(DeepIDVException.Kind.VALIDATION, error.kind)
+        assertEquals(2, transport.requests.size)
+    }
+
+    @Test
+    fun `classifier fields go out beside uploads`() = runTest {
+        val transport = HttpTransportStub().enqueue(200, idVerificationEnvelope)
+
+        transport.workflowService().submitIdVerification("sess-1", classifiedSubmission())
+
+        val body = DeepIDVJson.parseToJsonElement(transport.onlyRequest.body!!.decodeToString()).jsonObject
+        val classification = body.getValue("capture_classification").jsonObject
+        assertEquals(setOf("primary"), classification.keys)
+        assertEquals(
+            DeepIDVJson.parseToJsonElement("""{"id_front_extra_1":"key-x1"}"""),
+            body["extra_frame_uploads"],
+        )
+        assertEquals(setOf("id_front", "selfie_front"), body.getValue("uploads").jsonObject.keys)
+    }
+
     // MARK: liveness start
 
     @Test
@@ -371,6 +459,23 @@ class WorkflowServiceTest {
         assertEquals(DeepIDVException.Kind.API, error.kind)
         assertEquals(501, error.status)
     }
+
+    private fun classifiedSubmission() = submission().withClassifierFields(
+        CaptureClassificationPayload().recordFront(
+            DocumentTier.PRIMARY,
+            TierCaptureClassification.of(
+                documentType = "gb_dvla_dl",
+                trust = CaptureTrust.API,
+                confidence = 0.91,
+                top3 = listOf(DetectAnswer.Candidate("gb_dvla_dl", 0.91)),
+                votes = 4,
+                captureMode = CaptureTrigger.AUTO,
+                modelVersion = "m-test",
+                captureRotation = 0,
+            ),
+        ),
+        mapOf(ExtraFrameSlot.ID_FRONT_1 to "key-x1"),
+    )
 
     private fun submission() = IdVerificationSubmission(
         documentType = "passport",
