@@ -34,6 +34,11 @@ data class DeepIDVConfig(
     val maxRetries: Int = DEFAULT_MAX_RETRIES,
     val initialRetryDelay: Duration = DEFAULT_INITIAL_RETRY_DELAY,
     val uploadTimeout: Duration = DEFAULT_UPLOAD_TIMEOUT,
+    val documentCamera: DocumentCamera = DocumentCamera.FRONT,
+    val showsDocumentCaptureIntro: Boolean = false,
+    val usesDocumentClassifier: Boolean = true,
+    val showsCompletionScreen: Boolean = true,
+    val language: DeepIDVLanguage? = null,
 ) {
     init {
         require(apiKey.isNotBlank()) { "apiKey must not be blank." }
@@ -58,7 +63,12 @@ data class DeepIDVConfig(
                 "timeout=$timeout, " +
                 "maxRetries=$maxRetries, " +
                 "initialRetryDelay=$initialRetryDelay, " +
-                "uploadTimeout=$uploadTimeout" +
+                "uploadTimeout=$uploadTimeout, " +
+                "documentCamera=$documentCamera, " +
+                "showsDocumentCaptureIntro=$showsDocumentCaptureIntro, " +
+                "usesDocumentClassifier=$usesDocumentClassifier, " +
+                "showsCompletionScreen=$showsCompletionScreen, " +
+                "language=$language" +
                 ")"
 
     companion object {
