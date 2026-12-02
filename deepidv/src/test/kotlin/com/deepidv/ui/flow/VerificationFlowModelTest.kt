@@ -3,7 +3,6 @@ package com.deepidv.ui.flow
 import com.deepidv.DeepIDVException
 import com.deepidv.DeepIDVVerificationResult
 import com.deepidv.DocumentType
-import com.deepidv.FaceLivenessResult
 import com.deepidv.FileInput
 import com.deepidv.IdentityVerifyResult
 import kotlin.test.Test
@@ -44,12 +43,6 @@ private val verdict = IdentityVerifyResult(
 
 private fun image() = FileInput.Bytes(byteArrayOf(1, 2, 3))
 
-private fun liveness(passed: Boolean = true) = FaceLivenessResult(
-    status = FaceLivenessResult.Status.SUCCEEDED,
-    confidence = if (passed) 92.5 else 41.0,
-    passed = passed,
-)
-
 private class ResultRecorder {
     var result: Result<DeepIDVVerificationResult>? = null
         private set
@@ -77,13 +70,10 @@ private class VerifyCall(
 
 class VerificationFlowModelTest {
 
-    // Off by default here so the ordering rules read without a step in the
-    // middle of them; the liveness step has tests of its own further down.
     private fun TestScope.model(
         recorder: ResultRecorder,
         calls: MutableList<VerifyCall> = mutableListOf(),
         verify: suspend () -> IdentityVerifyResult = { verdict },
-        includeLiveness: Boolean = false,
     ) = VerificationFlowModel(
         scope = this,
         verify = { front, back, selfie, type ->
@@ -91,7 +81,6 @@ class VerificationFlowModelTest {
             verify()
         },
         onResult = recorder.record,
-        includeLiveness = includeLiveness,
     )
 
     @Test
@@ -117,6 +106,22 @@ class VerificationFlowModelTest {
         assertEquals(DocumentType.ID_CARD, calls.single().type)
         assertNotNull(calls.single().back)
         assertEquals(verdict, recorder.result?.getOrNull()?.identity)
+    }
+
+    @Test
+    fun `the selfie goes straight to verification`() = runTest {
+        val recorder = ResultRecorder()
+        val calls = mutableListOf<VerifyCall>()
+        val model = model(recorder, calls)
+
+        model.selectType(DocumentType.ID_CARD)
+        model.documentCaptured(front = image(), back = null)
+        model.selfieCaptured(image())
+        assertEquals(VerificationFlowModel.Step.VERIFYING, model.step.value)
+        advanceUntilIdle()
+
+        assertEquals(1, calls.size)
+        assertEquals(DeepIDVVerificationResult(verdict), recorder.result?.getOrNull())
     }
 
     @Test
@@ -263,136 +268,5 @@ class VerificationFlowModelTest {
         assertEquals(DocumentType.ID_CARD, model.documentType)
         assertTrue(calls.isEmpty())
         assertEquals(0, recorder.count)
-    }
-}
-
-class VerificationFlowLivenessTest {
-
-    private fun TestScope.model(
-        recorder: ResultRecorder,
-        calls: MutableList<VerifyCall> = mutableListOf(),
-        includeLiveness: Boolean = true,
-    ) = VerificationFlowModel(
-        scope = this,
-        verify = { front, back, selfie, type ->
-            calls += VerifyCall(front, back, selfie, type)
-            verdict
-        },
-        onResult = recorder.record,
-        includeLiveness = includeLiveness,
-    )
-
-    private fun VerificationFlowModel.reachSelfie() {
-        selectType(DocumentType.ID_CARD)
-        documentCaptured(front = image(), back = null)
-    }
-
-    @Test
-    fun `the selfie is followed by the liveness check`() = runTest {
-        val recorder = ResultRecorder()
-        val calls = mutableListOf<VerifyCall>()
-        val model = model(recorder, calls)
-
-        model.reachSelfie()
-        model.selfieCaptured(image())
-        advanceUntilIdle()
-
-        assertEquals(VerificationFlowModel.Step.LIVENESS, model.step.value)
-        assertTrue(calls.isEmpty(), "verification should wait for the liveness verdict")
-    }
-
-    @Test
-    fun `skipping liveness goes straight to verification and carries no verdict`() = runTest {
-        val recorder = ResultRecorder()
-        val calls = mutableListOf<VerifyCall>()
-        val model = model(recorder, calls, includeLiveness = false)
-
-        model.reachSelfie()
-        model.selfieCaptured(image())
-        assertEquals(VerificationFlowModel.Step.VERIFYING, model.step.value)
-        advanceUntilIdle()
-
-        assertEquals(1, calls.size)
-        assertNull(recorder.result?.getOrNull()?.liveness)
-    }
-
-    @Test
-    fun `a passing verdict advances and rides along on the result`() = runTest {
-        val recorder = ResultRecorder()
-        val calls = mutableListOf<VerifyCall>()
-        val model = model(recorder, calls)
-
-        model.reachSelfie()
-        model.selfieCaptured(image())
-        model.livenessCompleted(liveness())
-        assertEquals(VerificationFlowModel.Step.VERIFYING, model.step.value)
-        advanceUntilIdle()
-
-        assertEquals(1, calls.size)
-        assertEquals(liveness(), recorder.result?.getOrNull()?.liveness)
-    }
-
-    @Test
-    fun `continuing anyway records that the check did not pass`() = runTest {
-        val recorder = ResultRecorder()
-        val calls = mutableListOf<VerifyCall>()
-        val model = model(recorder, calls)
-
-        model.reachSelfie()
-        model.selfieCaptured(image())
-        model.livenessCompleted(liveness(passed = false))
-        advanceUntilIdle()
-
-        assertEquals(1, calls.size)
-        assertEquals(false, recorder.result?.getOrNull()?.liveness?.passed)
-        assertTrue(recorder.result?.isSuccess == true)
-    }
-
-    @Test
-    fun `a failed liveness check ends the flow without verifying`() = runTest {
-        val recorder = ResultRecorder()
-        val calls = mutableListOf<VerifyCall>()
-        val model = model(recorder, calls)
-
-        model.reachSelfie()
-        model.selfieCaptured(image())
-        model.livenessFailed(DeepIDVException.faceLivenessProviderError("Session timed out."))
-        advanceUntilIdle()
-
-        assertTrue(calls.isEmpty())
-        assertEquals(DeepIDVException.Kind.FACE_LIVENESS_PROVIDER_ERROR, recorder.error().kind)
-    }
-
-    @Test
-    fun `a liveness verdict arriving out of order is ignored`() = runTest {
-        val recorder = ResultRecorder()
-        val calls = mutableListOf<VerifyCall>()
-        val model = model(recorder, calls)
-
-        model.reachSelfie()
-        model.livenessCompleted(liveness())
-        advanceUntilIdle()
-
-        assertEquals(VerificationFlowModel.Step.CAPTURE_SELFIE, model.step.value)
-        assertTrue(calls.isEmpty())
-        assertEquals(0, recorder.count)
-    }
-
-    @Test
-    fun `cancelling on the liveness step ends the flow as a cancellation`() = runTest {
-        val recorder = ResultRecorder()
-        val calls = mutableListOf<VerifyCall>()
-        val model = model(recorder, calls)
-
-        model.reachSelfie()
-        model.selfieCaptured(image())
-        model.cancel()
-        model.livenessCompleted(liveness())
-        advanceUntilIdle()
-
-        assertEquals(1, recorder.count)
-        assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
-        assertEquals("Identity verification was cancelled.", recorder.error().message)
-        assertTrue(calls.isEmpty())
     }
 }

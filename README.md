@@ -14,24 +14,7 @@ selfie, or drop in the whole guided flow as a single composable.
 <uses-permission android:name="android.permission.CAMERA" />
 ```
 
-- Apps depending on `:deepidv` must enable core library desugaring. The face
-  liveness detector's credential types are built on `java.time`, which the
-  platform only ships from API 26; desugaring is what keeps `minSdk` 24 working
-  below that, and a library cannot enable it on an app's behalf:
-
-```kotlin
-android {
-    compileOptions {
-        isCoreLibraryDesugaringEnabled = true
-    }
-}
-
-dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
-}
-```
-
-`:deepidv-core` on its own needs neither the permission nor desugaring.
+`:deepidv-core` on its own does not need the permission.
 
 ## Install
 
@@ -134,7 +117,7 @@ Ask which document is about to be scanned:
 DocumentTypePicker(onSelect = { type -> … })
 ```
 
-Or run the whole thing — picker, document, selfie, liveness, verification — as
+Or run the whole thing — picker, document, selfie, verification — as
 one composable:
 
 ```kotlin
@@ -143,64 +126,12 @@ DeepIDVVerificationFlow(
     onResult = { result ->
         result.onSuccess { verification ->
             verification.identity          // the document and face verdict
-            verification.liveness          // null when the liveness step was skipped
         }
     },
 )
 ```
 
 Each screen calls `onResult` **at most once** per instance.
-
-## Face liveness
-
-A short on-device challenge that tells a real face from a photograph or a screen,
-run by AWS Rekognition Face Liveness through the Amplify UI detector.
-
-There is **no AWS setup in your app**: no Cognito identity pool, no
-`Amplify.configure()`, no `amplifyconfiguration.json`, no auth plugin. The SDK
-opens a session through the deepidv API, which vends the short-lived credentials
-the challenge streams with, and reads the verdict back the same way. Your API key
-is all it needs.
-
-```kotlin
-FaceLivenessScreen(
-    client = client,
-    confidenceThreshold = 90,   // optional; 1–100, server default is 80
-    onResult = { result ->
-        result
-            .onSuccess { liveness ->
-                if (liveness.passed) proceed() else offerAnotherRoute(liveness)
-            }
-            .onFailure { error -> showError(error) }
-    },
-)
-```
-
-`FaceLivenessResult` carries `status`, a `confidence` on a 0–100 scale, and
-`passed`. **`passed` is decided by the server**, never recomputed on the device.
-
-A check that runs to completion and decides the face was not live is a
-**success** carrying `passed == false` — not a failure. `onResult` fails only
-when there is no verdict at all: camera access refused, the person backed out, or
-the session or the provider broke. Offering "Try again" re-arms `onResult`, and
-every attempt opens a session of its own.
-
-In the guided flow the check runs between the selfie and the verification:
-
-```kotlin
-DeepIDVVerificationFlow(
-    client = client,
-    onResult = { result -> … },
-    includeLiveness = true,     // the default; false skips the step
-    confidenceThreshold = 90,   // optional, as above
-)
-```
-
-A pass advances on its own. A verdict that did not pass keeps the person on the
-step with **Try again** and **Continue anyway** — continuing carries
-`passed == false` through to `DeepIDVVerificationResult.liveness`, which is where
-you decide what it means. Anything that fails outright ends the flow.
-`includeLiveness = false` leaves `liveness` as `null`.
 
 ## Run a workflow
 

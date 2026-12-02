@@ -16,7 +16,6 @@ import com.deepidv.DocumentType
 import com.deepidv.FileInput
 import com.deepidv.ui.document.DocumentCaptureFlow
 import com.deepidv.ui.document.DocumentTypePicker
-import com.deepidv.ui.liveness.FaceLivenessFlowScreen
 import com.deepidv.ui.selfie.SelfieCaptureScreen
 import com.deepidv.ui.theme.DeepIDVThemeProvider
 
@@ -29,11 +28,6 @@ import com.deepidv.ui.theme.DeepIDVThemeProvider
  * and sent with the selfie, so the whole flow costs one verification call rather
  * than an OCR pass followed by a second upload of the same photos.
  *
- * A liveness challenge runs between the selfie and the verification unless it
- * is turned off. A check that decides the face was not live does not end the
- * flow — the person is offered another go, or the choice to carry on with that
- * verdict recorded on the result for the caller to act on.
- *
  * [onResult] fires exactly once: with the verdict, with a failure, or with a
  * cancellation when the person backs out of any step.
  *
@@ -41,18 +35,12 @@ import com.deepidv.ui.theme.DeepIDVThemeProvider
  *
  * @param client the configured SDK client.
  * @param onResult invoked once when the flow finishes, fails or is cancelled.
- * @param includeLiveness whether to run the liveness check. When `false` the
- *   step is skipped and the result's `liveness` is `null`.
- * @param confidenceThreshold the score, 1–100, the liveness check must reach to
- *   pass. Leave it `null` to use the server's default of 80.
  */
 @Composable
 fun DeepIDVVerificationFlow(
     client: DeepIDVClient,
     onResult: (Result<DeepIDVVerificationResult>) -> Unit,
     modifier: Modifier = Modifier,
-    includeLiveness: Boolean = true,
-    confidenceThreshold: Int? = null,
 ) {
     val scope = rememberCoroutineScope()
     val latestClient by rememberUpdatedState(client)
@@ -69,7 +57,6 @@ fun DeepIDVVerificationFlow(
                 )
             },
             onResult = { result -> latestOnResult(result) },
-            includeLiveness = includeLiveness,
         )
     }
     val step by model.step.collectAsState()
@@ -108,30 +95,6 @@ fun DeepIDVVerificationFlow(
                             result.fold(
                                 onSuccess = model::selfieCaptured,
                                 onFailure = model::selfieFailed,
-                            )
-                        },
-                    )
-                }
-
-                VerificationFlowModel.Step.LIVENESS -> {
-                    // No back handler here: the liveness screen owns back, the
-                    // same way the capture screens do, and forwards what it
-                    // decides through onResult.
-                    FaceLivenessFlowScreen(
-                        client = client,
-                        confidenceThreshold = confidenceThreshold,
-                        // Carrying on from a verdict that went against the
-                        // person is their call to make, not ours to refuse.
-                        onProceed = { liveness -> model.livenessCompleted(liveness) },
-                        onResult = { result ->
-                            result.fold(
-                                // A verdict that did not pass stays on the step,
-                                // where the screen is already offering another
-                                // go or the choice to continue.
-                                onSuccess = { liveness ->
-                                    if (liveness.passed) model.livenessCompleted(liveness)
-                                },
-                                onFailure = model::livenessFailed,
                             )
                         },
                     )

@@ -12,7 +12,7 @@ import com.deepidv.WorkflowFailure
 import com.deepidv.WorkflowSessionFailure
 import com.deepidv.WorkflowStepId
 import com.deepidv.WorkflowStepStatus
-import com.deepidv.ui.workflow.steps.FaceLivenessStepFlow
+import com.deepidv.ui.workflow.steps.FaceLivenessStepPlaceholder
 import com.deepidv.ui.workflow.steps.IdVerificationStepFlow
 
 /**
@@ -108,9 +108,10 @@ internal object WorkflowStepUiRegistry {
                 requirements is StepRequirements.IdVerification ->
                 IdVerificationStepFlow(context = context, requirements = requirements)
 
-            context.stepId == WorkflowStepId.FACE_LIVENESS &&
-                requirements is StepRequirements.FaceLiveness ->
-                FaceLivenessStepFlow(context = context, requirements = requirements)
+            // Ends the step with a validation failure until native liveness
+            // replaces it.
+            context.stepId == WorkflowStepId.FACE_LIVENESS ->
+                FaceLivenessStepPlaceholder(context = context)
 
             // A configuration that does not match its own step type is as
             // unrunnable as a step type with no UI at all. Reported from an
@@ -166,5 +167,4 @@ internal val RETRYABLE_STEP_ERROR_KINDS: Set<DeepIDVException.Kind> = setOf(
     DeepIDVException.Kind.SERVICE_UNAVAILABLE,
     DeepIDVException.Kind.API,
     DeepIDVException.Kind.CAPTURE_FAILED,
-    DeepIDVException.Kind.FACE_LIVENESS_PROVIDER_ERROR,
 )

@@ -42,8 +42,7 @@ import com.deepidv.ui.theme.DeepIDVThemeProvider
  * Backing out mid-run reports a cancellation and leaves the session to expire on
  * the server's own schedule; the SDK makes no call to abandon it.
  *
- * The host must declare `android.permission.CAMERA` in its manifest and enable
- * core library desugaring.
+ * The host must declare `android.permission.CAMERA` in its manifest.
  *
  * @param client the configured SDK client.
  * @param workflowId the workflow to run.
