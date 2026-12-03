@@ -66,9 +66,31 @@ class FlowHostTest {
     }
 
     @Test fun `rotation keeps the run, leaving cancels it`() {
-        assertFalse(shouldCancelOnDispose(true))
-        assertTrue(shouldCancelOnDispose(false))
-        assertTrue(shouldCancelOnDispose(null))
+        assertFalse(shouldCancelOnDispose(true, hasOwner = true))
+        assertTrue(shouldCancelOnDispose(false, hasOwner = true))
+        assertTrue(shouldCancelOnDispose(null, hasOwner = true))
+    }
+
+    @Test fun `without a store owner even a configuration change cancels`() = runTest {
+        // The host is a plain remember then: lost on rotation and never cleared,
+        // so a run left going would be orphaned while the new screen opens another.
+        assertTrue(shouldCancelOnDispose(isChangingConfigurations = true, hasOwner = false))
+        assertTrue(shouldCancelOnDispose(isChangingConfigurations = false, hasOwner = false))
+        assertTrue(shouldCancelOnDispose(isChangingConfigurations = null, hasOwner = false))
+
+        val store = StepModelStore(backgroundScope)
+        var cancels = 0
+        var stepScope: CoroutineScope? = null
+        store.obtain("s") { stepScope = it; Any() }
+        disposeFlow(
+            isChangingConfigurations = true,
+            cancel = { cancels++ },
+            stepModels = store,
+            sink = ResultSink<Int>(),
+            hasOwner = false,
+        )
+        assertEquals(1, cancels)
+        assertFalse(stepScope!!.isActive)
     }
 
     @Test fun `clearing the host cancels the run and its step models`() {
@@ -118,6 +140,7 @@ class FlowHostTest {
             },
             stepModels = store,
             sink = sink,
+            hasOwner = true,
         )
         assertEquals(listOf("cancel", "result"), events)
         assertFalse(stepScope!!.isActive)
@@ -130,7 +153,13 @@ class FlowHostTest {
         var cancels = 0
         var stepScope: CoroutineScope? = null
         val model = store.obtain("s") { stepScope = it; Any() }
-        disposeFlow(isChangingConfigurations = true, cancel = { cancels++ }, stepModels = store, sink = sink)
+        disposeFlow(
+            isChangingConfigurations = true,
+            cancel = { cancels++ },
+            stepModels = store,
+            sink = sink,
+            hasOwner = true,
+        )
         assertEquals(0, cancels)
         assertTrue(stepScope!!.isActive)
         assertSame(model, store.obtain<Any>("s") { error("rebuilt") })

@@ -142,14 +142,19 @@ internal class ResultSink<T> {
  * Whether leaving composition should cancel the run: not while the Activity is
  * being recreated for a configuration change, otherwise yes (the host
  * navigated away or hid the screen — iOS `onDisappear { model.cancel() }`).
+ *
+ * Without a `ViewModelStoreOwner` ([hasOwner] false) the host is a plain
+ * `remember`: a configuration change loses it and nothing ever clears it, so
+ * the run is cancelled then too rather than left running with no screen.
  */
-internal fun shouldCancelOnDispose(isChangingConfigurations: Boolean?): Boolean =
-    isChangingConfigurations != true
+internal fun shouldCancelOnDispose(isChangingConfigurations: Boolean?, hasOwner: Boolean): Boolean =
+    !hasOwner || isChangingConfigurations != true
 
 /**
  * The [FlowHost] for this screen instance, keyed by a saveable id so a
  * configuration change finds the same host. Without a [LocalViewModelStoreOwner]
- * (a bare `ComposeView`) the host survives recomposition only.
+ * (a bare `ComposeView`) the host survives recomposition only, and a
+ * configuration change cancels the run (see [shouldCancelOnDispose]).
  */
 @Composable
 internal fun rememberFlowHost(): FlowHost {
@@ -163,8 +168,9 @@ internal fun rememberFlowHost(): FlowHost {
 
 /**
  * Leaving composition. On a configuration change the run and its step models
- * are kept. Otherwise [cancel] runs first, while [sink] is still attached so its
- * result reaches the leaving composition's callback, and then [stepModels] are
+ * are kept, unless there is no store owner to keep them in ([hasOwner]).
+ * Otherwise [cancel] runs first, while [sink] is still attached so its result
+ * reaches the leaving composition's callback, and then [stepModels] are
  * dropped so no step work (an upload, a submit) outlives the cancelled run. The
  * sink is detached last either way.
  */
@@ -173,8 +179,9 @@ internal fun disposeFlow(
     cancel: () -> Unit,
     stepModels: StepModelStore,
     sink: ResultSink<*>,
+    hasOwner: Boolean,
 ) {
-    if (shouldCancelOnDispose(isChangingConfigurations)) {
+    if (shouldCancelOnDispose(isChangingConfigurations, hasOwner)) {
         cancel()
         stepModels.retainOnly(null)
     }
@@ -200,10 +207,12 @@ internal fun <T> BindFlowLifecycle(
     val latestOnResult by rememberUpdatedState(onResult)
     val latestCancel by rememberUpdatedState(cancel)
     val activity = LocalActivity.current
+    // Matches rememberFlowHost: with no owner the host does not outlive a rotation.
+    val hasOwner = LocalViewModelStoreOwner.current != null
     DisposableEffect(sink) {
         sink.attach { latestOnResult(it) }
         onDispose {
-            disposeFlow(activity?.isChangingConfigurations, latestCancel, stepModels, sink)
+            disposeFlow(activity?.isChangingConfigurations, latestCancel, stepModels, sink, hasOwner)
         }
     }
 }
