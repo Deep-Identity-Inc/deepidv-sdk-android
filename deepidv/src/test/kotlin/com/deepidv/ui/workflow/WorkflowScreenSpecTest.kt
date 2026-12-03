@@ -1,8 +1,12 @@
 package com.deepidv.ui.workflow
 
+import com.deepidv.DeepIDVException
 import com.deepidv.DocumentCamera
 import com.deepidv.R
+import com.deepidv.SessionProgress
+import com.deepidv.SessionStatus
 import com.deepidv.WorkflowExecutionState
+import com.deepidv.WorkflowRunResult
 import com.deepidv.WorkflowSession
 import com.deepidv.WorkflowUser
 import com.deepidv.ui.components.icons.DeepIDVIcons
@@ -76,4 +80,29 @@ class WorkflowScreenSpecTest {
         assertNotEquals(first, workflowStepKey("sess-1", WorkflowFlowModel.Phase.RunningStep(index = 0, generation = 1)))
         assertNotEquals(first, workflowStepKey("sess-1", WorkflowFlowModel.Phase.RunningStep(index = 1, generation = 0)))
     }
+
+    @Test
+    fun `back does what each phase's exit does`() {
+        val error = DeepIDVException.authentication("revoked", apiKey = "k")
+        // An error screen's back reports the error, like its Close.
+        assertEquals(WorkflowBack.DISMISS_FAILURE, workflowBack(WorkflowFlowModel.Phase.Failed(error)))
+        assertEquals(WorkflowBack.DISMISS_STEP_ERROR, workflowBack(WorkflowFlowModel.Phase.StepError(error)))
+        // A wait is backed out of as a cancellation.
+        assertEquals(WorkflowBack.CANCEL, workflowBack(WorkflowFlowModel.Phase.Creating))
+        assertEquals(WorkflowBack.CANCEL, workflowBack(WorkflowFlowModel.Phase.Resyncing))
+        assertEquals(WorkflowBack.CANCEL, workflowBack(WorkflowFlowModel.Phase.Finishing))
+        // The thank-you screen's back closes it, reporting the run it holds.
+        assertEquals(WorkflowBack.DISMISS_COMPLETION, workflowBack(WorkflowFlowModel.Phase.Complete(runResult())))
+        // A step owns its back; once finished, the host does.
+        assertEquals(WorkflowBack.NOT_OURS, workflowBack(WorkflowFlowModel.Phase.RunningStep(index = 0, generation = 1)))
+        assertEquals(WorkflowBack.NOT_OURS, workflowBack(WorkflowFlowModel.Phase.Finished))
+    }
+
+    private fun runResult() = WorkflowRunResult(
+        sessionId = "sess-1",
+        sessionStatus = SessionStatus.SUBMITTED,
+        sessionProgress = SessionProgress.COMPLETED,
+        steps = emptyList(),
+        sessionFailure = null,
+    )
 }

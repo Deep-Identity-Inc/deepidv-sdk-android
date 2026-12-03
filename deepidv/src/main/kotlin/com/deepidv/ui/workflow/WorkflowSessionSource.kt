@@ -14,7 +14,7 @@ import com.deepidv.WorkflowUser
  *     client = client,
  *     source = WorkflowSessionSource.Resume(sessionId = savedSessionId),
  * ) { result ->
- *     result.onSuccess { run -> /* run.sessionId, run.status */ }
+ *     result.onSuccess { run -> /* run.sessionId, run.sessionStatus */ }
  *         .onFailure { error -> /* DeepIDVException */ }
  * }
  * ```
@@ -49,7 +49,7 @@ sealed interface WorkflowSessionSource {
      * Continues a session that was already started, from its current step. A
      * finished session shows the entry error screen and reports
      * `DeepIDVException.Kind.CONFLICT` with `ApiErrorCode.SESSION_TERMINAL`
-     * when it is closed.
+     * when that screen is closed or backed out of.
      *
      * @param sessionId the session to continue.
      */

@@ -56,7 +56,7 @@ import com.deepidv.ui.workflow.steps.DefaultCaptureSurfaces
  * finished fails with `CONFLICT`), or a started one continued from its current
  * step ([WorkflowSessionSource.Resume] — a finished session shows the entry
  * error screen and reports `CONFLICT` with `ApiErrorCode.SESSION_TERMINAL`
- * when it is closed).
+ * when that screen is closed or backed out of).
  *
  * [onResult] fires exactly once. A run whose attempt budget was spent is a
  * **success** carrying a `FAILED` session status, not a failure — the workflow
@@ -74,6 +74,9 @@ import com.deepidv.ui.workflow.steps.DefaultCaptureSurfaces
  *   composition) reports `CANCELLED` once and leaves the session to expire on
  *   the server's own schedule; the SDK makes no call to abandon it. Back does
  *   nothing while photos are being sent.
+ * - On an error screen, back does what its Close button does: it reports the
+ *   error shown (an entry failure, or the step error), not `CANCELLED`.
+ *   Removing the screen while an error shows still reports `CANCELLED`.
  * - A submitted run ends on a short thank-you screen when
  *   `DeepIDVConfig.showsCompletionScreen` is on, and reports the run when that
  *   screen closes. Leaving the thank-you screen also reports the run.
@@ -82,7 +85,11 @@ import com.deepidv.ui.workflow.steps.DefaultCaptureSurfaces
  *   and restart with [WorkflowSessionSource.Resume].
  * - The client and source are read once, when the run starts. A different
  *   [source] (or [client]) passed to the same instance is ignored; wrap the
- *   screen in `key(source) { … }` to start a new run.
+ *   screen in `key(source) { … }` to start a new run. Changing the key removes
+ *   the old screen, so a run still in progress reports `CANCELLED` to
+ *   [onResult] before the new run starts.
+ * - [documentCamera] and [onResult], unlike the client and source, are read
+ *   on every composition: the latest values are the ones used.
  *
  * The host must declare `android.permission.CAMERA` in its manifest.
  *
@@ -177,6 +184,39 @@ internal fun progressSpec(phase: WorkflowFlowModel.Phase): ProgressSpec? = when 
     else -> null
 }
 
+/** What system back does on the workflow screen. */
+internal enum class WorkflowBack {
+    /** Ends the run as a cancellation. */
+    CANCEL,
+
+    /** Reports the entry error, as the entry error screen's Close does. */
+    DISMISS_FAILURE,
+
+    /** Reports the step error, as the step error screen's Close does. */
+    DISMISS_STEP_ERROR,
+
+    /** Closes the thank-you screen and reports the run it holds. */
+    DISMISS_COMPLETION,
+
+    /** Not the screen's: a step owns back, or the run is over. */
+    NOT_OURS,
+}
+
+/** What back does in [phase]. */
+internal fun workflowBack(phase: WorkflowFlowModel.Phase): WorkflowBack = when (phase) {
+    WorkflowFlowModel.Phase.Creating,
+    WorkflowFlowModel.Phase.Resyncing,
+    WorkflowFlowModel.Phase.Finishing,
+    -> WorkflowBack.CANCEL
+    // An error screen's back is its only exit, so it reports what Close would.
+    is WorkflowFlowModel.Phase.Failed -> WorkflowBack.DISMISS_FAILURE
+    is WorkflowFlowModel.Phase.StepError -> WorkflowBack.DISMISS_STEP_ERROR
+    is WorkflowFlowModel.Phase.Complete -> WorkflowBack.DISMISS_COMPLETION
+    is WorkflowFlowModel.Phase.RunningStep,
+    WorkflowFlowModel.Phase.Finished,
+    -> WorkflowBack.NOT_OURS
+}
+
 /**
  * The key one step instance's model is kept under. The generation is part of
  * it, so coming back to the same step after a resync builds a fresh model
@@ -214,9 +254,8 @@ private fun WorkflowFlowScreen(
             supportsStep = WorkflowStepUiRegistry::supports,
             showsCompletion = runClient.config.showsCompletionScreen,
             onResult = sink::deliver,
-        )
+        ).also { host.cancelOnClear = it::cancel }
     }
-    host.cancelOnClear = model::cancel
     LaunchedEffect(model) { model.start() }
     BindFlowLifecycle(sink, host.stepModels, onResult, model::cancel)
 
@@ -300,11 +339,15 @@ private fun WorkflowFlowScreen(
             // During a step, back is the step's own: each step flow handles it in
             // every state it is on screen for, and reports a cancellation through
             // the step. Once finished, back belongs to the host.
-            BackHandler(
-                enabled = current !is WorkflowFlowModel.Phase.RunningStep &&
-                    current !is WorkflowFlowModel.Phase.Finished,
-            ) {
-                model.cancel()
+            val back = workflowBack(current)
+            BackHandler(enabled = back != WorkflowBack.NOT_OURS) {
+                when (back) {
+                    WorkflowBack.CANCEL -> model.cancel()
+                    WorkflowBack.DISMISS_FAILURE -> model.dismissFailure()
+                    WorkflowBack.DISMISS_STEP_ERROR -> model.dismissStepError()
+                    WorkflowBack.DISMISS_COMPLETION -> model.completionDismissed()
+                    WorkflowBack.NOT_OURS -> Unit
+                }
             }
         }
     }

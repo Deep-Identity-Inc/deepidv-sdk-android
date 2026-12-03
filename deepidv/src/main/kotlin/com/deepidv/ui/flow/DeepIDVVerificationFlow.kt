@@ -69,7 +69,11 @@ import com.deepidv.ui.workflow.steps.DocumentCaptureRequest
  *   composition) reports `CANCELLED` once and abandons any call in flight.
  * - Process death starts the flow over.
  * - The client and [igamingSessionId] are read once, when the flow starts; wrap
- *   the screen in `key(…) { … }` to start a new one.
+ *   the screen in `key(…) { … }` to start a new one. Changing the key removes
+ *   the old screen, so a flow still in progress reports `CANCELLED` to
+ *   [onResult] before the new one starts.
+ * - [documentCamera] and [onResult], unlike the client and [igamingSessionId],
+ *   are read on every composition: the latest values are the ones used.
  *
  * The host must declare `android.permission.CAMERA` in its manifest.
  *
@@ -109,9 +113,8 @@ fun DeepIDVVerificationFlow(
                 )
             },
             onResult = sink::deliver,
-        )
+        ).also { host.cancelOnClear = it::cancel }
     }
-    host.cancelOnClear = model::cancel
     BindFlowLifecycle(sink, host.stepModels, onResult, model::cancel)
 
     val step by model.step.collectAsState()
