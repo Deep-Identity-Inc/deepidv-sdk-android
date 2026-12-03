@@ -84,6 +84,7 @@ class ReVerifyPresentationTest {
                 body = ReVerifyCopy.message(error),
                 primary = ReVerifyFailureAction.TRY_AGAIN,
                 secondary = ReVerifyFailureAction.CLOSE,
+                closes = false,
             ),
             reVerifyFailure(error, canRetry = true),
         )
@@ -93,6 +94,7 @@ class ReVerifyPresentationTest {
                 body = ReVerifyCopy.message(error),
                 primary = ReVerifyFailureAction.CLOSE,
                 secondary = null,
+                closes = false,
             ),
             reVerifyFailure(error, canRetry = false),
         )
@@ -111,5 +113,34 @@ class ReVerifyPresentationTest {
             outcome to ReVerifyBack.HOST,
         )
         table.forEach { (phase, expected) -> assertEquals(expected, reVerifyBack(phase), "$phase") }
+    }
+
+    // Android-only: a declined camera permission reads DENIED, so Try again alone
+    // would loop to this screen. Settings comes first (as anti-cheat), Try again
+    // second, and Close moves to the corner button.
+    @Test
+    fun `a camera-denied failure offers open settings first and keeps close`() {
+        val error = DeepIDVException.cameraPermissionDenied("Camera access is required for re-verification.")
+        assertEquals(
+            ReVerifyFailureScreen(
+                title = UiText.Res(R.string.deepidv_that_didnt_work),
+                body = ReVerifyCopy.message(error),
+                primary = ReVerifyFailureAction.OPEN_SETTINGS,
+                secondary = ReVerifyFailureAction.TRY_AGAIN,
+                closes = true,
+            ),
+            reVerifyFailure(error, canRetry = true),
+        )
+        assertEquals(
+            ReVerifyFailureScreen(
+                title = UiText.Res(R.string.deepidv_we_couldnt_continue),
+                body = ReVerifyCopy.message(error),
+                primary = ReVerifyFailureAction.OPEN_SETTINGS,
+                secondary = ReVerifyFailureAction.CLOSE,
+                closes = false,
+            ),
+            reVerifyFailure(error, canRetry = false),
+        )
+        assertEquals(UiText.Res(R.string.deepidv_open_settings), ReVerifyFailureAction.OPEN_SETTINGS.title)
     }
 }

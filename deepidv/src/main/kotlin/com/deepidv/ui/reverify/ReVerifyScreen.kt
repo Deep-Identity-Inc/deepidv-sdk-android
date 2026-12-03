@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,6 +35,7 @@ import com.deepidv.DeepIDVClient
 import com.deepidv.ReVerificationServicing
 import com.deepidv.ReVerifyResult
 import com.deepidv.ui.capture.permission.CameraAuthorizer
+import com.deepidv.ui.capture.permission.openAppSettings
 import com.deepidv.ui.components.DeepIDVScreenRoot
 import com.deepidv.ui.components.icons.DeepIDVIcons
 import com.deepidv.ui.components.kit.StatusAction
@@ -174,6 +176,7 @@ internal fun ReVerifyFlow(model: ReVerifyFlowModel, modifier: Modifier = Modifie
                 message = failure.body.resolve(),
                 primary = primary,
                 secondary = secondary,
+                onClose = if (failure.closes) model::dismissFailure else null,
             )
         }
 
@@ -186,13 +189,18 @@ internal fun ReVerifyFlow(model: ReVerifyFlowModel, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun failureAction(model: ReVerifyFlowModel, action: ReVerifyFailureAction): StatusAction = StatusAction(
-    action.title.resolve(),
-    when (action) {
-        ReVerifyFailureAction.TRY_AGAIN -> model::retry
-        ReVerifyFailureAction.CLOSE -> model::dismissFailure
-    },
-)
+private fun failureAction(model: ReVerifyFlowModel, action: ReVerifyFailureAction): StatusAction {
+    val context = LocalContext.current
+    val openSettings = { openAppSettings(context) }
+    return StatusAction(
+        action.title.resolve(),
+        when (action) {
+            ReVerifyFailureAction.TRY_AGAIN -> model::retry
+            ReVerifyFailureAction.CLOSE -> model::dismissFailure
+            ReVerifyFailureAction.OPEN_SETTINGS -> openSettings
+        },
+    )
+}
 
 /**
  * The capture for one attempt, with its banner at the bottom. Keyed on the

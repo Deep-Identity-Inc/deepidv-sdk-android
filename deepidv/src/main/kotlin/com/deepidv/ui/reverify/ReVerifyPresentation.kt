@@ -68,14 +68,24 @@ internal enum class ReVerifyFailureAction(val title: UiText) {
 
     /** `dismissFailure()`: reports the original error. */
     CLOSE(UiText.Res(R.string.deepidv_close)),
+
+    /**
+     * Opens this app's system settings, where the camera can be allowed.
+     * Android-only: iOS offers Try again and Close.
+     */
+    OPEN_SETTINGS(UiText.Res(R.string.deepidv_open_settings)),
 }
 
-/** The failure screen (iOS `failureView`). */
+/**
+ * The failure screen (iOS `failureView`). [closes] adds the corner close button,
+ * which runs Close, when Close isn't one of the two buttons.
+ */
 internal data class ReVerifyFailureScreen(
     val title: UiText,
     val body: UiText,
     val primary: ReVerifyFailureAction,
     val secondary: ReVerifyFailureAction?,
+    val closes: Boolean = false,
 )
 
 /**
@@ -84,7 +94,17 @@ internal data class ReVerifyFailureScreen(
  * [ReVerifyFlowModel.canRetry].
  */
 internal fun reVerifyFailure(error: DeepIDVException, canRetry: Boolean): ReVerifyFailureScreen =
-    if (canRetry) {
+    if (error.kind == DeepIDVException.Kind.CAMERA_PERMISSION_DENIED) {
+        // Android-only: a declined permission reads DENIED, so Try again alone
+        // loops back here. Settings comes first (as anti-cheat); Close stays.
+        ReVerifyFailureScreen(
+            title = UiText.Res(if (canRetry) R.string.deepidv_that_didnt_work else R.string.deepidv_we_couldnt_continue),
+            body = ReVerifyCopy.message(error),
+            primary = ReVerifyFailureAction.OPEN_SETTINGS,
+            secondary = if (canRetry) ReVerifyFailureAction.TRY_AGAIN else ReVerifyFailureAction.CLOSE,
+            closes = canRetry,
+        )
+    } else if (canRetry) {
         ReVerifyFailureScreen(
             title = UiText.Res(R.string.deepidv_that_didnt_work),
             body = ReVerifyCopy.message(error),
