@@ -47,6 +47,7 @@ class UiEnglishLiteralsTest {
         "workflow/WorkflowStepUiRegistry.kt" to 1, // unsupported-step message
         "workflow/steps/IdVerificationStepModel.kt" to 5, // cancel and failure messages
         "workflow/steps/CustomFaceLivenessStepModel.kt" to 3, // iOS-verbatim cancel, failure and missing-step messages
+        "capture/image/DocumentStillEncoder.kt" to 2, // iOS-verbatim no-image-data and encode-failure messages
 
         // Permanent: not user-facing.
         "document/DocumentNames.kt" to 94, // English class names that key the generated string resources

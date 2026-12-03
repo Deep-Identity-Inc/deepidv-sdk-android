@@ -54,7 +54,10 @@ internal class CameraFrame(
     val index: Int,
     /** The greyscale plane of a live analysis frame. */
     val luma: LumaPlane? = null,
-    /** A full-resolution still, already upright and re-encoded. */
+    /**
+     * A full-resolution still. Upright unless [jpegRotation] says otherwise: the
+     * document camera hands over the capture's original bytes as stored.
+     */
     val jpeg: ByteArray? = null,
     /** A document reading supplied directly, bypassing pixel analysis. */
     val syntheticQuality: CaptureQuality? = null,
@@ -62,6 +65,8 @@ internal class CameraFrame(
     val syntheticFace: FaceQuality? = null,
     /** The colour NV21 frame, when the camera supplies one. */
     val color: ColorFrame? = null,
+    /** The clockwise turn, in degrees, that stands [jpeg] upright; 0 when it already is. */
+    val jpegRotation: Int = 0,
 )
 
 /**
