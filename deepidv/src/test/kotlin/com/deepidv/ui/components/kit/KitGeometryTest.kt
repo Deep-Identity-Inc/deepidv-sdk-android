@@ -25,5 +25,6 @@ class KitGeometryTest {
         assertEquals(6.dp, determinateWidth(160.dp, 0f))
         assertEquals(80.dp, determinateWidth(160.dp, 0.5f))
         assertEquals(160.dp, determinateWidth(160.dp, 1.4f))
+        assertEquals(4.dp, determinateWidth(4.dp, 0f))
     }
 }

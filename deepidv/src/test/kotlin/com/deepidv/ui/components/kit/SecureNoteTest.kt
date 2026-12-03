@@ -8,6 +8,6 @@ class SecureNoteTest {
     fun `the lock is glued to the first word`() {
         val t = "Protégé par TripleLock® Encryption System"
         // U+FFFD is the inline-content placeholder; U+00A0 keeps it on the first word's line.
-        assertEquals("� $t", secureNoteText(t).text)
+        assertEquals("\uFFFD\u00A0$t", secureNoteText(t).text)
     }
 }

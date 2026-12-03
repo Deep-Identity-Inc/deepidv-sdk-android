@@ -3,8 +3,8 @@ package com.deepidv.ui.deepfake
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.deepidv.R
 import com.deepidv.DeepIDVClient
+import com.deepidv.R
 import com.deepidv.ui.components.DeepIDVScreenRoot
 import com.deepidv.ui.components.PlaceholderSurface
 

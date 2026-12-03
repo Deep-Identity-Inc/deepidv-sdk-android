@@ -13,7 +13,6 @@ import com.deepidv.ui.components.kit.StatusAction
 import com.deepidv.ui.components.kit.StatusBadge
 import com.deepidv.ui.components.kit.StatusScreen
 
-
 /**
  * Everything the workflow runner draws that is not a capture surface.
  *

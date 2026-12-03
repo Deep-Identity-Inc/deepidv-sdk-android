@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.min
 import com.deepidv.ui.components.a11yHidden
 import com.deepidv.ui.components.rememberReduceMotion
 import com.deepidv.ui.theme.DeepIDVColors
@@ -61,10 +62,14 @@ internal enum class ProgressTone {
     }
 }
 
-/** The filled width of a determinate bar: [progress] of [total], never under 6 dp nor over [total]. */
+/**
+ * The filled width of a determinate bar: [progress] of [total], at least 6 dp
+ * so an empty bar still shows a nub, but never over [total] (a bar narrower
+ * than 6 dp is simply full).
+ */
 internal fun determinateWidth(total: Dp, progress: Float): Dp {
     val fraction = if (progress.isNaN()) 0f else progress.coerceIn(0f, 1f)
-    return max(MinFill, total * fraction)
+    return min(total, max(MinFill, total * fraction))
 }
 
 /**

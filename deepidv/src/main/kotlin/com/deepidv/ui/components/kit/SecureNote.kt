@@ -33,7 +33,7 @@ private const val ON_CAMERA_OPACITY = 0.78f
  */
 internal fun secureNoteText(text: String): AnnotatedString = buildAnnotatedString {
     appendInlineContent(LOCK_ID)
-    append(' ')
+    append('\u00A0')
     append(text)
 }
 
