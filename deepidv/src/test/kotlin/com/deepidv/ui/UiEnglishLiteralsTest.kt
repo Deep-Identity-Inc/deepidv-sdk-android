@@ -29,7 +29,7 @@ class UiEnglishLiteralsTest {
         "workflow/WorkflowFlowModel.kt" to 6, // cancel and failure messages
         "workflow/WorkflowStepUiRegistry.kt" to 1, // unsupported-step message
         "workflow/steps/FaceLivenessStepPlaceholder.kt" to 1, // placeholder message
-        "workflow/steps/IdVerificationStepFlow.kt" to 4, // loading, picker heading, retry copy
+        "workflow/steps/IdVerificationStepFlow.kt" to 2, // "Preparing your documents…", "Checking your documents…"
         "workflow/steps/IdVerificationStepModel.kt" to 5, // cancel and failure messages
 
         // Phase 4 (selfie): overlay guidance and the selfie model's copy.

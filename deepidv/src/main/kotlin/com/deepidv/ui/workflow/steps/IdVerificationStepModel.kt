@@ -1,17 +1,23 @@
 package com.deepidv.ui.workflow.steps
 
+import androidx.annotation.StringRes
 import com.deepidv.CaptureMode
 import com.deepidv.DeepIDVException
 import com.deepidv.DocumentType
 import com.deepidv.EmptyStepPayload
 import com.deepidv.FileInput
 import com.deepidv.IdVerificationSubmission
+import com.deepidv.R
 import com.deepidv.SessionUploadSlot
 import com.deepidv.StepRequirements
 import com.deepidv.StepSubmissionResult
+import com.deepidv.WorkflowDocumentSlot
+import com.deepidv.WorkflowFailure
 import com.deepidv.WorkflowStepStatus
-import com.deepidv.ui.workflow.RETRYABLE_STEP_ERROR_KINDS
-import com.deepidv.ui.workflow.WorkflowCopy
+import com.deepidv.classifier.CaptureClassificationPayload
+import com.deepidv.classifier.DocumentTier
+import com.deepidv.classifier.ExtraFrameSlot
+import com.deepidv.classifier.TierCaptureClassification
 import com.deepidv.ui.workflow.WorkflowStepOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -30,31 +36,83 @@ import kotlinx.coroutines.launch
 internal enum class DocumentSlot(
     val front: SessionUploadSlot,
     val back: SessionUploadSlot,
-    val label: String,
+    /** How the slot is named to the applicant ("secondary ID"). */
+    @StringRes val title: Int,
+    /** The tier the classifier reports this document under. */
+    val tier: DocumentTier,
+    /** How the server names this slot in a step failure. */
+    val workflowSlot: WorkflowDocumentSlot,
 ) {
-    PRIMARY(SessionUploadSlot.ID_FRONT, SessionUploadSlot.ID_BACK, "primary"),
-    SECONDARY(SessionUploadSlot.SECONDARY_ID_FRONT, SessionUploadSlot.SECONDARY_ID_BACK, "secondary"),
-    TERTIARY(SessionUploadSlot.TERTIARY_ID_FRONT, SessionUploadSlot.TERTIARY_ID_BACK, "tertiary"),
+    PRIMARY(
+        SessionUploadSlot.ID_FRONT,
+        SessionUploadSlot.ID_BACK,
+        R.string.deepidv_primary_id,
+        DocumentTier.PRIMARY,
+        WorkflowDocumentSlot.PRIMARY,
+    ),
+    SECONDARY(
+        SessionUploadSlot.SECONDARY_ID_FRONT,
+        SessionUploadSlot.SECONDARY_ID_BACK,
+        R.string.deepidv_secondary_id,
+        DocumentTier.SECONDARY,
+        WorkflowDocumentSlot.SECONDARY,
+    ),
+    TERTIARY(
+        SessionUploadSlot.TERTIARY_ID_FRONT,
+        SessionUploadSlot.TERTIARY_ID_BACK,
+        R.string.deepidv_tertiary_id,
+        DocumentTier.TERTIARY,
+        WorkflowDocumentSlot.TERTIARY,
+    ),
 }
 
 /**
+ * What the capture surface learnt about a document's front when it was
+ * photographed: the classifier's confirmed type, if any, and the extra frames
+ * kept for review. Reported before the capture itself completes.
+ */
+internal data class FrontCaptureReport(
+    val classification: TierCaptureClassification?,
+    val extraFrames: List<FileInput>,
+)
+
+/**
+ * Whether the document classifier's fields go with a submission. Read at each
+ * submission, because the classifier's availability can change during a session.
+ */
+internal interface ClassifierFieldsPolicy {
+    /** A classifier call succeeded in this session, so the server accepts its fields. */
+    val sendsClassifierFields: Boolean
+
+    /** The extra frames of each front are uploaded and sent too. */
+    val sendsExtraFrames: Boolean
+}
+
+/** The photos shown on the submitting screen: the primary document's front and the selfie. */
+internal data class SubmittedPhotos(val document: FileInput?, val selfie: FileInput?)
+
+/**
  * Sequences an ID-verification step: pick and capture each document the workflow
- * asks for, take one selfie, upload the lot, submit.
+ * asks for, take one selfie, upload the lot, submit. Ported from iOS
+ * `IDVerificationStepFlowModel`.
  *
  * Compose-free like the capture models, and for the same reason — the ordering
  * rules and the slot arithmetic are the parts worth testing, and they run on a
  * JVM with lambdas standing in for the endpoints.
  *
  * A submission the server's checks went against is not an error: it comes back
- * as an ordinary envelope, and what happens next depends on whether the budget
- * allows another try.
+ * as an ordinary envelope, and another try starts from whatever the failure says
+ * to redo — the selfie alone, one document, or everything. An upload or submit
+ * error is the run's to show, so it ends the step.
  */
 internal class IdVerificationStepModel(
     private val scope: CoroutineScope,
     private val requirements: StepRequirements.IdVerification,
-    initialAttemptsRemaining: Int?,
     private val upload: suspend (Map<SessionUploadSlot, FileInput>) -> Map<SessionUploadSlot, String>,
+    private val uploadExtraFrames: suspend (Map<ExtraFrameSlot, FileInput>) -> Map<ExtraFrameSlot, String> =
+        { emptyMap() },
     private val submit: suspend (IdVerificationSubmission) -> StepSubmissionResult<EmptyStepPayload>,
+    private val classifierFields: ClassifierFieldsPolicy? = null,
     private val onCompleted: (WorkflowStepOutcome) -> Unit,
     private val onFailed: (DeepIDVException) -> Unit,
 ) {
@@ -80,8 +138,8 @@ internal class IdVerificationStepModel(
         /** Images are away and the step is being submitted. */
         data object Submitting : Phase
 
-        /** The attempt did not land, and there is budget for another. */
-        data class Retry(val message: String, val attemptsRemaining: Int?) : Phase
+        /** The attempt did not pass, and there is budget for another. */
+        data class Retry(val failure: WorkflowFailure?, val attemptsRemaining: Int?) : Phase
 
         /** The step has reported; nothing further will happen. */
         data object Finished : Phase
@@ -98,6 +156,9 @@ internal class IdVerificationStepModel(
     val documentTypeOptions: List<WorkflowDocumentTypeOption> =
         WorkflowDocumentTypeOption.options(requirements.document.validIdTypes)
 
+    /** Whether the selfie is a single front-facing photo. */
+    val faceFrontPhotoOnly: Boolean = requirements.face.faceFrontPhotoOnly
+
     private val _phase = MutableStateFlow<Phase>(Phase.Preparing)
     val phase: StateFlow<Phase> = _phase.asStateFlow()
 
@@ -112,13 +173,42 @@ internal class IdVerificationStepModel(
     private val frontOnlyValues: Set<String> = requirements.document.frontOnlyDocumentTypes
         .mapTo(mutableSetOf()) { WorkflowDocumentTypeOption.normalized(it) }
 
-    private val chosen = mutableMapOf<DocumentSlot, WorkflowDocumentTypeOption>()
-    private val captures = linkedMapOf<SessionUploadSlot, FileInput>()
+    private class Capture(
+        val option: WorkflowDocumentTypeOption,
+        val front: FileInput,
+        val back: FileInput?,
+        /** What the classifier confirmed on the front, if anything. */
+        val classification: TierCaptureClassification?,
+        val extraFrames: List<FileInput>,
+    )
 
-    private var attemptsRemaining: Int? = initialAttemptsRemaining
-    private var attempts = 0
+    private val selections = mutableMapOf<DocumentSlot, WorkflowDocumentTypeOption>()
+    private val captures = mutableMapOf<DocumentSlot, Capture>()
+    private var selfie: FileInput? = null
+
+    /** The report of the front just photographed, until its capture completes. */
+    private val frontReports = mutableMapOf<DocumentSlot, FrontCaptureReport>()
+
+    /**
+     * Document upload keys from the last upload, kept so a selfie-only retry can
+     * resubmit them without uploading the documents again.
+     */
+    private var documentUploadKeys: Map<SessionUploadSlot, String> = emptyMap()
+
+    /** Extra-frame upload keys, kept with the document keys for a selfie-only retry. */
+    private var extraFrameKeys: Map<ExtraFrameSlot, String> = emptyMap()
+    private var reusesDocumentUploads = false
+
+    private var submissionAttempts = 0
     private var hasFinished = false
     private var job: Job? = null
+
+    /** The primary document's front and the selfie, shown while they are sent. */
+    val submittedPhotos: SubmittedPhotos
+        get() = SubmittedPhotos(captures[DocumentSlot.PRIMARY]?.front, selfie)
+
+    /** The catalogue value chosen for [slot], or `null` while none is. */
+    fun selectedWireType(slot: DocumentSlot): String? = selections[slot]?.wireValue
 
     /** Asks for the first document, or gives up if there is none it can capture. */
     fun start() {
@@ -126,53 +216,61 @@ internal class IdVerificationStepModel(
         if (documentTypeOptions.isEmpty()) {
             // Every accepted value was one with no capture UI behind it. Nothing
             // the person does from here could produce a submission.
-            fail(
-                DeepIDVException.validation(
-                    "This workflow accepts no document type this SDK can capture.",
-                ),
-            )
+            fail(DeepIDVException.validation("This workflow does not provide a supported document type."))
             return
         }
-        _phase.value = Phase.SelectingType(slots.first())
+        beginSelection(0)
     }
 
     /** Records the choice for the current slot and opens the camera. */
     fun selectType(documentType: DocumentType) {
+        if (hasFinished) return
         val selecting = _phase.value as? Phase.SelectingType ?: return
         val option = documentTypeOptions.firstOrNull { it.documentType == documentType } ?: return
-        chosen[selecting.slot] = option
+        selections[selecting.slot] = option
+        _phase.value = capturePhase(selecting.slot, option)
+    }
 
-        val frontOnly = WorkflowDocumentTypeOption.normalized(option.wireValue) in frontOnlyValues
-        _phase.value = Phase.CapturingDocument(
-            slot = selecting.slot,
-            documentType = documentType,
-            captureMode = if (frontOnly) CaptureMode.FRONT_ONLY else CaptureMode.FRONT_AND_BACK,
-        )
+    /** The front of the document in [slot] was photographed. */
+    fun frontCaptured(report: FrontCaptureReport, slot: DocumentSlot) {
+        frontReports[slot] = report
     }
 
     /** Stores the document's images and moves to the next slot, or the selfie. */
     fun documentCaptured(front: FileInput, back: FileInput?) {
+        if (hasFinished) return
         val capturing = _phase.value as? Phase.CapturingDocument ?: return
+        val slot = capturing.slot
+        val option = selections[slot] ?: return
 
         // The capture surface is told how many sides to collect, so a mismatch
         // here means the two have drifted apart — and submitting a set of images
         // that does not match the document type would fail server-side anyway.
         val wantsBack = capturing.captureMode == CaptureMode.FRONT_AND_BACK
         if (wantsBack != (back != null)) {
-            fail(
-                DeepIDVException.validation(
-                    "Document capture returned ${if (back == null) "no" else "an unexpected"} " +
-                        "back image for '${capturing.documentType.name}'.",
-                ),
-            )
+            fail(DeepIDVException.validation("The captured document sides do not match its requirements."))
             return
         }
 
-        captures[capturing.slot.front] = front
-        back?.let { captures[capturing.slot.back] = it }
+        val report = frontReports.remove(slot)
+        captures[slot] = Capture(
+            option = option,
+            front = front,
+            back = back,
+            classification = report?.classification,
+            extraFrames = report?.extraFrames.orEmpty(),
+        )
 
-        val next = slots.getOrNull(slots.indexOf(capturing.slot) + 1)
-        _phase.value = if (next != null) Phase.SelectingType(next) else Phase.CapturingSelfie
+        val nextIndex = slots.indexOf(slot) + 1
+        val next = slots.getOrNull(nextIndex)
+        if (next == null) {
+            _phase.value = Phase.CapturingSelfie
+            return
+        }
+        // A document retake keeps the later slots' type selections, so those go
+        // straight back to capture.
+        val kept = selections[next]
+        if (kept != null) _phase.value = capturePhase(next, kept) else beginSelection(nextIndex)
     }
 
     /** Ends the step with whatever went wrong during document capture. */
@@ -182,9 +280,9 @@ internal class IdVerificationStepModel(
     }
 
     /** Stores the selfie and submits everything collected so far. */
-    fun selfieCaptured(selfie: FileInput) {
-        if (_phase.value != Phase.CapturingSelfie) return
-        captures[SessionUploadSlot.SELFIE_FRONT] = selfie
+    fun selfieCaptured(image: FileInput) {
+        if (hasFinished || _phase.value != Phase.CapturingSelfie) return
+        selfie = image
         submitAttempt()
     }
 
@@ -195,80 +293,204 @@ internal class IdVerificationStepModel(
     }
 
     /**
-     * Starts over from the first document.
-     *
-     * Everything captured is dropped rather than reused. The server records the
-     * uploads when a step is submitted, so a second attempt means fresh photos,
-     * fresh signed URLs and fresh keys — there is nothing from the last attempt
-     * worth carrying forward.
+     * Starts the next attempt from the point the failure's suggested action calls
+     * for, so the applicant only redoes what failed. Anything without a targeted
+     * remedy clears every capture and starts over.
      */
     fun retry() {
-        if (hasFinished || _phase.value !is Phase.Retry) return
-        chosen.clear()
-        captures.clear()
-        _phase.value = Phase.SelectingType(slots.first())
+        if (hasFinished) return
+        val failure = (_phase.value as? Phase.Retry ?: return).failure
+        job?.cancel()
+        job = null
+        selfie = null
+        reusesDocumentUploads = false
+
+        val action = failure?.userAction
+        when {
+            action == WorkflowFailure.UserAction.RETAKE_SELFIE && documentUploadKeys.isNotEmpty() -> {
+                // Only the selfie is captured and uploaded again; the documents
+                // are resubmitted with the keys they already have.
+                reusesDocumentUploads = true
+                _phase.value = Phase.CapturingSelfie
+            }
+
+            action == WorkflowFailure.UserAction.USE_DIFFERENT_DOCUMENT -> {
+                val index = slotIndex(failure.slot)
+                slots.drop(index).forEach { slot ->
+                    selections.remove(slot)
+                    captures.remove(slot)
+                }
+                clearUploadKeys()
+                beginSelection(index)
+            }
+
+            action == WorkflowFailure.UserAction.RETAKE_DOCUMENT -> {
+                val index = slotIndex(failure.slot)
+                val option = selections[slots[index]]
+                if (option == null) {
+                    restart()
+                    return
+                }
+                slots.drop(index).forEach { captures.remove(it) }
+                clearUploadKeys()
+                _phase.value = capturePhase(slots[index], option)
+            }
+
+            else -> restart()
+        }
     }
 
     /** Ends the step as a cancellation, which is not a failure. */
     fun cancel() {
         if (hasFinished) return
-        job?.cancel()
-        job = null
         fail(DeepIDVException.cancelled("Identity verification was cancelled."))
     }
 
+    /** Clears every capture and returns to the first type selection. */
+    private fun restart() {
+        selections.clear()
+        captures.clear()
+        frontReports.clear()
+        clearUploadKeys()
+        beginSelection(0)
+    }
+
+    private fun clearUploadKeys() {
+        documentUploadKeys = emptyMap()
+        extraFrameKeys = emptyMap()
+    }
+
+    /**
+     * Asks for the document type of the slot at [index], or, when the workflow
+     * allows only one type, picks it without asking.
+     */
+    private fun beginSelection(index: Int) {
+        _phase.value = Phase.SelectingType(slots[index])
+        documentTypeOptions.singleOrNull()?.let { selectType(it.documentType) }
+    }
+
+    /**
+     * The position of the document a failure is attributed to. A failure without
+     * a slot, or one naming a document this step does not collect, is treated as
+     * the primary document.
+     */
+    private fun slotIndex(slot: WorkflowDocumentSlot?): Int =
+        slots.indexOfFirst { it.workflowSlot == slot }.coerceAtLeast(0)
+
+    private fun capturePhase(slot: DocumentSlot, option: WorkflowDocumentTypeOption): Phase {
+        val frontOnly = WorkflowDocumentTypeOption.normalized(option.wireValue) in frontOnlyValues
+        return Phase.CapturingDocument(
+            slot = slot,
+            documentType = option.documentType,
+            captureMode = if (frontOnly) CaptureMode.FRONT_ONLY else CaptureMode.FRONT_AND_BACK,
+        )
+    }
+
     private fun submitAttempt() {
+        val selfie = selfie
+        if (selfie == null || slots.any { it !in captures }) {
+            fail(DeepIDVException.validation("Required identity captures are missing."))
+            return
+        }
+
+        val reusedKeys = if (reusesDocumentUploads) documentUploadKeys else emptyMap()
+        val reusedExtraKeys = if (reusesDocumentUploads) extraFrameKeys else emptyMap()
+        val sendsClassifierFields = classifierFields?.sendsClassifierFields == true
+
+        val extraFiles = buildMap {
+            if (reusedKeys.isEmpty() && sendsClassifierFields && classifierFields.sendsExtraFrames) {
+                slots.forEach { slot ->
+                    captures.getValue(slot).extraFrames.forEachIndexed { offset, frame ->
+                        ExtraFrameSlot.of(slot.tier, offset + 1)?.let { put(it, frame) }
+                    }
+                }
+            }
+        }
+        val files = buildMap {
+            put(SessionUploadSlot.SELFIE_FRONT, selfie)
+            if (reusedKeys.isEmpty()) {
+                slots.forEach { slot ->
+                    val capture = captures.getValue(slot)
+                    put(slot.front, capture.front)
+                    capture.back?.let { put(slot.back, it) }
+                }
+            }
+        }
+
         _phase.value = Phase.Submitting
         job = scope.launch {
             val result = try {
-                val keys = upload(captures.toMap())
-                submit(submission(keys))
-            } catch (e: DeepIDVException) {
-                handleError(e)
-                return@launch
+                val keys = reusedKeys + upload(files)
+                if (hasFinished) return@launch
+                documentUploadKeys = keys - SessionUploadSlot.SELFIE_FRONT
+
+                // Extra frames are a bonus: failing to upload them never fails the step.
+                val extraKeys = if (extraFiles.isEmpty()) {
+                    reusedExtraKeys
+                } else {
+                    uploadExtraFramesOrNull(extraFiles) ?: reusedExtraKeys
+                }
+                if (hasFinished) return@launch
+                extraFrameKeys = extraKeys
+
+                submit(submission(keys, extraKeys, sendsClassifierFields))
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: DeepIDVException) {
+                fail(e)
+                return@launch
             } catch (e: Throwable) {
-                handleError(asDeepIDVException(e))
+                fail(DeepIDVException.network(UNEXPECTED_FAILURE, e))
                 return@launch
             }
+            if (hasFinished) return@launch
 
-            attempts += 1
-            attemptsRemaining = result.attemptsRemaining
-            val outcome = WorkflowStepOutcome.from(result, attempts = attempts)
-
-            when {
-                result.stepStatus == WorkflowStepStatus.COMPLETED || outcome.isTerminalRun ->
-                    settle(outcome)
-
-                outcome.canRetry -> _phase.value = Phase.Retry(
-                    message = WorkflowCopy.STEP_RETRY,
-                    attemptsRemaining = result.attemptsRemaining,
-                )
-
-                // A step that failed with no budget left is the run's outcome, not
-                // an error: the server has decided, and the orchestrator is the one
-                // that reports what that decision was.
-                else -> settle(outcome)
-            }
+            submissionAttempts += 1
+            handle(WorkflowStepOutcome.from(result, attempts = submissionAttempts))
         }
     }
 
-    private fun submission(keys: Map<SessionUploadSlot, String>): IdVerificationSubmission =
-        IdVerificationSubmission(
-            documentType = chosen.getValue(DocumentSlot.PRIMARY).wireValue,
-            secondaryDocumentType = chosen[DocumentSlot.SECONDARY]?.wireValue,
-            tertiaryDocumentType = chosen[DocumentSlot.TERTIARY]?.wireValue,
+    private suspend fun uploadExtraFramesOrNull(
+        files: Map<ExtraFrameSlot, FileInput>,
+    ): Map<ExtraFrameSlot, String>? = try {
+        uploadExtraFrames(files)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * The submission for the captures in hand. The classifier validation fallback
+     * (resubmitting without its fields) is core's `submitIdVerificationStep`, not
+     * this model's.
+     */
+    private fun submission(
+        keys: Map<SessionUploadSlot, String>,
+        extraKeys: Map<ExtraFrameSlot, String>,
+        sendsClassifierFields: Boolean,
+    ): IdVerificationSubmission {
+        val submission = IdVerificationSubmission(
+            documentType = captures.getValue(DocumentSlot.PRIMARY).option.wireValue,
+            secondaryDocumentType = captures[DocumentSlot.SECONDARY]?.option?.wireValue,
+            tertiaryDocumentType = captures[DocumentSlot.TERTIARY]?.option?.wireValue,
             uploads = keys,
         )
+        if (!sendsClassifierFields) return submission
+        val classification = slots.fold(CaptureClassificationPayload()) { payload, slot ->
+            payload.recordFront(slot.tier, captures[slot]?.classification)
+        }
+        return submission.withClassifierFields(classification, extraKeys)
+    }
 
-    /** Offers another go at what another go could fix, and reports the rest. */
-    private fun handleError(error: DeepIDVException) {
-        val remaining = attemptsRemaining
-        if (error.kind in RETRYABLE_STEP_ERROR_KINDS && (remaining == null || remaining > 0)) {
-            _phase.value = Phase.Retry(message = WorkflowCopy.STEP_RETRY, attemptsRemaining = remaining)
-        } else {
-            fail(error)
+    private fun handle(outcome: WorkflowStepOutcome) {
+        when {
+            outcome.stepStatus == WorkflowStepStatus.COMPLETED || outcome.isTerminalRun -> settle(outcome)
+            outcome.canRetry -> _phase.value = Phase.Retry(outcome.failure, outcome.attemptsRemaining)
+            // A step that failed with no budget left is the run's outcome, not an
+            // error: the server has decided, and the orchestrator is the one that
+            // reports what that decision was.
+            else -> settle(outcome)
         }
     }
 
@@ -282,6 +504,8 @@ internal class IdVerificationStepModel(
     private fun fail(error: DeepIDVException) {
         if (hasFinished) return
         hasFinished = true
+        job?.cancel()
+        job = null
         _phase.value = Phase.Finished
         onFailed(error)
     }
@@ -292,5 +516,40 @@ internal class IdVerificationStepModel(
      * through and breaking that promise.
      */
     private fun asDeepIDVException(error: Throwable): DeepIDVException = error as? DeepIDVException
-        ?: DeepIDVException.captureFailed("Identity verification failed.", error)
+        ?: DeepIDVException.captureFailed(UNEXPECTED_FAILURE, error)
+
+    private companion object {
+        /** iOS's message for an error that is not a `DeepIDVException`. */
+        const val UNEXPECTED_FAILURE = "Identity verification failed unexpectedly."
+    }
+}
+
+/** What back does in a phase of the ID step. */
+internal enum class StepBack {
+    /** Back cancels the step. */
+    CANCEL,
+
+    /** Back is consumed and does nothing (an upload is in flight). */
+    SWALLOW,
+
+    /** A capture surface owns back, or the step has already reported. */
+    NOT_OURS,
+}
+
+/**
+ * What back does in this phase. While submitting it is swallowed: iOS offers no
+ * cancel mid-upload, and the host's back handler must not be reached either.
+ */
+internal fun IdVerificationStepModel.Phase.back(): StepBack = when (this) {
+    IdVerificationStepModel.Phase.Preparing,
+    is IdVerificationStepModel.Phase.SelectingType,
+    is IdVerificationStepModel.Phase.Retry,
+    -> StepBack.CANCEL
+
+    IdVerificationStepModel.Phase.Submitting -> StepBack.SWALLOW
+
+    is IdVerificationStepModel.Phase.CapturingDocument,
+    IdVerificationStepModel.Phase.CapturingSelfie,
+    IdVerificationStepModel.Phase.Finished,
+    -> StepBack.NOT_OURS
 }

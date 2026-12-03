@@ -16,6 +16,7 @@ import com.deepidv.InternalDeepIDVApi
 import com.deepidv.StepRequirements
 import com.deepidv.ui.document.DocumentCaptureFlow
 import com.deepidv.ui.document.DocumentTypePicker
+import com.deepidv.ui.localization.resolve
 import com.deepidv.ui.selfie.SelfieCaptureScreen
 import com.deepidv.ui.workflow.WorkflowLoading
 import com.deepidv.ui.workflow.WorkflowStepContext
@@ -42,7 +43,6 @@ internal fun IdVerificationStepFlow(
         IdVerificationStepModel(
             scope = scope,
             requirements = requirements,
-            initialAttemptsRemaining = context.attemptsRemaining,
             upload = { files ->
                 latestContext.client.uploadSessionFiles(latestContext.sessionId, files)
             },
@@ -64,10 +64,11 @@ internal fun IdVerificationStepFlow(
     // Back is the step's own for as long as the step is on screen — the outer
     // screen leaves it alone during a step. The capture surfaces already report
     // a cancellation through their own result, so this covers everything else:
-    // the picker, the loading states and the retry screen. Without it, back in
-    // the middle of a submission would reach the host and the run would end
-    // with no result at all.
-    BackHandler(enabled = phase.ownsBack) { model.cancel() }
+    // the picker, the loading state and the retry screen cancel; while
+    // submitting, back is consumed and does nothing, so it never reaches the host.
+    BackHandler(enabled = phase.back() != StepBack.NOT_OURS) {
+        if (phase.back() == StepBack.CANCEL) model.cancel()
+    }
 
     when (val current = phase) {
         IdVerificationStepModel.Phase.Preparing ->
@@ -76,7 +77,7 @@ internal fun IdVerificationStepFlow(
         is IdVerificationStepModel.Phase.SelectingType ->
             DocumentTypePicker(
                 availableTypes = model.documentTypeOptions.map { it.documentType },
-                heading = "Select your ${current.slot.label} ID",
+                heading = pickerHeading(current.slot).resolve(),
                 onSelect = model::selectType,
                 modifier = modifier,
                 onCancel = model::cancel,
@@ -115,39 +116,20 @@ internal fun IdVerificationStepFlow(
         IdVerificationStepModel.Phase.Submitting ->
             WorkflowLoading(message = "Checking your documents…", modifier = modifier)
 
-        is IdVerificationStepModel.Phase.Retry ->
+        is IdVerificationStepModel.Phase.Retry -> {
+            val copy = idRetryScreenCopy(current.failure, current.attemptsRemaining)
             WorkflowStepRetry(
-                title = "We couldn't verify your documents",
-                message = current.message,
+                title = copy.title.resolve(),
+                message = copy.body.resolve(),
                 attemptsRemaining = current.attemptsRemaining,
                 onRetry = model::retry,
                 onCancel = model::cancel,
                 modifier = modifier,
             )
+        }
 
         // The step has reported. What comes next is the orchestrator's to decide,
         // and it is already deciding it.
         IdVerificationStepModel.Phase.Finished -> Unit
     }
 }
-
-/**
- * Whether back belongs to this step's own handler in [this] phase.
- *
- * Not while a capture surface is up: those install a handler of their own and
- * report through their result, and a second one here would fight it for the
- * button. Not once the step has reported either — the orchestrator is moving on.
- */
-private val IdVerificationStepModel.Phase.ownsBack: Boolean
-    get() = when (this) {
-        IdVerificationStepModel.Phase.Preparing,
-        is IdVerificationStepModel.Phase.SelectingType,
-        IdVerificationStepModel.Phase.Submitting,
-        is IdVerificationStepModel.Phase.Retry,
-        -> true
-
-        is IdVerificationStepModel.Phase.CapturingDocument,
-        IdVerificationStepModel.Phase.CapturingSelfie,
-        IdVerificationStepModel.Phase.Finished,
-        -> false
-    }
