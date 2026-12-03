@@ -1,7 +1,6 @@
 package com.deepidv.ui.reverify
 
 import androidx.annotation.StringRes
-import com.deepidv.ApiErrorCode
 import com.deepidv.DeepIDVException
 import com.deepidv.DeepIDVException.Kind
 import com.deepidv.R
@@ -23,13 +22,12 @@ internal object ReVerifyCopy {
     private fun res(@StringRes id: Int) = UiText.Res(id)
 
     /**
-     * Checks the code first, then falls back to the kind. The code is the
-     * server's [DeepIDVException.apiCode], or a raw [DeepIDVException.code] of
-     * `liveness_not_started` (iOS reads only the latter). Whether the screen
+     * Checks [DeepIDVException.code] first, then falls back to the kind.
+     * Re-verification errors carry the server's code there. Whether the screen
      * offers "Try again" is the model's decision, not made here.
      */
     fun message(error: DeepIDVException): UiText {
-        if (error.apiCode == ApiErrorCode.LIVENESS_NOT_STARTED || error.code == LIVENESS_NOT_STARTED) {
+        if (error.code == LIVENESS_NOT_STARTED) {
             return res(R.string.deepidv_your_check_didnt_go_through_please_try_again)
         }
         return when (error.kind) {

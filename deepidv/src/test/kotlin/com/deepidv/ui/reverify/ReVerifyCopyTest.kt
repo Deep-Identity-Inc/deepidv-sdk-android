@@ -1,6 +1,5 @@
 package com.deepidv.ui.reverify
 
-import com.deepidv.ApiErrorCode
 import com.deepidv.DeepIDVException
 import com.deepidv.DeepIDVException.Kind
 import com.deepidv.R
@@ -44,25 +43,23 @@ class ReVerifyCopyTest {
 
     @Test
     fun `liveness not started uses the restart limit row`() {
-        val error = DeepIDVException.conflict(
+        val error = DeepIDVException.api(
             "No liveness check is in progress.",
-            apiCode = ApiErrorCode.LIVENESS_NOT_STARTED,
+            status = 409,
+            code = "liveness_not_started",
         )
         assertEquals(UiText.Res(R.string.deepidv_your_check_didnt_go_through_please_try_again), ReVerifyCopy.message(error))
         assertEquals(RESTART_LIMIT, text(error))
     }
 
-    /** A bare `code` of `liveness_not_started` (iOS's only code field) also selects the row. */
-    @Test
-    fun `liveness not started by raw code uses the restart limit row`() {
-        val error = DeepIDVException.api("x", status = 409, code = "liveness_not_started")
-        assertEquals(RESTART_LIMIT, text(error))
-    }
-
-    /** The code is checked before the kind: the same code on a kind with its own row still wins. */
+    /**
+     * The code is checked before the kind: the same code on a kind with its own row still wins.
+     * `api` is the only factory that takes a `code` and the constructor is internal to core, so
+     * the kind here is API (its own busy row) rather than iOS's network.
+     */
     @Test
     fun `code wins over kind`() {
-        val error = DeepIDVException.rateLimit("x", apiCode = ApiErrorCode.LIVENESS_NOT_STARTED)
+        val error = DeepIDVException.api("x", status = 500, code = "liveness_not_started")
         assertEquals(RESTART_LIMIT, text(error))
     }
 
