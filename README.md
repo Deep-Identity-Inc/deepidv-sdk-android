@@ -264,8 +264,29 @@ For each of these, answer the form like this:
 - **Encrypted in transit:** yes. The SDK talks to `https://api.deepidv.com` and
   uploads to HTTPS presigned URLs. Keep your own `baseUrl` on HTTPS if you
   proxy.
-- **Used for tracking or advertising:** no. The SDK has no analytics, no ads
-  SDK, and doesn't read the advertising ID.
+- **Used for tracking or advertising:** no. deepidv's own code has no
+  analytics or tracking, includes no ads SDK, and doesn't read the advertising
+  ID.
+
+**Diagnostics from ML Kit.** The bundled ML Kit face detection
+(`com.google.mlkit:face-detection`) sends usage diagnostics to Google through
+Google's data transport libraries (`com.google.android.datatransport`). Per
+[Google's ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure),
+this covers device information, app information (package name and version),
+per-installation identifiers, performance metrics, API configuration and error
+codes, used for diagnostics and usage analytics and encrypted in transit.
+deepidv doesn't receive it, and Google's disclosure documents no way to turn it
+off. Declare it in your form per Google's disclosure; you decide how your app
+answers. Google names no Play data types; the closest matches are:
+
+| Play data type                           | From ML Kit                                                                      |
+| ---------------------------------------- | -------------------------------------------------------------------------------- |
+| App info and performance › Diagnostics   | Device and app information, performance metrics, API configuration, error codes |
+| App info and performance › Crash logs    | Error codes, if you count them as crash data                                     |
+| Device or other IDs                      | Per-installation identifiers                                                     |
+
+The data transport library (`transport-backend-cct`) also merges the
+install-time `ACCESS_NETWORK_STATE` permission into your manifest.
 
 **Nothing stays on the device after the result.** Captures are held in memory
 and handed to your `onResult`. The liveness replay clip is a temporary file in
@@ -1168,12 +1189,18 @@ itself off and capture falls back to on-device checks.
   Play services. In a universal APK it adds about **33 MB of native
   libraries across 4 ABIs**, plus about **4 MB of models**. Ship an Android
   App Bundle, or use ABI splits, so each device gets only its own ABI.
-- `com.google.mlkit:face-detection` pulls in
-  `com.google.android.gms:play-services-mlkit-face-detection` (a thin client,
-  not the unbundled model), `play-services-tasks` and `play-services-basement`.
-  Detection still runs offline and without Google Play services, but if you
-  keep a dependency allow-list or ship without Google services, expect these
-  artifacts.
+- `com.google.mlkit:face-detection` (with `common`, `vision-common` and
+  `vision-interfaces`) pulls in more Google artifacts. Detection still runs
+  offline and without Google Play services, but if you keep a dependency
+  allow-list or ship without Google services, expect these:
+  - `com.google.android.gms`: `play-services-mlkit-face-detection` (a thin
+    client, not the unbundled model), `play-services-base`,
+    `play-services-basement`, `play-services-tasks`
+  - `com.google.android.datatransport`: `transport-api`,
+    `transport-backend-cct`, `transport-runtime` (they carry ML Kit's
+    diagnostics; see [Data safety](#data-safety))
+  - `com.google.firebase`: `firebase-components`, `firebase-annotations`,
+    `firebase-encoders`, `firebase-encoders-json`
 - R8 and ProGuard: you add no rules. The SDK's own consumer rules, and those of
   its dependencies, are applied to your build.
 
