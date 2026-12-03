@@ -22,8 +22,9 @@ import kotlinx.coroutines.asCoroutineDispatcher
  * copy, H.264 encode, gap-capped real-time playback) is the SDK's; the
  * integrator's job is one `append` per frame plus [finish].
  *
- * Thread-safe: `append` may be called from any thread (for example, a CameraX
- * analyzer's executor). Timestamps come from the host clock at append time, so
+ * Thread-safe: `append` may be called from any background thread (for
+ * example, a CameraX analyzer's executor), but not the main thread, because
+ * each frame is copied on the calling thread. Timestamps come from the host clock at append time, so
  * the clip plays at real speed no matter how evenly frames arrive. Recording is
  * best-effort: a frame that cannot be read is skipped, and a device without a
  * usable encoder gives a null clip rather than an error.
