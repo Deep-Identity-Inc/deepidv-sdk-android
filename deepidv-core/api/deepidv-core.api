@@ -650,28 +650,6 @@ public final class com/deepidv/IdentityVerifyResult$FaceMatch {
 public abstract interface annotation class com/deepidv/InternalDeepIDVApi : java/lang/annotation/Annotation {
 }
 
-public final class com/deepidv/LivenessUploadUrls {
-	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/util/List;
-	public final fun component2 ()Ljava/util/List;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun component5 ()Ljava/lang/String;
-	public final fun component6 ()Ljava/lang/String;
-	public final fun copy (Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/deepidv/LivenessUploadUrls;
-	public static synthetic fun copy$default (Lcom/deepidv/LivenessUploadUrls;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/LivenessUploadUrls;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getClipKey ()Ljava/lang/String;
-	public final fun getClipUploadUrl ()Ljava/lang/String;
-	public final fun getFrameKeys ()Ljava/util/List;
-	public final fun getFrameUploadUrls ()Ljava/util/List;
-	public final fun getTimelineKey ()Ljava/lang/String;
-	public final fun getTimelineUploadUrl ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/deepidv/RawResponse {
 	public fun <init> (ILjava/util/Map;[B)V
 	public final fun component1 ()I

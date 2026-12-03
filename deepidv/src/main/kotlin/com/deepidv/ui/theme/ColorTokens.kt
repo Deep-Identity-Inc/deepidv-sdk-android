@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Color
  * not restyle.
  */
 @Immutable
-data class DeepIDVColors(
+internal data class DeepIDVColors(
     val primary: Color,
     val secondary: Color,
     val success: Color,

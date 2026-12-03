@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.sp
  * would fail to load at render time.
  */
 @Immutable
-data class DeepIDVTypography(
+internal data class DeepIDVTypography(
     val bodyFamily: FontFamily = FontFamily.Default,
     val headingFamily: FontFamily = FontFamily.Default,
     val buttonFamily: FontFamily = FontFamily.Default,

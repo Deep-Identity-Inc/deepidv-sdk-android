@@ -50,7 +50,11 @@ data class CustomLivenessSession(
  * Where a liveness attempt's capture goes: one presigned PUT per frame, one for
  * the timeline, and optionally one for a replay clip. The URLs expire after a
  * short while, so they are asked for only once the capture is ready.
+ *
+ * Not part of the supported surface: only the internal liveness and
+ * re-verification services pass it around.
  */
+@InternalDeepIDVApi
 data class LivenessUploadUrls(
     /** Frame *i* is PUT to the *i*-th URL, as `image/jpeg`. */
     val frameUploadUrls: List<String>,

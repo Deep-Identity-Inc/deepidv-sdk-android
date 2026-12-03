@@ -8,13 +8,11 @@ import androidx.compose.ui.unit.Dp
 /**
  * Reads the active design tokens, the way `MaterialTheme` does.
  *
- * Readable by hosts so a screen placed next to an SDK screen can match it. To
- * restyle the SDK's screens, wrap them in [ProvideDeepIDVAppearance]; these
- * getters then return the host's choices over the deepidv brand, both inside SDK
- * screens and in the host's own composables under the same
- * [ProvideDeepIDVAppearance]. With no appearance provided they return the brand.
+ * Internal, as on iOS: hosts restyle the SDK's screens only through
+ * [ProvideDeepIDVAppearance]. These getters then return the host's choices over
+ * the deepidv brand; with no appearance provided they return the brand.
  */
-object DeepIDVTheme {
+internal object DeepIDVTheme {
 
     /** The nearest SDK root's tokens, or the host's appearance over the brand outside one. */
     private val values: DeepIDVThemeValues

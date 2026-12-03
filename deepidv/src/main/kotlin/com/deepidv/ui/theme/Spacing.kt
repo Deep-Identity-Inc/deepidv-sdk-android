@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
  * screens and there is one place to change the rhythm.
  */
 @Immutable
-data class DeepIDVSpacing(
+internal data class DeepIDVSpacing(
     val xs: Dp,
     val sm: Dp,
     val md: Dp,
