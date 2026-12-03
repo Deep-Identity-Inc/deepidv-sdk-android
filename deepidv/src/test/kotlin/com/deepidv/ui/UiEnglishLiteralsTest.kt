@@ -39,6 +39,8 @@ class UiEnglishLiteralsTest {
         // Phases 4/5 (capture stack): exception messages, not drawn on screen.
         "capture/FakeCameraController.kt" to 1,
         "capture/camerax/CameraXController.kt" to 2,
+        "capture/camerax/FaceCameraXController.kt" to 3,
+        "capture/face/FakeFaceCameraController.kt" to 1,
         "capture/image/ImageProcessor.kt" to 10,
         "capture/image/JpegStillEncoder.kt" to 1,
 
