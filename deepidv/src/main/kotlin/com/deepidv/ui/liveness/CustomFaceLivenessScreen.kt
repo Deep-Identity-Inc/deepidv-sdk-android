@@ -109,6 +109,9 @@ internal class CameraAuthorizerRelay : CameraAuthorizer {
  *   the attempt failed; `null` outside a workflow.
  * @param onCancel shows a close button and handles back while an attempt is in
  *   progress; `null` outside a workflow, where back cancels the attempt.
+ * @param onErrorCancel what the error screen's Cancel button does, in place of
+ *   [onCancel]: inside a workflow it ends the step with the real error rather
+ *   than `CANCELLED`. `null` falls back to [onCancel].
  */
 @Composable
 internal fun CustomFaceLivenessFlow(
@@ -116,6 +119,7 @@ internal fun CustomFaceLivenessFlow(
     modifier: Modifier = Modifier,
     retryCopy: FailureCopy? = null,
     onCancel: (() -> Unit)? = null,
+    onErrorCancel: (() -> Unit)? = null,
 ) {
     val state by model.state.collectAsState()
     LaunchedEffect(model) { model.begin() }
@@ -164,7 +168,7 @@ internal fun CustomFaceLivenessFlow(
                 modifier = modifier,
                 message = copy.body.resolve(),
                 primary = StatusAction(stringResource(R.string.deepidv_try_again), model::retry),
-                secondary = onCancel?.let { StatusAction(cancel, it) },
+                secondary = (onErrorCancel ?: onCancel)?.let { StatusAction(cancel, it) },
             )
         }
 

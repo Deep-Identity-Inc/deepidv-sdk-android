@@ -16,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.deepidv.InternalDeepIDVApi
 import com.deepidv.R
 import com.deepidv.StepRequirements
@@ -88,10 +89,16 @@ internal object CustomFaceLivenessWorkflowStep : WorkflowStepFlow {
         val attemptState by models.attempt.state.collectAsState()
 
         Box(modifier.fillMaxSize()) {
+            val syncing = state == CustomFaceLivenessStepModel.State.SYNCING
             CustomFaceLivenessFlow(
                 model = models.attempt,
+                // Under the syncing overlay the attempt's result screen is
+                // hidden from accessibility, so Try again cannot be reached.
+                modifier = if (syncing) Modifier.clearAndSetSemantics {} else Modifier,
                 retryCopy = retryCopy,
                 onCancel = models::cancel,
+                // Cancel on an error screen reports that error, as back does.
+                onErrorCancel = models::dismissError,
             )
 
             AnimatedVisibility(

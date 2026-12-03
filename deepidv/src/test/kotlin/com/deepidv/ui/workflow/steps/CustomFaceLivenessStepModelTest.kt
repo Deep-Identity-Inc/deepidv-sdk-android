@@ -268,10 +268,16 @@ class CustomFaceLivenessStepModelTest {
             DeepIDVException.api("a"),
             DeepIDVException.captureFailed("c"),
         )
-        retryable.forEach { error ->
-            val model = model(StateReads(emptyList()), attemptsRemaining = null)
-            model.attemptFinished(Result.failure(error))
-            assertEquals(CustomFaceLivenessStepModel.State.RUNNING, model.state.value, "for ${error.kind}")
+        for (budget in listOf(null, 1)) {
+            retryable.forEach { error ->
+                val model = model(StateReads(emptyList()), attemptsRemaining = budget)
+                model.attemptFinished(Result.failure(error))
+                assertEquals(
+                    CustomFaceLivenessStepModel.State.RUNNING,
+                    model.state.value,
+                    "for ${error.kind} with budget $budget",
+                )
+            }
         }
         assertEquals(0, recorder.count)
     }
@@ -540,9 +546,9 @@ class CustomFaceLivenessStepModelTest {
         assertEquals(CustomFaceLivenessStepModel.State.FINISHED, models.step.state.value)
     }
 
-    @Test fun `back on the error screen reports the real error`() = runTest {
-        val reads = StateReads(emptyList())
-        val step = model(reads, attemptsRemaining = 2)
+    /** A step and a real attempt model whose session could not be created: the attempt's error screen. */
+    private fun TestScope.onTheErrorScreen(): Pair<CustomFaceLivenessStepModels, StubCustomFaceLivenessService> {
+        val step = model(StateReads(emptyList()), attemptsRemaining = 2)
         val service = StubCustomFaceLivenessService(movementScript).apply {
             createError = DeepIDVException.serviceUnavailable("down")
         }
@@ -553,12 +559,29 @@ class CustomFaceLivenessStepModelTest {
             authorizer = FakeCameraAuthorizer(CameraAuthorizationStatus.AUTHORIZED),
             onResult = step::attemptFinished,
         )
-        val models = CustomFaceLivenessStepModels(step, attempt)
         attempt.begin()
         advanceUntilIdle()
         assertIs<CustomFaceLivenessModel.State.Failed>(attempt.state.value)
         assertEquals(CustomFaceLivenessStepModel.State.RUNNING, step.state.value)
         assertEquals(0, recorder.count)
+        return CustomFaceLivenessStepModels(step, attempt) to service
+    }
+
+    @Test fun `cancel on the error screen reports the real error`() = runTest {
+        val (models, service) = onTheErrorScreen()
+
+        models.dismissError()
+        models.dismissError()
+        models.cancel()
+        advanceUntilIdle()
+
+        assertEquals(1, recorder.count)
+        assertEquals(DeepIDVException.Kind.SERVICE_UNAVAILABLE, recorder.failure().kind)
+        assertEquals(1, service.createCount)
+    }
+
+    @Test fun `back on the error screen reports the real error`() = runTest {
+        val (models, service) = onTheErrorScreen()
 
         models.back()
         models.back()

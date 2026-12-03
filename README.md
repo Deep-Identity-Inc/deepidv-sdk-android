@@ -181,9 +181,10 @@ are validated by the server, so a malformed one comes back as `VALIDATION`.
 
 This build runs **ID verification** (documents plus a selfie) and **face
 liveness** (the native custom liveness check). A workflow containing any other
-step type is rejected when the session is opened. If a plan somehow reaches a step this SDK has no capture
-UI for, the run fails with `VALIDATION` naming that step — it is
-never silently skipped, because a step nobody ran is not a step that passed.
+step type is rejected when the session is opened. If a plan somehow reaches a
+step this SDK has no capture UI for, the run fails with `VALIDATION` naming that
+step — it is never silently skipped, because a step nobody ran is not a step
+that passed.
 
 What each step collects comes from the workflow's own configuration, not from
 anything you pass here: which document types the picker offers, whether a second

@@ -247,15 +247,23 @@ internal class CustomFaceLivenessStepModels(
         attempt.abandon()
     }
 
+    /**
+     * The person closed the attempt's error screen (its Cancel button, or back):
+     * ends the step with that error rather than as a cancellation, so the host
+     * learns what went wrong, then stops the attempt without it reporting. Only
+     * while the attempt shows an error.
+     */
+    fun dismissError() {
+        val failed = attempt.state.value as? CustomFaceLivenessModel.State.Failed ?: return
+        step.dismissError(failed.error)
+        attempt.abandon()
+    }
+
     /** Handles back as [livenessStepBack] says. */
     fun back() {
         when (livenessStepBack(step.state.value, attempt.state.value)) {
             LivenessStepBack.CANCEL -> cancel()
-            LivenessStepBack.REPORT_ERROR -> {
-                val failed = attempt.state.value as? CustomFaceLivenessModel.State.Failed ?: return
-                step.dismissError(failed.error)
-                attempt.abandon()
-            }
+            LivenessStepBack.REPORT_ERROR -> dismissError()
             LivenessStepBack.NOT_OURS -> Unit
         }
     }
