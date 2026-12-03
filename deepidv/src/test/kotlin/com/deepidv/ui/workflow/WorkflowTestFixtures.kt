@@ -11,6 +11,7 @@ import com.deepidv.WorkflowExecutionState
 import com.deepidv.WorkflowFailure
 import com.deepidv.WorkflowRunResult
 import com.deepidv.WorkflowSession
+import com.deepidv.WorkflowSessionFailure
 import com.deepidv.WorkflowStepId
 import com.deepidv.WorkflowStepPlan
 import com.deepidv.WorkflowStepState
@@ -93,6 +94,7 @@ internal fun state(
         stepState(WorkflowStepId.ID_VERIFICATION),
         stepState(WorkflowStepId.FACE_LIVENESS),
     ),
+    sessionFailure: WorkflowSessionFailure? = null,
 ): WorkflowExecutionState = WorkflowExecutionState(
     sessionId = "sess-1",
     status = status,
@@ -100,6 +102,7 @@ internal fun state(
     steps = steps,
     currentStep = currentStep,
     attemptsRemaining = attemptsRemaining,
+    sessionFailure = sessionFailure,
 )
 
 internal fun outcome(
@@ -111,6 +114,7 @@ internal fun outcome(
     sessionProgress: SessionProgress = SessionProgress.STARTED,
     failure: WorkflowFailure? = null,
     attempts: Int = 1,
+    sessionFailure: WorkflowSessionFailure? = null,
 ): WorkflowStepOutcome = WorkflowStepOutcome(
     stepId = stepId,
     stepStatus = stepStatus,
@@ -120,6 +124,7 @@ internal fun outcome(
     sessionStatus = sessionStatus,
     sessionProgress = sessionProgress,
     attempts = attempts,
+    sessionFailure = sessionFailure,
 )
 
 internal fun <Payload> envelope(

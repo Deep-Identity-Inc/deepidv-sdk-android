@@ -8,6 +8,7 @@ import com.deepidv.SessionProgress
 import com.deepidv.SessionStatus
 import com.deepidv.StepRequirements
 import com.deepidv.StepSubmissionResult
+import com.deepidv.WorkflowExecutionState
 import com.deepidv.WorkflowFailure
 import com.deepidv.WorkflowSessionFailure
 import com.deepidv.WorkflowStepId
@@ -66,6 +67,26 @@ internal data class WorkflowStepOutcome(
             attempts = attempts,
             sessionFailure = result.sessionFailure,
         )
+
+        /**
+         * The outcome a state read gives [stepId]: the step's own status, failure
+         * and attempts, and the run's position from the rest of the read. `null`
+         * when the run has no such step.
+         */
+        fun fromState(stepId: WorkflowStepId, state: WorkflowExecutionState): WorkflowStepOutcome? {
+            val step = state.steps.firstOrNull { it.stepId == stepId } ?: return null
+            return WorkflowStepOutcome(
+                stepId = step.stepId,
+                stepStatus = step.status,
+                failure = step.failure,
+                currentStep = state.currentStep,
+                attemptsRemaining = state.attemptsRemaining,
+                sessionStatus = state.status,
+                sessionProgress = state.sessionProgress,
+                attempts = step.attempts,
+                sessionFailure = state.sessionFailure,
+            )
+        }
     }
 }
 

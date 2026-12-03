@@ -178,6 +178,18 @@ private fun WorkflowFlowScreen(
                 WorkflowFlowModel.Phase.Finishing ->
                     WorkflowLoading(message = "Finishing up…")
 
+                // Interim until the step-error screen lands: the entry-error
+                // layout, offering another go only when one could help.
+                is WorkflowFlowModel.Phase.StepError -> WorkflowEntryFailure(
+                    message = WorkflowCopy.GENERIC_FAILURE,
+                    onRetry = if (model.canRetryStepError) model::retryAfterStepError else null,
+                    onDismiss = model::dismissStepError,
+                )
+
+                // Unreachable until the thank-you screen is wired: this screen
+                // builds its model without `showsCompletion`.
+                is WorkflowFlowModel.Phase.Complete -> Unit
+
                 // The result is out, so back belongs to the host — it is the only
                 // party that can move on from here.
                 WorkflowFlowModel.Phase.Finished -> Unit

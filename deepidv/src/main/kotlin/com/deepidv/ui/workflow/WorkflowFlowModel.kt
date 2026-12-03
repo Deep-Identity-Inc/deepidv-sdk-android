@@ -38,15 +38,21 @@ internal class WorkflowFlowModel(
     private val entry: suspend () -> Entry,
     private val fetchState: suspend (sessionId: String) -> WorkflowExecutionState,
     private val supportsStep: (WorkflowStepId) -> Boolean,
+    /**
+     * Whether a run that ends without a session failure holds its result on the
+     * thank-you screen, reporting it only once that screen closes.
+     */
+    private val showsCompletion: Boolean = false,
     private val onResult: (Result<WorkflowRunResult>) -> Unit,
 ) {
 
     /**
      * How the run was got hold of.
      *
-     * Two ways in, one path afterwards: a session created here arrives as a plan,
-     * one created by a backend arrives as the state it is already in, and both
-     * are seeded through the same code that a resync uses.
+     * Three ways in, one path afterwards: a session created here arrives as a
+     * plan, one created by a backend arrives as the state it is already in —
+     * whether it was started or resumed — and both are seeded through the same
+     * code that a resync uses.
      */
     sealed interface Entry {
         /** A session this screen opened. */
@@ -54,6 +60,12 @@ internal class WorkflowFlowModel(
 
         /** A session someone else opened, now taken over. */
         data class Started(val state: WorkflowExecutionState) : Entry
+
+        /**
+         * A session already underway, picked up at the step the server says is
+         * current — with the steps it has completed and the attempts it has left.
+         */
+        data class Resumed(val state: WorkflowExecutionState) : Entry
     }
 
     /** What the screen should be showing. */
@@ -76,11 +88,23 @@ internal class WorkflowFlowModel(
         /** Confirming the finished run against the server. */
         data object Finishing : Phase
 
+        /**
+         * The run is submitted and the thank-you screen shows. [run] is held, and
+         * reported when that screen closes.
+         */
+        data class Complete(val run: WorkflowRunResult) : Phase
+
         /** The result is out; nothing further will happen. */
         data object Finished : Phase
 
         /** The run never got going. Recoverable, unlike a failure mid-run. */
         data class Failed(val error: DeepIDVException) : Phase
+
+        /**
+         * A step ended with an error. The result is withheld until the applicant
+         * closes the error screen, which may offer another go first.
+         */
+        data class StepError(val error: DeepIDVException) : Phase
     }
 
     private val _phase = MutableStateFlow<Phase>(Phase.Creating)
@@ -108,6 +132,9 @@ internal class WorkflowFlowModel(
     private var job: Job? = null
     private var activeStepCancellation: (() -> Unit)? = null
 
+    /** The result held while the thank-you screen shows. */
+    private var pendingResult: Result<WorkflowRunResult>? = null
+
     /** The step currently on screen, if one is. */
     val currentStepPlan: WorkflowStepPlan?
         get() = (_phase.value as? Phase.RunningStep)?.let { steps.getOrNull(it.index) }
@@ -124,6 +151,26 @@ internal class WorkflowFlowModel(
             sessionId == null && failed.error.kind != DeepIDVException.Kind.CONFLICT
         } ?: false
 
+    /**
+     * Whether the step-error screen offers another go: only for failures that can
+     * clear up on their own — connectivity, throttling, a server fault. Anything
+     * else would fail the same way again.
+     */
+    val canRetryStepError: Boolean
+        get() {
+            if (hasFinished || sessionId == null) return false
+            val error = (_phase.value as? Phase.StepError)?.error ?: return false
+            return when (error.kind) {
+                DeepIDVException.Kind.NETWORK,
+                DeepIDVException.Kind.TIMEOUT,
+                DeepIDVException.Kind.RATE_LIMIT,
+                DeepIDVException.Kind.SERVICE_UNAVAILABLE,
+                -> true
+                DeepIDVException.Kind.API -> (error.status ?: 0) >= 500
+                else -> false
+            }
+        }
+
     /** Opens the run. Repeated calls are ignored, as is a call after it has ended. */
     fun start() {
         if (hasStarted || hasFinished) return
@@ -134,6 +181,7 @@ internal class WorkflowFlowModel(
     /** Another go at an entry that failed transiently. */
     fun retryEntry() {
         if (!canRetryEntry) return
+        job?.cancel()
         runEntry()
     }
 
@@ -143,9 +191,47 @@ internal class WorkflowFlowModel(
         finish(Result.failure(failed.error))
     }
 
-    /** Ends the run as a cancellation, which is not a failure. */
+    /**
+     * Re-reads the run after a transient step error and carries on from the step
+     * the server says is current. A read that fails comes back to the error
+     * screen with the new error.
+     */
+    fun retryAfterStepError() {
+        if (!canRetryStepError) return
+        val id = sessionId ?: return
+        job?.cancel()
+        // A fresh read is a fresh start: a conflict after it is a new one.
+        hasResynced = false
+        readAndRender(id) { error -> _phase.value = Phase.StepError(error) }
+    }
+
+    /** Closes the step-error screen and reports the error that ended the run. */
+    fun dismissStepError() {
+        val stepError = _phase.value as? Phase.StepError ?: return
+        finish(Result.failure(stepError.error))
+    }
+
+    /** Closes the thank-you screen and reports the held result. Once only. */
+    fun completionDismissed() {
+        val result = pendingResult ?: return
+        pendingResult = null
+        _phase.value = Phase.Finished
+        onResult(result)
+    }
+
+    /**
+     * Ends the run as a cancellation, which is not a failure.
+     *
+     * Synchronous: the result is out by the time this returns, because a screen
+     * leaving composition calls it after its scope is already gone. Once the run
+     * has ended it only closes the thank-you screen, so leaving that screen still
+     * reports the success it was holding.
+     */
     fun cancel() {
-        if (hasFinished) return
+        if (hasFinished) {
+            completionDismissed()
+            return
+        }
         // Read before finishing, which clears it — the step still has a camera or
         // a detector of its own to shut down.
         val cancelStep = activeStepCancellation
@@ -213,19 +299,20 @@ internal class WorkflowFlowModel(
     /**
      * Takes a step's failure.
      *
-     * A conflict is the one kind worth doing something about: the server has said
-     * where the run really is, so it is read back and re-rendered once. Everything
-     * else ends the run.
+     * A cancellation ends the run at once. A conflict naming the server's current
+     * step is read back and re-rendered once. Anything else lands on the
+     * step-error screen, and the result waits for that screen to close.
      */
     fun stepFailed(error: DeepIDVException) {
         if (hasFinished) return
         if (_phase.value !is Phase.RunningStep) return
 
         activeStepCancellation = null
-        if (error.kind == DeepIDVException.Kind.CONFLICT && error.conflict?.currentStep != null) {
-            recoverFromConflict(error)
-        } else {
-            finish(Result.failure(error))
+        when {
+            error.kind == DeepIDVException.Kind.CANCELLED -> finish(Result.failure(error))
+            error.kind == DeepIDVException.Kind.CONFLICT && error.conflict?.currentStep != null ->
+                recoverFromConflict(error)
+            else -> _phase.value = Phase.StepError(error)
         }
     }
 
@@ -237,12 +324,14 @@ internal class WorkflowFlowModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                _phase.value = Phase.Failed(asDeepIDVException(e))
+                if (!hasFinished) _phase.value = Phase.Failed(asDeepIDVException(e))
                 return@launch
             }
+            if (hasFinished) return@launch
             when (opened) {
                 is Entry.Created -> applySession(opened.session)
                 is Entry.Started -> applyAndRender(opened.state)
+                is Entry.Resumed -> applyAndRender(opened.state)
             }
         }
     }
@@ -338,6 +427,15 @@ internal class WorkflowFlowModel(
             return
         }
         hasResynced = true
+        readAndRender(id) { readError -> finish(Result.failure(readError)) }
+    }
+
+    /**
+     * Reads the run back and renders wherever the server says it is — the path a
+     * conflict and a step-error retry share. [onReadFailure] decides what a read
+     * that fails means for each.
+     */
+    private fun readAndRender(id: String, onReadFailure: (DeepIDVException) -> Unit) {
         _phase.value = Phase.Resyncing
         job = scope.launch {
             val state = try {
@@ -345,10 +443,10 @@ internal class WorkflowFlowModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                finish(Result.failure(asDeepIDVException(e)))
+                if (!hasFinished) onReadFailure(asDeepIDVException(e))
                 return@launch
             }
-            applyAndRender(state)
+            if (!hasFinished) applyAndRender(state)
         }
     }
 
@@ -415,11 +513,23 @@ internal class WorkflowFlowModel(
         error as? DeepIDVException
             ?: DeepIDVException.network("Workflow verification failed unexpectedly.", error)
 
-    /** Reports the outcome, at most once for the life of the model. */
+    /**
+     * Ends the run, at most once for the life of the model.
+     *
+     * A run that went through without a session failure is held on the thank-you
+     * screen when there is one, and reported when it closes; everything else is
+     * reported now.
+     */
     private fun finish(result: Result<WorkflowRunResult>) {
         if (hasFinished) return
         hasFinished = true
         activeStepCancellation = null
+        val run = result.getOrNull()
+        if (showsCompletion && run != null && run.sessionFailure == null) {
+            pendingResult = result
+            _phase.value = Phase.Complete(run)
+            return
+        }
         _phase.value = Phase.Finished
         onResult(result)
     }
