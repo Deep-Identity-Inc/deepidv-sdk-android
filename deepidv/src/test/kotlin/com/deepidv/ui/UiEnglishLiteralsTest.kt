@@ -43,6 +43,7 @@ class UiEnglishLiteralsTest {
         "capture/face/FakeFaceCameraController.kt" to 2,
         "capture/image/ImageProcessor.kt" to 10,
         "capture/image/JpegStillEncoder.kt" to 1,
+        "liveness/CustomLivenessCaptureController.kt" to 6, // iOS-verbatim run-loop failures plus 2 Android-only guards
 
         // Permanent: developer messages inside DeepIDVException, never rendered (iOS verbatim where iOS has them).
         "flow/VerificationFlowModel.kt" to 6, // cancel, failure and anti-cheat messages
