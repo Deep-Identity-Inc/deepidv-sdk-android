@@ -27,7 +27,7 @@ class SelfieCaptureOverlayTest {
         assertEquals(ProgressTone.SUCCESS, selfieTone(SelfieGuidance.HOLD_STEADY, captured = false))
         assertEquals(ProgressTone.SUCCESS, selfieTone(SelfieGuidance.NO_FACE, captured = true))
         assertEquals(
-            UiText.Res(R.string.deepidv_got_it),
+            UiText.Res(R.string.deepidv_got_it_exclaim),
             selfieCopy(SelfieGuidance.HOLD_STEADY, captured = true, instruction = instruction).title,
         )
     }
@@ -55,7 +55,7 @@ class SelfieCaptureOverlayTest {
         // Captured wins over any framing.
         every.forEach { guidance ->
             assertEquals(
-                copy(R.string.deepidv_got_it, R.string.deepidv_your_selfie_was_taken),
+                copy(R.string.deepidv_got_it_exclaim, R.string.deepidv_your_selfie_was_taken),
                 selfieCopy(guidance, captured = true, instruction = instruction),
             )
         }

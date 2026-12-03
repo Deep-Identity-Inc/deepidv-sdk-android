@@ -26,7 +26,7 @@ import com.deepidv.ui.localization.UiText
  * no face is found.
  */
 internal fun selfieCopy(guidance: SelfieGuidance?, captured: Boolean, instruction: UiText): CaptureCopy {
-    if (captured) return copy(R.string.deepidv_got_it, R.string.deepidv_your_selfie_was_taken)
+    if (captured) return copy(R.string.deepidv_got_it_exclaim, R.string.deepidv_your_selfie_was_taken)
     return when (guidance) {
         null, SelfieGuidance.NO_FACE ->
             CaptureCopy(UiText.Res(R.string.deepidv_position_your_face_in_the_oval), instruction)
