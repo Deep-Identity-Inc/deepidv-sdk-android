@@ -22,8 +22,7 @@ class UiEnglishLiteralsTest {
      */
     private val allowList: Map<String, Int> = mapOf(
         // Phase 3 (workflow and guided flow): screen copy and failure messages.
-        "flow/DeepIDVVerificationFlow.kt" to 2, // picker heading, "Verifying your identity…"
-        "flow/VerificationFlowModel.kt" to 3, // cancel and failure messages
+        "flow/VerificationFlowModel.kt" to 6, // cancel, failure and anti-cheat developer messages (iOS verbatim)
         "workflow/DeepIDVWorkflowScreen.kt" to 1, // step-state-unavailable developer message (iOS verbatim)
         "workflow/WorkflowFlowModel.kt" to 6, // cancel and failure messages
         "workflow/WorkflowStepUiRegistry.kt" to 1, // unsupported-step message

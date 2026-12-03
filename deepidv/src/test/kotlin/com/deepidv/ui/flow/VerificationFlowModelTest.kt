@@ -1,19 +1,27 @@
 package com.deepidv.ui.flow
 
+import com.deepidv.AntiCheatResult
+import com.deepidv.ApiErrorCode
 import com.deepidv.DeepIDVException
 import com.deepidv.DeepIDVVerificationResult
 import com.deepidv.DocumentType
 import com.deepidv.FileInput
 import com.deepidv.IdentityVerifyResult
+import com.deepidv.R
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 
@@ -68,14 +76,33 @@ private class VerifyCall(
     val type: DocumentType,
 )
 
+/** Stands in for the anti-cheat call: records each image, then answers or throws. */
+private class AntiCheatSpy {
+    val images = mutableListOf<FileInput>()
+    var result = AntiCheatResult(AntiCheatResult.Verdict.Unique, AntiCheatResult.Action.Allow)
+    var error: Throwable? = null
+
+    /** When set, the check waits on it before answering. */
+    var gate: CompletableDeferred<Unit>? = null
+
+    val check: suspend (FileInput) -> AntiCheatResult = { image ->
+        images += image
+        gate?.await()
+        error?.let { throw it }
+        result
+    }
+}
+
 class VerificationFlowModelTest {
 
     private fun TestScope.model(
         recorder: ResultRecorder,
         calls: MutableList<VerifyCall> = mutableListOf(),
+        antiCheat: AntiCheatSpy? = null,
         verify: suspend () -> IdentityVerifyResult = { verdict },
     ) = VerificationFlowModel(
         scope = this,
+        antiCheat = antiCheat?.check,
         verify = { front, back, selfie, type ->
             calls += VerifyCall(front, back, selfie, type)
             verify()
@@ -268,5 +295,180 @@ class VerificationFlowModelTest {
         assertEquals(DocumentType.ID_CARD, model.documentType)
         assertTrue(calls.isEmpty())
         assertEquals(0, recorder.count)
+    }
+
+    // Anti-cheat (iOS VerificationFlowModelTests).
+
+    /** Picks a passport, captures it and takes [selfie]. */
+    private fun VerificationFlowModel.captureAll(selfie: FileInput = image()) {
+        selectType(DocumentType.PASSPORT)
+        documentCaptured(front = image(), back = null)
+        selfieCaptured(selfie)
+    }
+
+    @Test
+    fun `anti-cheat runs between selfie and verify and rides the result`() = runTest {
+        val recorder = ResultRecorder()
+        val calls = mutableListOf<VerifyCall>()
+        val spy = AntiCheatSpy().apply {
+            result = AntiCheatResult(AntiCheatResult.Verdict.Duplicate, AntiCheatResult.Action.Flag)
+        }
+        val model = model(recorder, calls, antiCheat = spy)
+
+        model.captureAll()
+        assertEquals(VerificationFlowModel.Step.ANTI_CHEAT, model.step.value)
+        advanceUntilIdle()
+
+        // A flagged duplicate does not end the flow: the host reads it off the result.
+        assertEquals(1, spy.images.size)
+        assertEquals(1, calls.size)
+        assertEquals(
+            AntiCheatResult(AntiCheatResult.Verdict.Duplicate, AntiCheatResult.Action.Flag),
+            recorder.result?.getOrNull()?.antiCheat,
+        )
+        assertEquals(verdict, recorder.result?.getOrNull()?.identity)
+    }
+
+    @Test
+    fun `anti-cheat reuses the captured selfie`() = runTest {
+        val recorder = ResultRecorder()
+        val spy = AntiCheatSpy()
+        val calls = mutableListOf<VerifyCall>()
+        val model = model(recorder, calls, antiCheat = spy)
+        val selfie = FileInput.Bytes(byteArrayOf(0xAA.toByte(), 0xBB.toByte()))
+
+        model.captureAll(selfie)
+        advanceUntilIdle()
+
+        assertSame(selfie, spy.images.single())
+        assertSame(selfie, calls.single().selfie)
+    }
+
+    @Test
+    fun `a blocked anti-cheat ends the flow without verifying`() = runTest {
+        val recorder = ResultRecorder()
+        val calls = mutableListOf<VerifyCall>()
+        val spy = AntiCheatSpy().apply {
+            result = AntiCheatResult(AntiCheatResult.Verdict.Duplicate, AntiCheatResult.Action.Block)
+        }
+        val model = model(recorder, calls, antiCheat = spy)
+
+        model.captureAll()
+        advanceUntilIdle()
+
+        assertTrue(calls.isEmpty())
+        assertEquals(1, recorder.count)
+        assertEquals(DeepIDVException.Kind.ANTI_CHEAT_BLOCKED, recorder.error().kind)
+        assertEquals(
+            "The anti-cheat check blocked this session (verdict: duplicate).",
+            recorder.error().message,
+        )
+    }
+
+    @Test
+    fun `the blocked message names the verdict as iOS does`() {
+        assertEquals("duplicate", AntiCheatResult.Verdict.Duplicate.iosName())
+        assertEquals("unique", AntiCheatResult.Verdict.Unique.iosName())
+        assertEquals("unavailable", AntiCheatResult.Verdict.Unavailable.iosName())
+        assertEquals("selfExclusion", AntiCheatResult.Verdict.SelfExclusion.iosName())
+        assertEquals("unknown(\"FACE_SWAP\")", AntiCheatResult.Verdict.Unknown("FACE_SWAP").iosName())
+    }
+
+    @Test
+    fun `an anti-cheat error ends the flow like other steps`() = runTest {
+        val recorder = ResultRecorder()
+        val calls = mutableListOf<VerifyCall>()
+        val spy = AntiCheatSpy().apply { error = DeepIDVException.notFound("Session not found") }
+        val model = model(recorder, calls, antiCheat = spy)
+
+        model.captureAll()
+        advanceUntilIdle()
+
+        assertTrue(calls.isEmpty())
+        assertEquals(DeepIDVException.Kind.NOT_FOUND, recorder.error().kind)
+    }
+
+    @Test
+    fun `a session without an anti-cheat step ends the flow as a conflict`() = runTest {
+        // The backend's real answer (spec §2.5 deviation): a 409, not a 200 UNAVAILABLE.
+        val recorder = ResultRecorder()
+        val calls = mutableListOf<VerifyCall>()
+        val spy = AntiCheatSpy().apply {
+            error = DeepIDVException.conflict("Step not configured", apiCode = ApiErrorCode.STEP_NOT_CONFIGURED)
+        }
+        val model = model(recorder, calls, antiCheat = spy)
+
+        model.captureAll()
+        advanceUntilIdle()
+
+        assertTrue(calls.isEmpty())
+        assertEquals(DeepIDVException.Kind.CONFLICT, recorder.error().kind)
+        assertEquals(ApiErrorCode.STEP_NOT_CONFIGURED, recorder.error().apiCode)
+    }
+
+    @Test
+    fun `a flow without anti-cheat skips the step`() = runTest {
+        val recorder = ResultRecorder()
+        val model = model(recorder)
+        val steps = mutableListOf<VerificationFlowModel.Step>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.step.toList(steps) }
+
+        model.captureAll()
+        advanceUntilIdle()
+
+        assertTrue(recorder.result?.isSuccess == true)
+        assertNull(recorder.result?.getOrNull()?.antiCheat)
+        assertFalse(VerificationFlowModel.Step.ANTI_CHEAT in steps, "steps were $steps")
+    }
+
+    @Test
+    fun `something unexpected during anti-cheat is a network failure`() = runTest {
+        val recorder = ResultRecorder()
+        val calls = mutableListOf<VerifyCall>()
+        val spy = AntiCheatSpy().apply { error = IllegalStateException("boom") }
+        val model = model(recorder, calls, antiCheat = spy)
+
+        model.captureAll()
+        advanceUntilIdle()
+
+        assertTrue(calls.isEmpty())
+        assertEquals(DeepIDVException.Kind.NETWORK, recorder.error().kind)
+        assertEquals("Anti-cheat check failed.", recorder.error().message)
+    }
+
+    @Test
+    fun `cancelling during the anti-cheat check abandons it and reports once`() = runTest {
+        val recorder = ResultRecorder()
+        val calls = mutableListOf<VerifyCall>()
+        val spy = AntiCheatSpy().apply { gate = CompletableDeferred() }
+        val model = model(recorder, calls, antiCheat = spy)
+
+        model.captureAll()
+        advanceUntilIdle()
+        assertEquals(VerificationFlowModel.Step.ANTI_CHEAT, model.step.value)
+        assertEquals(1, spy.images.size)
+
+        model.cancel()
+        // Reported synchronously, before anything else runs.
+        assertEquals(1, recorder.count)
+        spy.gate?.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(calls.isEmpty())
+        assertEquals(1, recorder.count)
+        assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
+    }
+
+    @Test
+    fun `each wait has its own title`() {
+        assertEquals(
+            R.string.deepidv_checking_your_photo,
+            guidedProgressTitle(VerificationFlowModel.Step.ANTI_CHEAT),
+        )
+        assertEquals(
+            R.string.deepidv_verifying_your_identity,
+            guidedProgressTitle(VerificationFlowModel.Step.VERIFYING),
+        )
+        assertNull(guidedProgressTitle(VerificationFlowModel.Step.SELECT_TYPE))
     }
 }
