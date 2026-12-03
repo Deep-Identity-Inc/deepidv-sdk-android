@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -272,6 +273,18 @@ private fun <Output> DocumentCaptureStage(
             )
         }
         val state by model.state.collectAsState()
+
+        // The screen stays awake only while a document is still being captured
+        // (the selfie screen's pattern): a short screen timeout would otherwise
+        // lock the display before the manual shutter's ceiling.
+        val view = LocalView.current
+        val capturing = !state.finished
+        DisposableEffect(view, capturing) {
+            if (!capturing) return@DisposableEffect onDispose {}
+            val previous = view.keepScreenOn
+            view.keepScreenOn = true
+            onDispose { view.keepScreenOn = previous }
+        }
 
         LaunchedEffect(model) { model.run() }
         // The model outlives recomposition, so the drawn window (and any resize)
