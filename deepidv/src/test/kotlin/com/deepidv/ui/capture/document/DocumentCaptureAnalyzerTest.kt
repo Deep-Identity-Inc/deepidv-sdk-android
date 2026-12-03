@@ -283,4 +283,47 @@ class DocumentCaptureAnalyzerTest {
         val glare = quality.copy(glareRatio = 0.2)
         assertEquals(CaptureGuidance.ReduceGlare, analyzer.assess(glare, checksSharpness = false))
     }
+
+    // MARK: - Frames measured on the classifier's box
+
+    private fun onServerBox(center: Offset) = passingQuality(center).copy(measuredOnServerBox = true)
+
+    @Test
+    fun `a frame measured on the server box skips the centre jitter check`() {
+        val analyzer = DocumentCaptureAnalyzer(DocumentType.ID_CARD)
+        analyzer.evaluate(onServerBox(Offset(0.50, 0.50)))
+        analyzer.evaluate(onServerBox(Offset(0.55, 0.50)))
+        assertEquals(CaptureDecision.Capture, analyzer.evaluate(onServerBox(Offset(0.50, 0.53))))
+        assertEquals(3, analyzer.consecutiveGoodFrames)
+    }
+
+    @Test
+    fun `switching between the detector and the server box does not reset steadiness`() {
+        val analyzer = DocumentCaptureAnalyzer(DocumentType.ID_CARD)
+        analyzer.evaluate(passingQuality(Offset(0.50, 0.50)))
+        analyzer.evaluate(onServerBox(Offset(0.55, 0.50)))
+        assertEquals(CaptureDecision.Capture, analyzer.evaluate(passingQuality(Offset(0.50, 0.50))))
+        assertEquals(3, analyzer.consecutiveGoodFrames)
+    }
+
+    @Test
+    fun `detector frames keep the 0_02 jitter check`() {
+        val analyzer = DocumentCaptureAnalyzer(DocumentType.ID_CARD)
+        analyzer.evaluate(onServerBox(Offset(0.50, 0.50)))
+        analyzer.evaluate(passingQuality(Offset(0.50, 0.50)))
+        assertEquals(holdSteady, analyzer.evaluate(passingQuality(Offset(0.53, 0.50))))
+        assertEquals(0, analyzer.consecutiveGoodFrames)
+    }
+
+    @Test
+    fun `every other gate still applies to a server box frame`() {
+        val analyzer = DocumentCaptureAnalyzer(DocumentType.ID_CARD)
+        val small = onServerBox(Offset(0.5, 0.5)).copy(fillRatio = 0.3)
+        assertEquals(CaptureDecision.Guide(CaptureGuidance.MoveCloser), analyzer.evaluate(small))
+        val glare = onServerBox(Offset(0.5, 0.5)).copy(glareRatio = 0.5)
+        assertEquals(CaptureDecision.Guide(CaptureGuidance.ReduceGlare), analyzer.evaluate(glare))
+        val blurred = onServerBox(Offset(0.5, 0.5)).copy(sharpness = 10.0)
+        assertEquals(holdSteady, analyzer.evaluate(blurred))
+        assertEquals(0, analyzer.consecutiveGoodFrames)
+    }
 }

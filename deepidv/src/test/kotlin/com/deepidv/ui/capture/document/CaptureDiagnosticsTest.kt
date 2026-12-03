@@ -208,7 +208,7 @@ class CaptureDiagnosticsTest {
         val recorder = Recorder(enabled = true)
         val analyzer = DocumentCaptureAnalyzer(DocumentType.DRIVERS_LICENSE)
         val plane = SyntheticLuma.card(card = LANDSCAPE)
-        val quality = DetectorDocumentEvaluator.measure(plane, LANDSCAPE, isPortrait = false)
+        val quality = DetectorDocumentEvaluator.measure(plane, LANDSCAPE, isPortrait = false).copy(measuredOnServerBox = true)
         recorder.diagnostics.begin(0.0)
         val decision = analyzer.evaluate(quality)
         recorder.diagnostics.reportFrame(
@@ -219,6 +219,7 @@ class CaptureDiagnosticsTest {
 
         val line = recorder.lines.single()
         assertTrue(" det=server serverBox=used | fill=" in line, line)
+        assertTrue(Regex(" move=\\S+/0\\.02\\(not gated\\)").containsMatchIn(line), line)
     }
 
     @Test

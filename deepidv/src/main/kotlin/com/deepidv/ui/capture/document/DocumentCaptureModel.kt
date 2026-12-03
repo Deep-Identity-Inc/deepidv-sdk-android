@@ -365,24 +365,22 @@ internal class DocumentCaptureModel<Output>(
     private suspend fun measure(frame: CameraFrame): CaptureQuality =
         withContext(analysisContext) { evaluator.quality(frame, documentType) }
 
-    /** A frame's reading, and whether it was measured on the classifier's box. */
-    private class Measured(val quality: CaptureQuality, val onServerBox: Boolean)
-
     /**
      * [measure], but a frame the evaluator finds no document in is measured on
      * [serverBox] (the classifier's card box, when it may stand in) instead:
      * fill, aspect, focus and glare read off this frame inside it, exactly as
-     * for a detected document. The on-device detection, when there is one,
-     * always wins. Without a box this is [measure].
+     * for a detected document, and marked [CaptureQuality.measuredOnServerBox].
+     * The on-device detection, when there is one, always wins. Without a box
+     * this is [measure].
      */
-    private suspend fun measure(frame: CameraFrame, serverBox: NormRect?): Measured =
+    private suspend fun measure(frame: CameraFrame, serverBox: NormRect?): CaptureQuality =
         withContext(analysisContext) {
             val onDevice = evaluator.quality(frame, documentType)
             val luma = frame.luma
             if (onDevice.documentDetected || serverBox == null || luma == null) {
-                Measured(onDevice, onServerBox = false)
+                onDevice
             } else {
-                Measured(DetectorDocumentEvaluator.measure(luma, serverBox), onServerBox = true)
+                DetectorDocumentEvaluator.measure(luma, serverBox).copy(measuredOnServerBox = true)
             }
         }
 
@@ -407,10 +405,9 @@ internal class DocumentCaptureModel<Output>(
         diagnostics?.begin(clock())
         // Asked here, not by the evaluator: the classifier is confined to this
         // scope and the measuring runs off it. No classifier, no box.
-        val serverBox = classifier?.serverBox(clock(), tunables.maxCenterJitter)
-        val measured = measure(frame, serverBox?.box)
+        val serverBox = classifier?.serverBox(clock())
+        val quality = measure(frame, serverBox?.box)
         if (finished) return false
-        val quality = measured.quality
 
         // With the classifier's rules, blur only shapes which frame becomes the
         // photo; without them, the blur gate stands as before.
@@ -423,7 +420,7 @@ internal class DocumentCaptureModel<Output>(
             diagnostics.reportFrame(
                 quality, analyzer, tunables, checksSharpness, decision, lastVerdict,
                 state.guidance, state.stage, state.holdProgress,
-                serverBox = serverBoxStatus(serverBox, measured),
+                serverBox = serverBoxStatus(serverBox, quality),
             )
         }
         return capture
@@ -434,10 +431,10 @@ internal class DocumentCaptureModel<Output>(
      * it wasn't asked for or the detector found the document, otherwise whether
      * the frame was measured on it, or why not.
      */
-    private fun serverBoxStatus(reading: ServerBoxReading?, measured: Measured): ServerBoxStatus? = when {
+    private fun serverBoxStatus(reading: ServerBoxReading?, quality: CaptureQuality): ServerBoxStatus? = when {
         reading == null -> null
-        measured.onServerBox -> ServerBoxStatus.USED
-        measured.quality.documentDetected -> null
+        quality.measuredOnServerBox -> ServerBoxStatus.USED
+        quality.documentDetected -> null
         reading.status == ServerBoxStatus.USED -> ServerBoxStatus.UNUSED // no luma plane to measure it on
         else -> reading.status
     }

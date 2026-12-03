@@ -22,7 +22,6 @@ import com.deepidv.ui.capture.CameraFrame
 import com.deepidv.ui.capture.ColorFrame
 import com.deepidv.ui.capture.document.CaptureGuidance
 import com.deepidv.ui.capture.document.CaptureQuality
-import com.deepidv.ui.capture.document.DocumentCaptureTunables
 import com.deepidv.ui.capture.document.GuideRect
 import com.deepidv.ui.capture.document.NormRect
 import com.deepidv.ui.capture.image.StillCrop
@@ -159,8 +158,12 @@ internal class DocumentClassifierScanner(
     private var latestBox: ServerBoxAnswer? = null
     private var previousBox: ServerBoxAnswer? = null
 
-    /** The analyzer's jitter limit, as the capture model last passed it; only for the answer's debug line. */
-    private var lastJitter: Double = DocumentCaptureTunables().maxCenterJitter
+    /**
+     * The classifier's box the latest frame was measured on, or `null` when the
+     * detector measured it: the still is then scored inside the same box, so it
+     * and the kept frames compete on the same area.
+     */
+    private var captureServerBox: NormRect? = null
 
     /** Whether the classifier still has a say on this side. */
     val isActive: Boolean get() = inPlay
@@ -172,6 +175,7 @@ internal class DocumentClassifierScanner(
     // DocumentClassifying
 
     override fun observe(frame: CameraFrame, quality: CaptureQuality, framed: Boolean, visionReady: Boolean, now: Double) {
+        captureServerBox = if (quality.measuredOnServerBox) quality.boundingBox else null
         if (!inPlay) return
         visionReadySince = if (visionReady) visionReadySince ?: now else null
         val since = visionReadySince
@@ -214,7 +218,8 @@ internal class DocumentClassifierScanner(
         if (best != null) {
             val (width, height) = frameSize ?: (0 to 0)
             val window = window
-            val stillSharpness = withContext(workContext) { imaging.sharpness(photo, width, height, window) }
+            val scoredIn = captureServerBox
+            val stillSharpness = withContext(workContext) { imaging.sharpness(photo, width, height, window, scoredIn) }
             if (CaptureFramePicker.prefersKeptFrame(stillSharpness, best.sharpness)) {
                 main = best.frame
             } else {
@@ -239,10 +244,9 @@ internal class DocumentClassifierScanner(
             return ShownDocument(chip.doc.id, confirmed = !chip.pending)
         }
 
-    override fun serverBox(now: Double, maxCenterJitter: Double): ServerBoxReading {
-        lastJitter = maxCenterJitter
+    override fun serverBox(now: Double): ServerBoxReading {
         if (!inPlay) return ServerBoxReading.UNUSED
-        return ServerBoxes.read(latestBox, previousBox, now, maxCenterJitter)
+        return ServerBoxes.read(latestBox, previousBox, now)
     }
 
     override fun windowChanged(window: GuideRect) {
@@ -342,7 +346,7 @@ internal class DocumentClassifierScanner(
             }
         }
         if (logs) {
-            val boxStatus = ServerBoxes.read(latestBox, previousBox, now, lastJitter).status
+            val boxStatus = ServerBoxes.read(latestBox, previousBox, now).status
             debug(
                 DetectDiagnostics.describe("#$number", response, sent) + " | " +
                     DetectDiagnostics.used(frameGood, decision, step, policy.state.hold != null, wrongWay.shown, boxStatus),

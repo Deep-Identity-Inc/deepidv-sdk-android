@@ -4,6 +4,7 @@ import com.deepidv.FileInput
 import com.deepidv.ui.capture.ColorFrame
 import com.deepidv.ui.capture.document.GuideRect
 import com.deepidv.ui.capture.document.NormRect
+import com.deepidv.ui.capture.image.PixelRect
 import com.deepidv.ui.capture.image.StillCrop
 import kotlin.math.abs
 import kotlin.math.max
@@ -36,8 +37,10 @@ internal interface ClassifierImaging {
 
     /**
      * The prepared frame's width and height in pixels, the space the
-     * classifier's box comes back in. For the debug log only; `null` when
-     * unknown.
+     * classifier's box comes back in. Places that box in the frame, so a frame
+     * the detector misses can be measured on it, and sizes the debug log's
+     * account of the call. `null` when unknown, which leaves the box unused:
+     * an implementation must give the size for the fallback to work.
      */
     fun imageSize(frame: PreparedFrame): Pair<Int, Int>? = null
 
@@ -55,9 +58,13 @@ internal interface ClassifierImaging {
     /**
      * The photo's sharpness on the same scale as the video frames, which are
      * [frameWidth]×[frameHeight] (upright) and were cut to [window] when kept.
-     * `null` when it can't be measured.
+     * Scored inside [box] (normalised in the upright video frame) when given:
+     * the classifier's box the capture frame was measured on, so the still and
+     * the kept frames are scored on the same area. Otherwise inside the card
+     * the detector finds in the photo, or the middle 90 %. `null` when it
+     * can't be measured.
      */
-    fun sharpness(photo: FileInput, frameWidth: Int, frameHeight: Int, window: GuideRect?): Double?
+    fun sharpness(photo: FileInput, frameWidth: Int, frameHeight: Int, window: GuideRect?, box: NormRect? = null): Double?
 
     /** The photo turned 180°. */
     fun turnedOver(photo: FileInput): FileInput?
@@ -113,16 +120,32 @@ internal object ClassifierImages {
      */
     fun scoringWidth(photoWidth: Int, photoHeight: Int, frameWidth: Int, frameHeight: Int, window: GuideRect?): Double {
         if (frameWidth <= 0 || frameHeight <= 0) return 0.0
-        if (window == null || photoWidth <= 0 || photoHeight <= 0) return frameWidth.toDouble()
-        val crop = StillCrop.cropRect(frameWidth, frameHeight, window) ?: return frameWidth.toDouble()
+        val cut = cutOf(photoWidth, photoHeight, frameWidth, frameHeight, window)
+        return (cut?.width ?: frameWidth).toDouble()
+    }
+
+    /**
+     * [box], normalised in the upright video frame [frameWidth]×[frameHeight],
+     * as a box in the photo: the same when the photo was sent whole, placed in
+     * the cut (by the video frame's pixels) and clamped to it when the photo
+     * was cut to [window] — the same decision [scoringWidth] makes.
+     */
+    fun boxInPhoto(box: NormRect, photoWidth: Int, photoHeight: Int, frameWidth: Int, frameHeight: Int, window: GuideRect?): NormRect {
+        if (frameWidth <= 0 || frameHeight <= 0) return box
+        val cut = cutOf(photoWidth, photoHeight, frameWidth, frameHeight, window) ?: return box
+        fun x(share: Double) = ((share * frameWidth - cut.left) / cut.width).coerceIn(0.0, 1.0)
+        fun y(share: Double) = ((share * frameHeight - cut.top) / cut.height).coerceIn(0.0, 1.0)
+        return NormRect(x(box.left), y(box.top), x(box.right), y(box.bottom))
+    }
+
+    /** Where the photo was cut from the video frame, when it was cut to [window]; `null` when sent whole. */
+    private fun cutOf(photoWidth: Int, photoHeight: Int, frameWidth: Int, frameHeight: Int, window: GuideRect?): PixelRect? {
+        if (window == null || photoWidth <= 0 || photoHeight <= 0) return null
+        val crop = StillCrop.cropRect(frameWidth, frameHeight, window) ?: return null
         // The photo was cut when its shape is the frame's, not the camera's.
         val photoAspect = photoWidth.toDouble() / photoHeight
         val cutAspect = crop.width.toDouble() / crop.height
         val wholeAspect = frameWidth.toDouble() / frameHeight
-        return if (abs(photoAspect - cutAspect) < abs(photoAspect - wholeAspect)) {
-            crop.width.toDouble()
-        } else {
-            frameWidth.toDouble()
-        }
+        return if (abs(photoAspect - cutAspect) < abs(photoAspect - wholeAspect)) crop else null
     }
 }

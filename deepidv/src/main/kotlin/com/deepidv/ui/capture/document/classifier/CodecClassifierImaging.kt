@@ -65,7 +65,7 @@ internal class CodecClassifierImaging(
         }?.let { FileInput.Bytes(it) }
     }
 
-    override fun sharpness(photo: FileInput, frameWidth: Int, frameHeight: Int, window: GuideRect?): Double? {
+    override fun sharpness(photo: FileInput, frameWidth: Int, frameHeight: Int, window: GuideRect?, box: NormRect?): Double? {
         val jpeg = (photo as? FileInput.Bytes)?.bytes ?: return null
         val (photoWidth, photoHeight) = orNull { codec.jpegSize(jpeg) } ?: return null
         // Scale so the card is the size it is in the video frames, so both are
@@ -73,8 +73,10 @@ internal class CodecClassifierImaging(
         val targetWidth = ClassifierImages.scoringWidth(photoWidth, photoHeight, frameWidth, frameHeight, window)
         if (!(targetWidth > 0)) return null
         val plane = orNull { codec.lumaOf(jpeg, 0, targetWidth.roundToInt()) } ?: return null
-        val box = detector.detect(plane, emptyList())?.box ?: NormRect(0.05, 0.05, 0.95, 0.95)
-        val score = LumaMetrics.sharpness(plane, box, LumaMetrics.stride(plane, box))
+        val region = box?.let { ClassifierImages.boxInPhoto(it, photoWidth, photoHeight, frameWidth, frameHeight, window) }
+            ?: detector.detect(plane, emptyList())?.box
+            ?: NormRect(0.05, 0.05, 0.95, 0.95)
+        val score = LumaMetrics.sharpness(plane, region, LumaMetrics.stride(plane, region))
         return if (score > 0) score else null
     }
 

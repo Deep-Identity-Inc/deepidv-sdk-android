@@ -62,7 +62,11 @@ internal class FakeImaging(
     override fun keptFrame(frame: ColorFrame, window: GuideRect?): FileInput =
         FileInput.Bytes(byteArrayOf(0x4B, (frame.timestampNanos % 256).toByte()))
 
-    override fun sharpness(photo: FileInput, frameWidth: Int, frameHeight: Int, window: GuideRect?): Double? {
+    /** The box each photo was scored inside, in the order asked; `null` for the usual region. */
+    val scoredBoxes: MutableList<NormRect?> = mutableListOf()
+
+    override fun sharpness(photo: FileInput, frameWidth: Int, frameHeight: Int, window: GuideRect?, box: NormRect?): Double? {
+        scoredBoxes += box
         val key = (photo as? FileInput.Bytes)?.bytes?.toList()
         return if (key != null && key in sharpnessOf) sharpnessOf[key] else stillSharpness
     }
@@ -102,8 +106,9 @@ internal class FakeClassifier(var verdict: ClassifierVerdict) : DocumentClassify
     /** The classifier's card box, as [serverBox] hands it out. */
     var serverBoxReading: ServerBoxReading = ServerBoxReading.UNUSED
 
-    /** Every `maxCenterJitter` the model asked [serverBox] with. */
-    val serverBoxJitters: MutableList<Double> = mutableListOf()
+    /** How many times the model asked for [serverBox]. */
+    var serverBoxAsks: Int = 0
+        private set
 
     /** The reading of every frame observed, in order. */
     val qualities: MutableList<CaptureQuality> = mutableListOf()
@@ -124,8 +129,8 @@ internal class FakeClassifier(var verdict: ClassifierVerdict) : DocumentClassify
         qualities += quality
     }
 
-    override fun serverBox(now: Double, maxCenterJitter: Double): ServerBoxReading {
-        serverBoxJitters += maxCenterJitter
+    override fun serverBox(now: Double): ServerBoxReading {
+        serverBoxAsks += 1
         return serverBoxReading
     }
 

@@ -86,10 +86,12 @@ internal class CaptureDiagnostics(
                     append(" portrait=").append(if (quality.isPortrait) "yes" else "no")
                     append(" glare=").append(f2(quality.glareRatio)).append('/').append(f2(tunables.maxGlareRatio))
                     append(" sharp=").append(quality.sharpness.toInt()).append('/').append(tunables.minSharpness.toInt())
-                    if (!checksSharpness) append("(not gated)")
+                    if (!checksSharpness) append(NOT_GATED)
                     val shift = analyzer.lastCenterShift
                     append(" move=").append(if (shift.isNaN()) "-" else f2(shift))
                         .append('/').append(f2(tunables.maxCenterJitter))
+                    // Steadiness on the classifier's box is its pair check, not this.
+                    if (quality.measuredOnServerBox) append(NOT_GATED)
                 } else {
                     append("no document")
                 }
@@ -106,5 +108,8 @@ internal class CaptureDiagnostics(
     companion object {
         /** At most four lines a second. */
         const val MIN_INTERVAL: Double = 0.25
+
+        /** Marks a measurement that no gate is applied to on this frame. */
+        private const val NOT_GATED = "(not gated)"
     }
 }

@@ -119,6 +119,46 @@ class ClassifierImagingTest {
     }
 
     @Test
+    fun `a box in the video frame is placed in the photo as it was cut`() {
+        val box = NormRect(0.2, 0.4, 0.8, 0.6)
+        // Sent whole: the photo is the frame.
+        assertEquals(box, ClassifierImages.boxInPhoto(box, 3024, 4032, VIDEO_WIDTH, VIDEO_HEIGHT, null))
+
+        // Cut to the frame: the box is placed in the cut, by the video frame's pixels.
+        val frame = idCardWindow(393f, 852f)
+        val crop = assertNotNull(StillCrop.cropRect(VIDEO_WIDTH, VIDEO_HEIGHT, frame))
+        val cut = ClassifierImages.boxInPhoto(box, crop.width * 2, crop.height * 2, VIDEO_WIDTH, VIDEO_HEIGHT, frame)
+        fun x(share: Double) = ((share * VIDEO_WIDTH - crop.left) / crop.width).coerceIn(0.0, 1.0)
+        fun y(share: Double) = ((share * VIDEO_HEIGHT - crop.top) / crop.height).coerceIn(0.0, 1.0)
+        assertEquals(NormRect(x(0.2), y(0.4), x(0.8), y(0.6)), cut)
+        assertTrue(cut.top > 0.0 && cut.bottom < 1.0, "placed in the cut, not left as it was: $cut")
+        assertTrue(cut != box)
+    }
+
+    @Test
+    fun `a still is scored inside the given box`() {
+        // Heavy print on the left half, faint print on the right.
+        val image = BufferedImage(VIDEO_WIDTH, VIDEO_HEIGHT, BufferedImage.TYPE_INT_RGB)
+        val left = scene(VIDEO_WIDTH, VIDEO_HEIGHT)
+        for (y in 0 until VIDEO_HEIGHT) {
+            for (x in 0 until VIDEO_WIDTH) {
+                val p = left.getRGB(x, y)
+                image.setRGB(x, y, if (x < VIDEO_WIDTH / 2 || (p and 0xFF) > 128) p else 0x909090)
+            }
+        }
+        val photo = FileInput.Bytes(jpeg(image, quality = 95))
+        val heavy = NormRect(0.05, 0.05, 0.45, 0.95)
+        val faint = NormRect(0.55, 0.05, 0.95, 0.95)
+
+        val inHeavy = assertNotNull(imaging.sharpness(photo, VIDEO_WIDTH, VIDEO_HEIGHT, null, heavy))
+        val inFaint = assertNotNull(imaging.sharpness(photo, VIDEO_WIDTH, VIDEO_HEIGHT, null, faint))
+        val plane = lumaOf(image)
+
+        assertTrue(inFaint < inHeavy, "faint $inFaint, heavy $inHeavy")
+        assertEquals(LumaMetrics.sharpness(plane, heavy, LumaMetrics.stride(plane, heavy)), inHeavy, inHeavy * 0.1)
+    }
+
+    @Test
     fun `a turned-over photo is upside down`() {
         val photo = syntheticPhoto(400, 300, card = PixelRect(0, 0, 80, 60))
         val turned = decode(assertNotNull(imaging.turnedOver(FileInput.Bytes(photo))))

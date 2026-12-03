@@ -40,6 +40,9 @@ internal class DocumentCaptureAnalyzer(
 
     private var previousCenter: Offset? = null
 
+    /** Whether the previous frame was measured on the classifier's box. */
+    private var previousOnServerBox = false
+
     /**
      * How far the centre moved since the previous frame, as last measured by
      * [evaluate]; NaN when it was not (a gate failed, or a centre is unknown).
@@ -87,11 +90,16 @@ internal class DocumentCaptureAnalyzer(
      *
      * Movement is judged on the centre rather than the gates, because a document
      * being slid across a desk passes every one of them on every frame. A `null`
-     * centre skips the drift check.
+     * centre skips the drift check, and so does a frame measured on the
+     * classifier's box, or the first after one: the box only moves when an
+     * answer lands, and its steadiness is judged across answers
+     * ([com.deepidv.ui.capture.document.classifier.ServerBoxes.read]).
      */
     fun evaluate(quality: CaptureQuality, checksSharpness: Boolean = true): CaptureDecision {
         lastCenterShift = Double.NaN
         val failure = assess(quality, checksSharpness)
+        val serverPath = quality.measuredOnServerBox || previousOnServerBox
+        previousOnServerBox = quality.measuredOnServerBox
         if (failure != null) {
             consecutiveGoodFrames = 0
             previousCenter = quality.center
@@ -100,7 +108,7 @@ internal class DocumentCaptureAnalyzer(
         val previous = previousCenter
         val current = quality.center
         if (previous != null && current != null) lastCenterShift = distance(previous, current)
-        if (previous != null && current != null && lastCenterShift > tunables.maxCenterJitter) {
+        if (!serverPath && previous != null && current != null && lastCenterShift > tunables.maxCenterJitter) {
             consecutiveGoodFrames = 0
             previousCenter = current
             return CaptureDecision.Guide(CaptureGuidance.HoldSteady)
@@ -123,6 +131,7 @@ internal class DocumentCaptureAnalyzer(
     fun reset() {
         consecutiveGoodFrames = 0
         previousCenter = null
+        previousOnServerBox = false
         lastCenterShift = Double.NaN
     }
 

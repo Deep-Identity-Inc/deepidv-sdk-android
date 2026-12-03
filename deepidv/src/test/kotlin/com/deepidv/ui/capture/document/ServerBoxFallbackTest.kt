@@ -57,6 +57,9 @@ class ServerBoxFallbackTest {
         steadyCaptureDuration = Duration.ZERO,
     )
 
+    /** The shipped holds and limits; only the confirmation beats are cut, so the test ends sooner. */
+    private val production = DocumentCaptureTunables(sideCapturedDisplay = Duration.ZERO, doneDisplay = Duration.ZERO)
+
     private class Spy {
         val completed = mutableListOf<Pair<FileInput, FileInput?>>()
         val reports = mutableListOf<FrontCaptureReport>()
@@ -67,6 +70,7 @@ class ServerBoxFallbackTest {
         frames: List<CameraFrame>,
         detection: DocumentDetection?,
         classifier: DocumentClassifying?,
+        detector: DocumentDetector = DocumentDetector { _, _ -> detection },
         spy: Spy = Spy(),
         tunables: DocumentCaptureTunables = this@ServerBoxFallbackTest.tunables,
         captureMode: CaptureMode = CaptureMode.FRONT_ONLY,
@@ -75,7 +79,7 @@ class ServerBoxFallbackTest {
         documentType = DocumentType.DRIVERS_LICENSE,
         captureMode = captureMode,
         controller = FakeCameraController(frames, frameInterval = frameInterval),
-        evaluator = DetectorDocumentEvaluator(detector = { _, _ -> detection }),
+        evaluator = DetectorDocumentEvaluator(detector = detector),
         encoder = stubDocumentEncoder,
         tunables = tunables,
         classifier = classifier,
@@ -104,7 +108,7 @@ class ServerBoxFallbackTest {
         val quality = classifier.qualities.first()
         // Exactly as the detector-driven evaluator builds it, on the same box.
         val expected = DetectorDocumentEvaluator.measure(PLANE, CARD, isPortrait = false)
-        assertEquals(expected, quality)
+        assertEquals(expected.copy(measuredOnServerBox = true), quality)
         assertTrue(quality.documentDetected)
         assertEquals(CARD, quality.boundingBox)
         assertEquals(CARD.width, quality.fillRatio, 1e-9)
@@ -115,15 +119,30 @@ class ServerBoxFallbackTest {
     }
 
     @Test
-    fun `the server box is asked for with the analyzer's jitter limit`() = runTest {
-        val classifier = FakeClassifier(ClassifierVerdict.Hold(CaptureGuidance.Identifying))
-        val model = model(lumaFrames(3), detection = null, classifier = classifier, tunables = tunables.copy(maxCenterJitter = 0.031))
+    fun `switching between the detector and the server box does not reset the dwell`() = runTest {
+        // The detector finds the card on every other frame; the server's box sits
+        // 0.05 to the right of the detector's, further than the 0.02 the analyzer
+        // allows between detector frames.
+        val classifier = FakeClassifier(ClassifierVerdict.Go)
+        val shifted = NormRect(CARD.left + 0.05, CARD.top, CARD.right + 0.05, CARD.bottom)
+        classifier.serverBoxReading = ServerBoxReading(ServerBoxStatus.USED, shifted)
+        var calls = 0
+        val alternating = DocumentDetector { _, _ ->
+            calls += 1
+            if (calls % 2 == 1) DocumentDetection(CARD, isPortrait = false, confidence = 0.9) else null
+        }
+        val spy = Spy()
+        val model = model(
+            lumaFrames(20), detection = null, classifier = classifier, detector = alternating, spy = spy,
+            tunables = tunables.copy(classifierHoldDuration = 500.milliseconds),
+        )
 
         model.run()
-        advanceTimeBy(1.seconds)
-        model.cancel()
+        advanceUntilIdle()
 
-        assertEquals(listOf(0.031, 0.031, 0.031), classifier.serverBoxJitters)
+        assertEquals(1, spy.completed.size, "captured across the switches")
+        val sources = classifier.qualities.map { it.measuredOnServerBox }
+        assertTrue(true in sources && false in sources, "both sources measured frames: $sources")
     }
 
     @Test
@@ -261,6 +280,62 @@ class ServerBoxFallbackTest {
         advanceUntilIdle()
     }
 
+    /** The real scanner over the real image work, answering with [server]. */
+    private fun TestScope.realScanner(server: ScriptedDetector) = DocumentClassifierScanner(
+        documentType = DocumentType.DRIVERS_LICENSE,
+        sessionId = "sess-serverbox",
+        detector = server,
+        imaging = CodecClassifierImaging(ImageIoCodec()),
+        availability = ClassifierAvailability(),
+        scope = this,
+        clock = { testScheduler.currentTime / 1000.0 },
+    )
+
+    private fun sceneFrames(count: Int): List<CameraFrame> {
+        val color = colorFrameOf(syntheticScene(VIDEO_WIDTH, VIDEO_HEIGHT, CARD_PX), rotationDegrees = 0)
+        return List(count) { CameraFrame(index = it, luma = PLANE, color = color) }
+    }
+
+    @Test
+    fun `answers whose centres wander by 0_01 to 0_03 still auto-capture`() = runTest {
+        // The server's box wanders around the card, as a real one does from frame
+        // to frame: shifted right by these shares of the frame, answer after answer.
+        val wander = listOf(0.0, 0.02, -0.01, 0.01, 0.03, 0.0, -0.01, 0.02)
+        val server = ScriptedDetector { request, index ->
+            val shift = wander[index % wander.size] * VIDEO_WIDTH // sent at the video's scale
+            found(decode(request), shiftX = shift)
+        }
+        val spy = Spy()
+        val model = model(
+            sceneFrames(60), detection = null, classifier = realScanner(server), spy = spy,
+            frameInterval = 250.milliseconds, tunables = production,
+        )
+
+        model.run()
+        advanceUntilIdle()
+
+        assertNull(spy.failure)
+        assertEquals(1, spy.completed.size, "auto-capture completed")
+        assertEquals("ca_on_dl", spy.reports.single().classification?.documentType)
+    }
+
+    @Test
+    fun `answers 900 ms apart still auto-capture`() = runTest {
+        val server = ScriptedDetector(delayMs = 900) { request, _ -> found(decode(request)) }
+        val spy = Spy()
+        val model = model(
+            sceneFrames(60), detection = null, classifier = realScanner(server), spy = spy,
+            frameInterval = 250.milliseconds, tunables = production,
+        )
+
+        model.run()
+        advanceUntilIdle()
+
+        assertNull(spy.failure)
+        assertEquals(1, spy.completed.size, "auto-capture completed")
+        assertEquals("ca_on_dl", spy.reports.single().classification?.documentType)
+    }
+
     private companion object {
         const val VIDEO_WIDTH = 640
         const val VIDEO_HEIGHT = 480
@@ -281,7 +356,7 @@ class ServerBoxFallbackTest {
             assertNotNull(ImageIO.read(Base64.Default.decode(request.imageB64).inputStream()))
 
         /** The classifier's answer for [image]: the red card's box, in its pixels, and the card named. */
-        fun found(image: BufferedImage, score: Double = 0.97): DetectResponse {
+        fun found(image: BufferedImage, score: Double = 0.97, shiftX: Double = 0.0): DetectResponse {
             var left = Int.MAX_VALUE
             var top = Int.MAX_VALUE
             var right = -1
@@ -299,7 +374,11 @@ class ServerBoxFallbackTest {
                     }
                 }
             }
-            val box = if (right > left) DetectAnswer.Box(listOf(left, top, right, bottom).map { it.toDouble() }, score) else null
+            val box = if (right > left) {
+                DetectAnswer.Box(listOf(left + shiftX, top.toDouble(), right + shiftX, bottom.toDouble()), score)
+            } else {
+                null
+            }
             return DetectResponse.Answer(
                 DetectAnswer(
                     present = box != null,

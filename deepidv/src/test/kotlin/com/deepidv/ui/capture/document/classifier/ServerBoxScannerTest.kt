@@ -1,6 +1,7 @@
 package com.deepidv.ui.capture.document.classifier
 
 import com.deepidv.DocumentType
+import com.deepidv.FileInput
 import com.deepidv.classifier.DetectAnswer
 import com.deepidv.classifier.DetectFailure
 import com.deepidv.classifier.DetectResponse
@@ -57,7 +58,7 @@ class ServerBoxScannerTest {
     private suspend fun TestScope.runAndRead(scanner: DocumentClassifierScanner, frames: Int, at: Double = 0.0): ServerBoxReading {
         run(scanner, frames, step = 0.0)
         if (at > 0) delay(Math.round(at * 1000))
-        return scanner.serverBox(now, JITTER)
+        return scanner.serverBox(now)
     }
 
     @Test
@@ -80,13 +81,13 @@ class ServerBoxScannerTest {
     }
 
     @Test
-    fun `a box older than 700 ms is stale`() = scan {
+    fun `a box older than 1500 ms is stale`() = scan {
         val scanner = makeScanner(ScriptedDetector(boxed(XYXY, 0.96)))
         run(scanner, frames = 1)
         run(scanner, frames = 1, step = 0.0)
 
-        assertEquals(ServerBoxStatus.USED, scanner.serverBox(now + 0.7, JITTER).status)
-        val stale = scanner.serverBox(now + 0.71, JITTER)
+        assertEquals(ServerBoxStatus.USED, scanner.serverBox(now + 1.5).status)
+        val stale = scanner.serverBox(now + 1.51)
         assertEquals(ServerBoxStatus.STALE, stale.status)
         assertNull(stale.box)
     }
@@ -117,13 +118,13 @@ class ServerBoxScannerTest {
     @Test
     fun `one box alone is not steady`() = scan {
         val scanner = makeScanner(ScriptedDetector(boxed(XYXY, 0.96)))
-        assertEquals(ServerBoxStatus.UNUSED, scanner.serverBox(now, JITTER).status, "nothing answered yet")
+        assertEquals(ServerBoxStatus.UNUSED, scanner.serverBox(now).status, "nothing answered yet")
         assertEquals(ServerBoxStatus.UNSTEADY, runAndRead(scanner, frames = 1).status)
     }
 
     @Test
-    fun `a box that jumped further than the analyzer allows is not steady`() = scan {
-        // The second box is 100 px (10 % of the sent width) to the right.
+    fun `a box that jumped further than the server path allows is not steady`() = scan {
+        // The second box is 100 px (10 % of the sent width; 9 % of the frame) to the right.
         val scanner = makeScanner(
             ScriptedDetector(boxed(XYXY, 0.96), boxed(listOf(200.0, 60.0, 1000.0, 540.0), 0.96)),
         )
@@ -156,10 +157,10 @@ class ServerBoxScannerTest {
         val scanner = makeScanner(detector)
         for (i in 0 until 8) {
             run(scanner, frames = 1, step = 0.25)
-            assertNotEquals(ServerBoxStatus.USED, scanner.serverBox(now, JITTER).status)
+            assertNotEquals(ServerBoxStatus.USED, scanner.serverBox(now).status)
         }
         assertTrue(detector.requests.any { it.frame == null }, "a probe was sent")
-        assertEquals(ServerBoxStatus.LOW_SCORE, scanner.serverBox(now - 0.25, JITTER).status)
+        assertEquals(ServerBoxStatus.LOW_SCORE, scanner.serverBox(now - 0.25).status)
     }
 
     @Test
@@ -177,7 +178,7 @@ class ServerBoxScannerTest {
         val scanner = makeScanner(detector)
         run(scanner, frames = 4)
         assertEquals(180, scanner.rotation)
-        assertEquals(ServerBoxStatus.UNUSED, scanner.serverBox(now, JITTER).status, "boxes from before the turn are dropped")
+        assertEquals(ServerBoxStatus.UNUSED, scanner.serverBox(now).status, "boxes from before the turn are dropped")
 
         run(scanner, frames = 1)
         val reading = runAndRead(scanner, frames = 1)
@@ -199,11 +200,11 @@ class ServerBoxScannerTest {
         val scanner = makeScanner(ScriptedDetector(boxed(XYXY, 0.96)))
         run(scanner, frames = 1)
         run(scanner, frames = 1, step = 0.0)
-        assertEquals(ServerBoxStatus.USED, scanner.serverBox(now, JITTER).status)
+        assertEquals(ServerBoxStatus.USED, scanner.serverBox(now).status)
 
         scanner.stop()
 
-        assertEquals(ServerBoxReading.UNUSED, scanner.serverBox(now, JITTER))
+        assertEquals(ServerBoxReading.UNUSED, scanner.serverBox(now))
     }
 
     @Test
@@ -212,7 +213,40 @@ class ServerBoxScannerTest {
         val scanner = makeScanner(ScriptedDetector(boxed(XYXY, 0.96), boxed(XYXY, 0.96), unavailable))
         run(scanner, frames = 2)
         run(scanner, frames = 1, step = 0.0)
-        assertEquals(ServerBoxReading.UNUSED, scanner.serverBox(now, JITTER))
+        assertEquals(ServerBoxReading.UNUSED, scanner.serverBox(now))
+    }
+
+    @Test
+    fun `the still is scored inside the server box the capture frame was measured on`() = scan {
+        val imaging = sized()
+        val scanner = makeScanner(ScriptedDetector(boxed(XYXY, 0.96)), imaging)
+        val box = NormRect(0.1, 0.3, 0.9, 0.7)
+        val onServer = CaptureQuality(
+            documentDetected = true, fillRatio = 0.8, aspectRatio = 1.586, sharpness = 300.0,
+            boundingBox = box, measuredOnServerBox = true,
+        )
+        scanner.observe(colourFrame(0, onServer), onServer, framed = true, visionReady = true, now = now)
+        scanner.settle()
+
+        scanner.frontCaptured(FileInput.Bytes(byteArrayOf(1, 2)), manual = false, now = now)
+
+        assertEquals(listOf<NormRect?>(box), imaging.scoredBoxes)
+    }
+
+    @Test
+    fun `a still after a detector frame is scored as before`() = scan {
+        val imaging = sized()
+        val scanner = makeScanner(ScriptedDetector(boxed(XYXY, 0.96)), imaging)
+        val detected = CaptureQuality(
+            documentDetected = true, fillRatio = 0.8, aspectRatio = 1.586, sharpness = 300.0,
+            boundingBox = NormRect(0.1, 0.3, 0.9, 0.7),
+        )
+        scanner.observe(colourFrame(0, detected), detected, framed = true, visionReady = true, now = now)
+        scanner.settle()
+
+        scanner.frontCaptured(FileInput.Bytes(byteArrayOf(1, 2)), manual = false, now = now)
+
+        assertEquals(listOf<NormRect?>(null), imaging.scoredBoxes)
     }
 
     private fun assertBox(expected: NormRect, actual: NormRect?) {
@@ -224,8 +258,6 @@ class ServerBoxScannerTest {
     }
 
     private companion object {
-        const val JITTER = 0.02
-
         /** The card in the sent 1000x600 image: 10 % in from every side. */
         val XYXY = listOf(100.0, 60.0, 900.0, 540.0)
 

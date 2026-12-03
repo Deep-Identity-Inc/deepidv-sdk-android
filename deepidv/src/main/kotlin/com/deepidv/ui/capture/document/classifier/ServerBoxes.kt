@@ -20,13 +20,16 @@ internal enum class ServerBoxStatus(val diagnosticName: String) {
     /** Fresh, confident and steady: the frame is measured on it. */
     USED("used"),
 
-    /** The latest box arrived more than [ServerBoxes.MAX_AGE] seconds ago. */
+    /** The latest box arrived more than [ServerBoxes.SERVER_BOX_MAX_AGE_MS] ago. */
     STALE("stale"),
 
     /** The latest box scored under [ServerBoxes.MIN_SCORE], or had no score. */
     LOW_SCORE("low-score"),
 
-    /** Only one box so far, or it moved more than the analyzer's jitter limit since the one before. */
+    /**
+     * Only one box so far, or it moved more than [ServerBoxes.SERVER_BOX_MAX_JITTER]
+     * since the one before, or arrived more than [ServerBoxes.SERVER_BOX_MAX_PAIR_GAP_MS] after it.
+     */
     UNSTEADY("unsteady"),
 
     /** No box to use: no answer yet, no card in the latest one, or the classifier is out of play. */
@@ -50,8 +53,26 @@ internal object ServerBoxes {
     /** The lowest box score a frame is measured on. */
     const val MIN_SCORE: Double = 0.90
 
-    /** How long after it arrives (seconds) a box still stands for the card. */
-    const val MAX_AGE: Double = 0.7
+    /**
+     * How long after it arrives a box still stands for the card. Answers come
+     * about every 0.6–1 s, so a box must outlast a slow round trip.
+     */
+    const val SERVER_BOX_MAX_AGE_MS: Long = 1500
+
+    /**
+     * How far (normalised frame) two consecutive boxes' centres may lie apart and
+     * still count as steady. Looser than the analyzer's frame-to-frame limit: it
+     * spans the time between answers and the server's own box noise. Frames
+     * measured on a server box skip the analyzer's jitter check; this pair check
+     * is their steadiness.
+     */
+    const val SERVER_BOX_MAX_JITTER: Double = 0.06
+
+    /** The longest time between two consecutive boxes for them to count as a steady pair. */
+    const val SERVER_BOX_MAX_PAIR_GAP_MS: Long = 1500
+
+    private const val MAX_AGE: Double = SERVER_BOX_MAX_AGE_MS / 1000.0
+    private const val MAX_PAIR_GAP: Double = SERVER_BOX_MAX_PAIR_GAP_MS / 1000.0
 
     private const val EPSILON = 1e-9
 
@@ -96,18 +117,23 @@ internal object ServerBoxes {
 
     /**
      * Whether a frame at [now] may be measured on [latest], the latest normal
-     * answer's box: it must be there, fresh ([MAX_AGE]), confident
+     * answer's box: it must be there, fresh ([SERVER_BOX_MAX_AGE_MS]), confident
      * ([MIN_SCORE]) and steady — [previous], the answer just before it, a
-     * confident box too, with centres within [maxCenterJitter] (the analyzer's
-     * limit). A box repeated between answers would read as perfectly still, so
-     * steadiness is judged across answers instead.
+     * confident box too, no more than [SERVER_BOX_MAX_PAIR_GAP_MS] earlier, with
+     * centres within [SERVER_BOX_MAX_JITTER]. A box repeated between answers
+     * would read as perfectly still, so steadiness is judged across answers
+     * instead of frame to frame.
      */
-    fun read(latest: ServerBoxAnswer?, previous: ServerBoxAnswer?, now: Double, maxCenterJitter: Double): ServerBoxReading {
+    fun read(latest: ServerBoxAnswer?, previous: ServerBoxAnswer?, now: Double): ServerBoxReading {
         val box = latest?.box ?: return ServerBoxReading.UNUSED
         if (now - latest.receivedAt > MAX_AGE + EPSILON) return ServerBoxReading(ServerBoxStatus.STALE)
         if (!confident(latest)) return ServerBoxReading(ServerBoxStatus.LOW_SCORE)
         val before = previous?.box
-        if (before == null || !confident(previous) || distance(before, box) > maxCenterJitter + EPSILON) {
+        if (
+            before == null || !confident(previous) ||
+            latest.receivedAt - previous.receivedAt > MAX_PAIR_GAP + EPSILON ||
+            distance(before, box) > SERVER_BOX_MAX_JITTER + EPSILON
+        ) {
             return ServerBoxReading(ServerBoxStatus.UNSTEADY)
         }
         return ServerBoxReading(ServerBoxStatus.USED, box)

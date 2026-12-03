@@ -82,9 +82,9 @@ internal interface DocumentClassifying {
     /**
      * The classifier's latest card box for a frame at [now] that the on-device
      * detector found nothing in, and whether it may stand in for the detector:
-     * only a fresh, confident box from a normal call, steady within
-     * [maxCenterJitter] (the analyzer's limit) since the answer before.
-     * [ServerBoxReading.UNUSED] while the classifier is out of play.
+     * only a fresh, confident box from a normal call, steady against the answer
+     * before ([ServerBoxes.read]). [ServerBoxReading.UNUSED] while the classifier
+     * is out of play.
      */
-    fun serverBox(now: Double, maxCenterJitter: Double): ServerBoxReading = ServerBoxReading.UNUSED
+    fun serverBox(now: Double): ServerBoxReading = ServerBoxReading.UNUSED
 }

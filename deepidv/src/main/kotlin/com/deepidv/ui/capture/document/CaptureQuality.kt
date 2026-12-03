@@ -38,6 +38,12 @@ internal data class CaptureQuality(
     val boundingBox: NormRect? = null,
     /** Whether the document's long side runs up and down the frame: a card held sideways. */
     val isPortrait: Boolean = false,
+    /**
+     * Whether the frame was measured on the document classifier's card box
+     * because the on-device detector found nothing. Such a frame's steadiness is
+     * the classifier's pair check, so the analyzer skips its centre jitter check.
+     */
+    val measuredOnServerBox: Boolean = false,
 ) {
     /** The box's share of the frame, 0–1, or `null` without a box. */
     val boxArea: Double? get() = boundingBox?.area

@@ -87,54 +87,71 @@ class ServerBoxesTest {
     // MARK: When a frame may be measured on it
 
     private val boxA = NormRect(0.20, 0.30, 0.80, 0.70)
-    private val boxNear = NormRect(0.21, 0.30, 0.81, 0.70) // centre 0.01 away
-    private val boxFar = NormRect(0.25, 0.30, 0.85, 0.70) // centre 0.05 away
+
+    /** [boxA] moved [dx] to the right: its centre is [dx] away. */
+    private fun moved(dx: Double) = NormRect(boxA.left + dx, boxA.top, boxA.right + dx, boxA.bottom)
 
     private fun seen(box: NormRect?, at: Double, score: Double? = 0.96) = ServerBoxAnswer(box, score, at)
 
     @Test
-    fun `two steady fresh high-score boxes are used`() {
-        val reading = ServerBoxes.read(seen(boxNear, 1.0), seen(boxA, 0.5), now = 1.2, maxCenterJitter = 0.02)
-        assertEquals(ServerBoxStatus.USED, reading.status)
-        assertEquals(boxNear, reading.box)
+    fun `the server path has its own limits`() {
+        assertEquals(0.06, ServerBoxes.SERVER_BOX_MAX_JITTER)
+        assertEquals(1500L, ServerBoxes.SERVER_BOX_MAX_PAIR_GAP_MS)
+        assertEquals(1500L, ServerBoxes.SERVER_BOX_MAX_AGE_MS)
     }
 
     @Test
-    fun `a box is fresh for 700 ms after it arrived`() {
-        assertEquals(ServerBoxStatus.USED, ServerBoxes.read(seen(boxA, 1.0), seen(boxA, 0.5), 1.7, 0.02).status)
-        val stale = ServerBoxes.read(seen(boxA, 1.0), seen(boxA, 0.5), 1.71, 0.02)
+    fun `two steady fresh high-score boxes are used`() {
+        val reading = ServerBoxes.read(seen(moved(0.01), 1.0), seen(boxA, 0.5), now = 1.2)
+        assertEquals(ServerBoxStatus.USED, reading.status)
+        assertEquals(moved(0.01), reading.box)
+    }
+
+    @Test
+    fun `a pair 0_04 apart is steady`() {
+        assertEquals(ServerBoxStatus.USED, ServerBoxes.read(seen(moved(0.04), 1.0), seen(boxA, 0.4), 1.0).status)
+    }
+
+    @Test
+    fun `a pair 0_08 apart is not steady`() {
+        assertEquals(ServerBoxStatus.UNSTEADY, ServerBoxes.read(seen(moved(0.08), 1.0), seen(boxA, 0.4), 1.0).status)
+    }
+
+    @Test
+    fun `a pair that arrived 2 s apart is not steady`() {
+        assertEquals(ServerBoxStatus.UNSTEADY, ServerBoxes.read(seen(boxA, 3.0), seen(boxA, 1.0), 3.0).status)
+        assertEquals(ServerBoxStatus.USED, ServerBoxes.read(seen(boxA, 2.5), seen(boxA, 1.0), 2.5).status, "1.5 s apart is still a pair")
+    }
+
+    @Test
+    fun `a box is fresh for 1500 ms after it arrived`() {
+        assertEquals(ServerBoxStatus.USED, ServerBoxes.read(seen(boxA, 1.0), seen(boxA, 0.5), 2.5).status)
+        val stale = ServerBoxes.read(seen(boxA, 1.0), seen(boxA, 0.5), 2.51)
         assertEquals(ServerBoxStatus.STALE, stale.status)
         assertNull(stale.box)
     }
 
     @Test
     fun `a box scored under 0_90 is not used`() {
-        assertEquals(ServerBoxStatus.LOW_SCORE, ServerBoxes.read(seen(boxA, 1.0, 0.89), seen(boxA, 0.5), 1.0, 0.02).status)
-        assertEquals(ServerBoxStatus.LOW_SCORE, ServerBoxes.read(seen(boxA, 1.0, null), seen(boxA, 0.5), 1.0, 0.02).status)
-        assertEquals(ServerBoxStatus.USED, ServerBoxes.read(seen(boxA, 1.0, 0.90), seen(boxA, 0.5, 0.90), 1.0, 0.02).status)
+        assertEquals(ServerBoxStatus.LOW_SCORE, ServerBoxes.read(seen(boxA, 1.0, 0.89), seen(boxA, 0.5), 1.0).status)
+        assertEquals(ServerBoxStatus.LOW_SCORE, ServerBoxes.read(seen(boxA, 1.0, null), seen(boxA, 0.5), 1.0).status)
+        assertEquals(ServerBoxStatus.USED, ServerBoxes.read(seen(boxA, 1.0, 0.90), seen(boxA, 0.5, 0.90), 1.0).status)
     }
 
     @Test
     fun `one box alone is not steady`() {
-        assertEquals(ServerBoxStatus.UNSTEADY, ServerBoxes.read(seen(boxA, 1.0), null, 1.0, 0.02).status)
+        assertEquals(ServerBoxStatus.UNSTEADY, ServerBoxes.read(seen(boxA, 1.0), null, 1.0).status)
     }
 
     @Test
     fun `a box after a weak or missing one is not steady`() {
-        assertEquals(ServerBoxStatus.UNSTEADY, ServerBoxes.read(seen(boxA, 1.0), seen(boxA, 0.5, 0.5), 1.0, 0.02).status)
-        assertEquals(ServerBoxStatus.UNSTEADY, ServerBoxes.read(seen(boxA, 1.0), seen(null, 0.5), 1.0, 0.02).status)
-    }
-
-    @Test
-    fun `a box that jumped more than the jitter limit is not steady`() {
-        assertEquals(ServerBoxStatus.UNSTEADY, ServerBoxes.read(seen(boxFar, 1.0), seen(boxA, 0.5), 1.0, 0.02).status)
-        // The analyzer's tunable decides: a looser limit lets the same jump through.
-        assertEquals(ServerBoxStatus.USED, ServerBoxes.read(seen(boxFar, 1.0), seen(boxA, 0.5), 1.0, 0.06).status)
+        assertEquals(ServerBoxStatus.UNSTEADY, ServerBoxes.read(seen(boxA, 1.0), seen(boxA, 0.5, 0.5), 1.0).status)
+        assertEquals(ServerBoxStatus.UNSTEADY, ServerBoxes.read(seen(boxA, 1.0), seen(null, 0.5), 1.0).status)
     }
 
     @Test
     fun `no answer or an answer without a box is unused`() {
-        assertEquals(ServerBoxStatus.UNUSED, ServerBoxes.read(null, null, 1.0, 0.02).status)
-        assertEquals(ServerBoxStatus.UNUSED, ServerBoxes.read(seen(null, 1.0), seen(boxA, 0.5), 1.0, 0.02).status)
+        assertEquals(ServerBoxStatus.UNUSED, ServerBoxes.read(null, null, 1.0).status)
+        assertEquals(ServerBoxStatus.UNUSED, ServerBoxes.read(seen(null, 1.0), seen(boxA, 0.5), 1.0).status)
     }
 }
