@@ -147,6 +147,33 @@ class CaptureClassificationEncodingTest {
     }
 
     @Test
+    fun `a NaN confidence is sent as zero`() {
+        fun of(confidence: Double, top3: List<DetectAnswer.Candidate> = emptyList()) =
+            TierCaptureClassification.of(
+                documentType = "ca_on_dl",
+                trust = CaptureTrust.API,
+                confidence = confidence,
+                top3 = top3,
+                votes = 3,
+                captureMode = CaptureTrigger.AUTO,
+                modelVersion = null,
+                captureRotation = 0,
+            )
+
+        assertEquals(0.0, of(Double.NaN).confidence)
+        assertEquals(1.0, of(Double.POSITIVE_INFINITY).confidence)
+        assertEquals(0.0, of(Double.NEGATIVE_INFINITY).confidence)
+
+        val nan = of(Double.NaN, listOf(DetectAnswer.Candidate("ca_on_dl", Double.NaN)))
+        val text = DeepIDVJson.encodeToString(
+            JsonElement.serializer(),
+            CaptureClassificationPayload(mapOf(DocumentTier.PRIMARY to nan)).tiers.getValue(DocumentTier.PRIMARY).toJson(),
+        )
+        assertTrue("\"confidence\":0.0" in text, text)
+        assertTrue("[\"ca_on_dl\",0.0]" in text, text)
+    }
+
+    @Test
     fun `only the last twelve frames are kept and round3 drops what is not finite`() {
         val frames = (0 until 15).map {
             FrameDiagnostic(it, 0, null, null, null, null, null, "identifying")

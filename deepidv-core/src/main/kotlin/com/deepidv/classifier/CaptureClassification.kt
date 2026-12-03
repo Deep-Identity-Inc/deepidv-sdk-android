@@ -87,7 +87,7 @@ data class TierCaptureClassification(
         /** How many judged frames are kept, the most recent ones. */
         const val FRAME_LOG_CAPACITY = 12
 
-        /** Clamps confidence to 0..1, votes to 0..5, top3 to 3, frames to the last 12. */
+        /** Clamps confidence (and each top3 confidence) to 0..1, NaN to 0 as iOS; votes to 0..5, top3 to 3, frames to the last 12. */
         fun of(
             documentType: String,
             trust: CaptureTrust,
@@ -101,14 +101,17 @@ data class TierCaptureClassification(
         ): TierCaptureClassification = TierCaptureClassification(
             documentType = documentType,
             trust = trust,
-            confidence = confidence.coerceIn(0.0, 1.0),
-            top3 = top3.take(3),
+            confidence = clampUnit(confidence),
+            top3 = top3.take(3).map { it.copy(confidence = clampUnit(it.confidence)) },
             votes = votes.coerceIn(0, 5),
             captureMode = captureMode,
             modelVersion = modelVersion,
             captureRotation = captureRotation,
             frames = frames.takeLast(FRAME_LOG_CAPACITY),
         )
+
+        /** iOS `min(1, max(0, x))`: NaN becomes 0, so the JSON encoder never sees a non-finite number. */
+        private fun clampUnit(x: Double): Double = if (x.isNaN()) 0.0 else x.coerceIn(0.0, 1.0)
     }
 }
 
