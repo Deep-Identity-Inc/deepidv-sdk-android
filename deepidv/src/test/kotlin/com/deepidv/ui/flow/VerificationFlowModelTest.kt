@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 private val verdict = IdentityVerifyResult(
@@ -310,13 +311,23 @@ class VerificationFlowModelTest {
     fun `anti-cheat runs between selfie and verify and rides the result`() = runTest {
         val recorder = ResultRecorder()
         val calls = mutableListOf<VerifyCall>()
+        val gate = CompletableDeferred<Unit>()
         val spy = AntiCheatSpy().apply {
             result = AntiCheatResult(AntiCheatResult.Verdict.Duplicate, AntiCheatResult.Action.Flag)
+            this.gate = gate
         }
         val model = model(recorder, calls, antiCheat = spy)
 
         model.captureAll()
         assertEquals(VerificationFlowModel.Step.ANTI_CHEAT, model.step.value)
+
+        // Held inside the anti-cheat call: verify must not have run yet.
+        runCurrent()
+        assertEquals(1, spy.images.size)
+        assertTrue(calls.isEmpty(), "verify ran before anti-cheat finished")
+        assertEquals(0, recorder.count)
+
+        gate.complete(Unit)
         advanceUntilIdle()
 
         // A flagged duplicate does not end the flow: the host reads it off the result.
@@ -367,11 +378,11 @@ class VerificationFlowModelTest {
 
     @Test
     fun `the blocked message names the verdict as iOS does`() {
-        assertEquals("duplicate", AntiCheatResult.Verdict.Duplicate.iosName())
-        assertEquals("unique", AntiCheatResult.Verdict.Unique.iosName())
-        assertEquals("unavailable", AntiCheatResult.Verdict.Unavailable.iosName())
-        assertEquals("selfExclusion", AntiCheatResult.Verdict.SelfExclusion.iosName())
-        assertEquals("unknown(\"FACE_SWAP\")", AntiCheatResult.Verdict.Unknown("FACE_SWAP").iosName())
+        assertEquals("duplicate", AntiCheatResult.Verdict.Duplicate.debugName())
+        assertEquals("unique", AntiCheatResult.Verdict.Unique.debugName())
+        assertEquals("unavailable", AntiCheatResult.Verdict.Unavailable.debugName())
+        assertEquals("selfExclusion", AntiCheatResult.Verdict.SelfExclusion.debugName())
+        assertEquals("unknown(\"FACE_SWAP\")", AntiCheatResult.Verdict.Unknown("FACE_SWAP").debugName())
     }
 
     @Test

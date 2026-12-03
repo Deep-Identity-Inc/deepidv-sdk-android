@@ -21,13 +21,8 @@ class UiEnglishLiteralsTest {
      * Shrink this as phases land; never grow it.
      */
     private val allowList: Map<String, Int> = mapOf(
-        // Phase 3 (workflow and guided flow): screen copy and failure messages.
-        "flow/VerificationFlowModel.kt" to 6, // cancel, failure and anti-cheat developer messages (iOS verbatim)
-        "workflow/DeepIDVWorkflowScreen.kt" to 1, // step-state-unavailable developer message (iOS verbatim)
-        "workflow/WorkflowFlowModel.kt" to 6, // cancel and failure messages
-        "workflow/WorkflowStepUiRegistry.kt" to 1, // unsupported-step message
+        // Phase 4 (workflow liveness): the placeholder is replaced by the real liveness step.
         "workflow/steps/FaceLivenessStepPlaceholder.kt" to 1, // placeholder message
-        "workflow/steps/IdVerificationStepModel.kt" to 5, // cancel and failure messages
 
         // Phase 4 (selfie): overlay guidance and the selfie model's copy.
         "capture/selfie/SelfieOverlay.kt" to 8, // guidance and permission copy
@@ -46,6 +41,13 @@ class UiEnglishLiteralsTest {
         "capture/camerax/CameraXController.kt" to 2,
         "capture/image/ImageProcessor.kt" to 8,
         "capture/image/JpegStillEncoder.kt" to 1,
+
+        // Permanent: developer messages inside DeepIDVException, never rendered (iOS verbatim where iOS has them).
+        "flow/VerificationFlowModel.kt" to 6, // cancel, failure and anti-cheat messages
+        "workflow/DeepIDVWorkflowScreen.kt" to 1, // step-state-unavailable message
+        "workflow/WorkflowFlowModel.kt" to 6, // cancel and failure messages
+        "workflow/WorkflowStepUiRegistry.kt" to 1, // unsupported-step message
+        "workflow/steps/IdVerificationStepModel.kt" to 5, // cancel and failure messages
 
         // Permanent: not user-facing.
         "components/icons/DeepIDVIcons.kt" to 8, // one-word ImageVector debug names

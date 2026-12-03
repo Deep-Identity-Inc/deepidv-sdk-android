@@ -166,7 +166,7 @@ internal class VerificationFlowModel(
             finish(
                 Result.failure(
                     DeepIDVException.antiCheatBlocked(
-                        "The anti-cheat check blocked this session (verdict: ${result.verdict.iosName()}).",
+                        "The anti-cheat check blocked this session (verdict: ${result.verdict.debugName()}).",
                     ),
                 ),
             )
@@ -216,7 +216,7 @@ internal class VerificationFlowModel(
  * The verdict as the iOS SDK prints it (Swift's description of its enum case),
  * so the blocked message reads the same on both platforms.
  */
-internal fun AntiCheatResult.Verdict.iosName(): String = when (this) {
+internal fun AntiCheatResult.Verdict.debugName(): String = when (this) {
     AntiCheatResult.Verdict.Duplicate -> "duplicate"
     AntiCheatResult.Verdict.Unique -> "unique"
     AntiCheatResult.Verdict.Unavailable -> "unavailable"
