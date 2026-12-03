@@ -137,6 +137,41 @@ class VerificationFlowModelTest {
     }
 
     @Test
+    fun `a finished flow holds none of the applicant's images`() = runTest {
+        // Verified.
+        val verified = model(ResultRecorder())
+        verified.selectType(DocumentType.ID_CARD)
+        verified.documentCaptured(front = image(), back = image())
+        verified.selfieCaptured(image())
+        advanceUntilIdle()
+        assertTrue(verified.finished.value)
+        assertFalse(verified.holdsCaptures)
+
+        // Cancelled after the document was captured.
+        val cancelled = model(ResultRecorder())
+        cancelled.selectType(DocumentType.ID_CARD)
+        cancelled.documentCaptured(front = image(), back = image())
+        assertTrue(cancelled.holdsCaptures)
+        cancelled.cancel()
+        assertFalse(cancelled.holdsCaptures)
+
+        // Ended by a selfie failure.
+        val failed = model(ResultRecorder())
+        failed.selectType(DocumentType.ID_CARD)
+        failed.documentCaptured(front = image(), back = null)
+        failed.selfieFailed(DeepIDVException.captureFailed("camera died"))
+        assertFalse(failed.holdsCaptures)
+
+        // Ended by the verify call failing.
+        val rejected = model(ResultRecorder(), verify = { throw DeepIDVException.timeout("slow") })
+        rejected.selectType(DocumentType.ID_CARD)
+        rejected.documentCaptured(front = image(), back = image())
+        rejected.selfieCaptured(image())
+        advanceUntilIdle()
+        assertFalse(rejected.holdsCaptures)
+    }
+
+    @Test
     fun `the selfie goes straight to verification`() = runTest {
         val recorder = ResultRecorder()
         val calls = mutableListOf<VerifyCall>()

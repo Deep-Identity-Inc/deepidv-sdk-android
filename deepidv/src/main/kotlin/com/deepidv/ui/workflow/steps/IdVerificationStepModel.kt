@@ -203,6 +203,10 @@ internal class IdVerificationStepModel(
     private var hasFinished = false
     private var job: Job? = null
 
+    /** Whether any captured image is still held — never once the step has reported. */
+    internal val holdsCaptures: Boolean
+        get() = captures.isNotEmpty() || selfie != null || frontReports.isNotEmpty()
+
     /** The primary document's front and the selfie, shown while they are sent. */
     val submittedPhotos: SubmittedPhotos
         get() = SubmittedPhotos(captures[DocumentSlot.PRIMARY]?.front, selfie)
@@ -497,6 +501,7 @@ internal class IdVerificationStepModel(
     private fun settle(outcome: WorkflowStepOutcome) {
         if (hasFinished) return
         hasFinished = true
+        releaseCaptures()
         _phase.value = Phase.Finished
         onCompleted(outcome)
     }
@@ -506,8 +511,16 @@ internal class IdVerificationStepModel(
         hasFinished = true
         job?.cancel()
         job = null
+        releaseCaptures()
         _phase.value = Phase.Finished
         onFailed(error)
+    }
+
+    /** Lets go of the applicant's images once the step has reported; nothing reads them after. */
+    private fun releaseCaptures() {
+        captures.clear()
+        frontReports.clear()
+        selfie = null
     }
 
     /**

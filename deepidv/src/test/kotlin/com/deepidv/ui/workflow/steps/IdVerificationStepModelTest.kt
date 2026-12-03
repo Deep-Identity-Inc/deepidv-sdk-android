@@ -21,6 +21,7 @@ import com.deepidv.ui.workflow.idRequirements
 import com.deepidv.ui.workflow.serverFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -425,6 +426,33 @@ class IdVerificationStepModelTest {
         model.retry()
 
         assertEquals(1, recorder.count)
+    }
+
+    @Test
+    fun `a step that has reported holds none of the applicant's images`() = runTest {
+        // Completed.
+        val completedStep = model(StepRecorder())
+        completeOnce(completedStep)
+        advanceUntilIdle()
+        assertEquals(IdVerificationStepModel.Phase.Finished, completedStep.phase.value)
+        assertFalse(completedStep.holdsCaptures)
+
+        // Cancelled once a document was captured.
+        val cancelled = model(StepRecorder())
+        cancelled.start()
+        cancelled.selectType(DocumentType.PASSPORT)
+        cancelled.frontCaptured(FrontCaptureReport(classification = null, extraFrames = listOf(image(9))), DocumentSlot.PRIMARY)
+        cancelled.documentCaptured(image(1), back = null)
+        assertTrue(cancelled.holdsCaptures)
+        cancelled.cancel()
+        assertFalse(cancelled.holdsCaptures)
+
+        // Ended by an upload error.
+        val failed = model(StepRecorder(), upload = { throw DeepIDVException.network("offline") })
+        completeOnce(failed)
+        advanceUntilIdle()
+        assertEquals(IdVerificationStepModel.Phase.Finished, failed.phase.value)
+        assertFalse(failed.holdsCaptures)
     }
 
     // MARK: targeted retry

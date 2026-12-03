@@ -87,6 +87,10 @@ internal class VerificationFlowModel(
     private var documentFront: FileInput? = null
     private var documentBack: FileInput? = null
 
+    /** Whether any captured image is still held — never once the flow has finished. */
+    internal val holdsCaptures: Boolean
+        get() = documentFront != null || documentBack != null
+
     /** Records the choice and opens the camera. */
     fun selectType(type: DocumentType) {
         if (hasFinished || _step.value != Step.SELECT_TYPE) return
@@ -135,10 +139,11 @@ internal class VerificationFlowModel(
     /** Ends the flow as a cancellation, which is not a failure. */
     fun cancel() {
         if (hasFinished) return
+        // Read before finishing, which lets go of it.
+        val job = runJob
         finish(Result.failure(DeepIDVException.cancelled("Identity verification was cancelled.")))
         // A verdict nobody is waiting for is not worth finishing the request for.
-        runJob?.cancel()
-        runJob = null
+        job?.cancel()
     }
 
     /**
@@ -203,10 +208,17 @@ internal class VerificationFlowModel(
     private fun asDeepIDVException(error: Throwable): DeepIDVException = error as? DeepIDVException
         ?: DeepIDVException.captureFailed("Identity verification failed.", error)
 
-    /** Reports the outcome, at most once for the life of the model. */
+    /**
+     * Reports the outcome, at most once for the life of the model, and lets go of
+     * the applicant's images: a host can keep this model alive after the screen
+     * has gone, and the photos must not outlive the run they were taken for.
+     */
     private fun finish(result: Result<DeepIDVVerificationResult>) {
         if (hasFinished) return
         hasFinished = true
+        documentFront = null
+        documentBack = null
+        runJob = null
         _finished.value = true
         onResult(result)
     }
