@@ -18,6 +18,7 @@ import com.deepidv.ui.capture.document.GuideRect
 import com.deepidv.ui.capture.document.NormRect
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -375,6 +376,25 @@ class DocumentClassifierScannerTest {
         assertTrue(detector.requests.isEmpty())
         val front = scanner.frontCaptured(still, manual = false, now = now - 0.25)
         assertEquals(bytes(still), bytes(front.photo), "no frame was kept to stand in for the still")
+    }
+
+    // Final review M1: no copy of the card outlives the scan.
+    @Test
+    fun `stopping lets go of every kept frame`() = scan {
+        val scanner = makeScanner(ScriptedDetector(card("ca_on_dl", 0.3)))
+        run(scanner, frames = 3, step = 0.25)
+        assertTrue(scanner.holdsImages)
+        scanner.stop()
+        assertFalse(scanner.holdsImages)
+    }
+
+    @Test
+    fun `the photo lets go of every kept frame`() = scan {
+        val scanner = makeScanner(ScriptedDetector(card("ca_on_dl", 0.8)), imaging = FakeImaging(stillSharpness = 1.0))
+        run(scanner, frames = 3, step = 0.25)
+        val front = scanner.frontCaptured(still, manual = false, now = now - 0.25)
+        assertNotEquals(bytes(still), bytes(front.photo), "a kept frame still stood in for the blurry still")
+        assertFalse(scanner.holdsImages)
     }
 
     // MARK: Failures never escape (final review I1)

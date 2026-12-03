@@ -13,7 +13,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 class DocumentCaptureFlowTest {
 
@@ -25,7 +25,7 @@ class DocumentCaptureFlowTest {
     }
 
     @Test
-    fun `a request with a classifier passes it and its rules through`() {
+    fun `a request with a classifier passes it and its rules through`() = runTest {
         val classifier = FakeClassifier(ClassifierVerdict.Go)
         val request = DocumentCaptureRequest(
             documentType = DocumentType.ID_CARD,
@@ -39,11 +39,11 @@ class DocumentCaptureFlowTest {
         val hookup = assertNotNull(documentFlowArguments(request).classifier)
 
         assertTrue(hookup.usesClassifierRules)
-        assertSame(classifier, hookup.makeClassifier(TestScope()))
+        assertSame(classifier, hookup.makeClassifier(this))
     }
 
     @Test
-    fun `a classifier that cannot be built leaves the capture on-device`() {
+    fun `a classifier that cannot be built leaves the capture on-device`() = runTest {
         // A blank session id fails the detect client's constructor; the scan
         // must carry on without the classifier rather than crash the host.
         val hookup = CaptureClassifierHookup(
@@ -51,21 +51,21 @@ class DocumentCaptureFlowTest {
             usesClassifierRules = true,
         )
 
-        assertNull(buildClassifier(hookup, TestScope()))
+        assertNull(buildClassifier(hookup, this))
     }
 
     @Test
-    fun `building a classifier does not swallow cancellation`() {
+    fun `building a classifier does not swallow cancellation`() = runTest {
         val hookup = CaptureClassifierHookup(
             makeClassifier = { throw CancellationException("gone") },
             usesClassifierRules = false,
         )
 
-        assertFailsWith<CancellationException> { buildClassifier(hookup, TestScope()) }
+        assertFailsWith<CancellationException> { buildClassifier(hookup, this) }
     }
 
     @Test
-    fun `no hookup builds no classifier`() {
-        assertNull(buildClassifier(null, TestScope()))
+    fun `no hookup builds no classifier`() = runTest {
+        assertNull(buildClassifier(null, this))
     }
 }

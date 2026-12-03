@@ -8,6 +8,7 @@ import com.deepidv.ui.capture.LumaPlane
 import com.deepidv.ui.capture.document.GuideRect
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -152,9 +153,56 @@ class DocumentStillEncoderTest {
         assertEquals(listOf(4032 to 92, 4032 to 92), calls)
     }
 
+    // Final review M3: the last resort (no still, no colour frame on this side) is
+    // the upright grey analysis frame, cut to the frame like every other photo.
+    @Test
+    fun `a grey analysis frame is cut to the frame and kept upright`() {
+        val window = idCardWindow(1194f, 834f)
+        val crop = assertNotNull(StillCrop.cropRect(640, 480, window))
+        // A dark room, a mid-grey card filling the frame with a black mark at its
+        // top left, and a bright "face" at the right edge, outside the frame.
+        val card = PixelRect(crop.left + 20, crop.top + 20, crop.right - 20, crop.bottom - 20)
+        val mark = PixelRect(card.left, card.top, card.left + card.width / 4, card.top + card.height / 4)
+        val face = PixelRect(crop.right + 4, 40, 640, 200)
+        val bytes = ByteArray(640 * 480) { i ->
+            val x = i % 640
+            val y = i / 640
+            when {
+                mark.contains(x, y) -> 0
+                card.contains(x, y) -> 160
+                face.contains(x, y) -> 250
+                else -> 60
+            }.toByte()
+        }
+        val image = decoded(encoder.encode(CameraFrame(0, luma = LumaPlane(640, 480, 640, bytes)), window))
+
+        // The frame's pixels (to an even size, as NV21 needs), not the whole view.
+        assertTrue(abs(image.width - crop.width) <= 1 && abs(image.height - crop.height) <= 1, "${image.width}x${image.height}")
+        assertTrue(image.width > image.height)
+        var brightest = 0
+        var darkX = 0L
+        var darkY = 0L
+        var dark = 0L
+        for (y in 0 until image.height) {
+            for (x in 0 until image.width) {
+                val luma = image.getRGB(x, y) and 0xFF
+                brightest = maxOf(brightest, luma)
+                if (luma < 30) {
+                    darkX += x
+                    darkY += y
+                    dark += 1
+                }
+            }
+        }
+        assertTrue(brightest < 220, "the face beside the frame is cut away (brightest $brightest)")
+        assertTrue(dark > 0 && darkX / dark < image.width / 2 && darkY / dark < image.height / 2, "the mark stays top left")
+    }
+
     @Test
     fun `a frame with no image is a capture failure`() {
         val error = assertFailsWith<DeepIDVException> { encoder.encode(CameraFrame(0), window = null) }
         assertEquals(DeepIDVException.Kind.CAPTURE_FAILED, error.kind)
     }
 }
+
+private fun PixelRect.contains(x: Int, y: Int): Boolean = x in left until right && y in top until bottom

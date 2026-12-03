@@ -3,6 +3,8 @@ package com.deepidv.ui.capture.image
 import com.deepidv.DeepIDVException
 import com.deepidv.FileInput
 import com.deepidv.ui.capture.CameraFrame
+import com.deepidv.ui.capture.ColorFrame
+import com.deepidv.ui.capture.LumaPlane
 import com.deepidv.ui.capture.document.GuideRect
 
 /**
@@ -46,7 +48,7 @@ internal class DocumentStillEncoder(private val codec: ImageCodec) : DocumentSti
         /** The full-resolution photo is re-encoded close to the camera's own quality. */
         const val STILL_JPEG_QUALITY: Int = 92
 
-        /** Quality for an analysis frame sent when the shutter failed. */
+        /** Quality for an analysis frame (colour or grey) sent when the shutter failed. */
         const val FALLBACK_JPEG_QUALITY: Int = 80
     }
 
@@ -61,7 +63,7 @@ internal class DocumentStillEncoder(private val codec: ImageCodec) : DocumentSti
             return encoded(codec.encodeColor(color, crop, 0, STILL_MAX_DIMENSION, FALLBACK_JPEG_QUALITY))
         }
 
-        frame.luma?.let { return FileInput.Bytes(ImageProcessor.encodeGreyscale(it)) }
+        frame.luma?.let { return encodeLuma(it, window) }
 
         throw DeepIDVException.captureFailed("The captured frame held no image data.")
     }
@@ -77,6 +79,28 @@ internal class DocumentStillEncoder(private val codec: ImageCodec) : DocumentSti
         // Already upright and nothing to cut: the camera's own bytes, untouched.
         if (crop == null && rotation == 0) return FileInput.Bytes(jpeg)
         return encoded(codec.transcode(jpeg, crop, rotation, STILL_MAX_DIMENSION, STILL_JPEG_QUALITY))
+    }
+
+    /**
+     * The last resort, when the shutter failed and no colour frame came by on
+     * this side: the grey analysis frame, already upright, cut to [window] like
+     * every other photo so nothing beside the card (a face) goes with it.
+     */
+    private fun encodeLuma(plane: LumaPlane, window: GuideRect?): FileInput {
+        val area = StillCrop.cropRect(plane.width, plane.height, window) ?: PixelRect(0, 0, plane.width, plane.height)
+        // NV21 halves the chroma, so both sides are made even.
+        val width = area.width and 1.inv()
+        val height = area.height and 1.inv()
+        if (width < 2 || height < 2) throw unableToEncode()
+        val pixels = IntArray(width * height)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val luma = plane.at(area.left + x, area.top + y)
+                pixels[y * width + x] = (0xFF shl 24) or (luma shl 16) or (luma shl 8) or luma
+            }
+        }
+        val grey = ColorFrame(width, height, 0, Nv21.fromArgb(pixels, width, height), 0L)
+        return encoded(codec.encodeColor(grey, null, 0, STILL_MAX_DIMENSION, FALLBACK_JPEG_QUALITY))
     }
 
     private fun encoded(bytes: ByteArray?): FileInput = FileInput.Bytes(bytes ?: throw unableToEncode())

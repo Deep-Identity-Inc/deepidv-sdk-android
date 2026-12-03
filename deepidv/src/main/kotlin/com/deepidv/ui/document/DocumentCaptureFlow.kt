@@ -248,6 +248,11 @@ private fun <Output> DocumentCaptureStage(
                 centerOffset = DocumentWindowLayout.CENTER_OFFSET_DP * density.density,
             )
         }
+        // The controller and the model are remembered without keys on purpose:
+        // they belong to one capture, and rebuilding one piece of it mid-capture
+        // would leave the other out of step. A new document type or camera is a
+        // new capture, so the callers (DocumentScannerScreen,
+        // DefaultCaptureSurfaces) key the whole flow on them instead.
         val controller = remember {
             CameraXController(context, lifecycleOwner, document = DocumentCameraSetup(documentCamera))
         }

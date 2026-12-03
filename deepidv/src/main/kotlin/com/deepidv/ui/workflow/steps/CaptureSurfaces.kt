@@ -1,6 +1,7 @@
 package com.deepidv.ui.workflow.steps
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import com.deepidv.CaptureMode
 import com.deepidv.DocumentCamera
@@ -73,19 +74,23 @@ internal object DefaultCaptureSurfaces : CaptureSurfaces {
         modifier: Modifier,
     ) {
         val args = documentFlowArguments(request)
-        DocumentCaptureFlow(
-            documentType = request.documentType,
-            documentCamera = args.camera,
-            // Capture only: the images are carried forward as they are, and the
-            // step submission is what the server reads them from.
-            complete = { front, back, _ -> CapturedDocument(front, back) },
-            onResult = onResult,
-            modifier = modifier,
-            captureMode = request.captureMode,
-            showsIntro = args.showsIntro,
-            classifier = args.classifier,
-            onFrontCaptured = onFrontCaptured,
-        )
+        // The capture is built once for a document, its sides and a camera: a
+        // new one of any starts a new capture rather than being ignored.
+        key(request.documentType, request.captureMode, args.camera) {
+            DocumentCaptureFlow(
+                documentType = request.documentType,
+                documentCamera = args.camera,
+                // Capture only: the images are carried forward as they are, and the
+                // step submission is what the server reads them from.
+                complete = { front, back, _ -> CapturedDocument(front, back) },
+                onResult = onResult,
+                modifier = modifier,
+                captureMode = request.captureMode,
+                showsIntro = args.showsIntro,
+                classifier = args.classifier,
+                onFrontCaptured = onFrontCaptured,
+            )
+        }
     }
 
     @Composable

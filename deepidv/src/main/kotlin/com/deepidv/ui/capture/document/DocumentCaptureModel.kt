@@ -699,11 +699,16 @@ internal class DocumentCaptureModel<Output>(
         finish(Result.failure(failure))
     }
 
-    /** Reports the outcome, at most once for the life of the model. */
+    /**
+     * Reports the outcome, at most once for the life of the model, with the
+     * camera off: once the result is out the screen offers no Close, so nothing
+     * else would turn it (and its privacy indicator) off. Stopping is idempotent.
+     */
     private fun finish(result: Result<Output>) {
         if (finished) return
         finished = true
         stopClassifier()
+        controller.stop()
         cancelManualShutterTimer()
         backArmJob?.cancel()
         backArmJob = null

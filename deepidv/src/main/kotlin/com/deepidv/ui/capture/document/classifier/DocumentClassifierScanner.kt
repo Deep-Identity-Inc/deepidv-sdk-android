@@ -178,10 +178,11 @@ internal class DocumentClassifierScanner(
 
     override suspend fun frontCaptured(photo: FileInput, manual: Boolean, now: Double): ClassifiedFront {
         val classification = currentClassification(manual)
+        val kept = ring.toList()
         stop()
 
         val pick = CaptureFramePicker.pick(
-            ring.toList(),
+            kept,
             now,
             if (manual) CaptureFramePicker.SHUTTER_WINDOW else CaptureFramePicker.CAPTURE_WINDOW,
         )
@@ -225,7 +226,13 @@ internal class DocumentClassifierScanner(
         call = null
         probeCall = null
         job.cancel()
+        // No copy of the card outlives the scan; a copy still being made is
+        // cancelled above and never lands (`keep` checks `stopped`).
+        ring.clear()
     }
+
+    /** Whether a copy of the card is still held: never once the scan has stopped. */
+    internal val holdsImages: Boolean get() = ring.isNotEmpty()
 
     /** Waits for the call, the probe and the frame copies in flight. For tests. */
     suspend fun settle() {

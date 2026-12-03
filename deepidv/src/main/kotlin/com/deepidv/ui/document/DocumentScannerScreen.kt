@@ -1,6 +1,7 @@
 package com.deepidv.ui.document
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import com.deepidv.DeepIDVClient
 import com.deepidv.DocumentCamera
@@ -51,13 +52,18 @@ fun DocumentScannerScreen(
     modifier: Modifier = Modifier,
 ) {
     DeepIDVScreenRoot(language = client.config.language) {
-        DocumentCaptureFlow(
-            documentType = documentType,
-            documentCamera = resolveDocumentCamera(documentCamera, client.config.documentCamera),
-            complete = { front, back, type -> client.scanDocument(front, back, type) },
-            onResult = onResult,
-            modifier = modifier,
-            showsIntro = client.config.showsDocumentCaptureIntro,
-        )
+        val camera = resolveDocumentCamera(documentCamera, client.config.documentCamera)
+        // The capture is built once for a document and a camera: a new one of
+        // either starts a new capture rather than being ignored by the live one.
+        key(documentType, camera) {
+            DocumentCaptureFlow(
+                documentType = documentType,
+                documentCamera = camera,
+                complete = { front, back, type -> client.scanDocument(front, back, type) },
+                onResult = onResult,
+                modifier = modifier,
+                showsIntro = client.config.showsDocumentCaptureIntro,
+            )
+        }
     }
 }

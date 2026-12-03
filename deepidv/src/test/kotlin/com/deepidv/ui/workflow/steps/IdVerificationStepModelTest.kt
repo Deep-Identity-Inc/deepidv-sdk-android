@@ -854,6 +854,31 @@ class IdVerificationStepModelTest {
         assertEquals(WorkflowStepStatus.COMPLETED, recorder.outcome().stepStatus)
     }
 
+    // Final review M7: only exceptions count as a failed upload; an Error (a bug,
+    // memory running out) is not swallowed as "no extra frames".
+    @Test
+    fun `an error uploading extra frames is not taken for a failed upload`() = runTest {
+        val recorder = StepRecorder()
+        val spy = EndpointSpy()
+        val model = model(
+            recorder,
+            spy,
+            requirements = idRequirements(validIdTypes = listOf("drivers-license")),
+            uploadExtraFrames = { throw AssertionError("bug") },
+            classifierFields = Policy(sendsClassifierFields = true, sendsExtraFrames = true),
+        )
+
+        model.start()
+        model.frontCaptured(FrontCaptureReport(null, listOf(image(7))), DocumentSlot.PRIMARY)
+        model.documentCaptured(image(1), back = image(2))
+        model.selfieCaptured(image(4))
+        advanceUntilIdle()
+
+        assertTrue(spy.submissions.isEmpty(), "nothing was submitted")
+        assertNull(recorder.completed)
+        assertTrue(recorder.failure().cause is AssertionError)
+    }
+
     @Test
     fun `classifier fields are left out unless the policy sends them`() = runTest {
         val spy = EndpointSpy()

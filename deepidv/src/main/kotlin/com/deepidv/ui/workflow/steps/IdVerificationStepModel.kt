@@ -460,7 +460,7 @@ internal class IdVerificationStepModel(
         uploadExtraFrames(files)
     } catch (e: CancellationException) {
         throw e
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
         null
     }
 

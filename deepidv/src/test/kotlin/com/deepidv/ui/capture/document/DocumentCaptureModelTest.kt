@@ -551,6 +551,28 @@ class DocumentCaptureModelTest {
         assertFalse(swappedDone.holdsCaptures, "classifier photo, success")
     }
 
+    // Final review M2: once a capture fails there is no Close button left, so the
+    // model itself turns the camera (and its privacy indicator) off.
+    @Test
+    fun `a capture that fails stops the camera`() = runTest {
+        val unencodable = qualities(List(4) { good() })
+        model(
+            type = DocumentType.PASSPORT,
+            controller = unencodable,
+            encoder = failingDocumentEncoder,
+            recorder = ResultRecorder(),
+        ).run()
+        advanceUntilIdle()
+        assertTrue(unencodable.stopped, "encode failure")
+
+        val ended = qualities(List(6) { searching() })
+        val recorder = ResultRecorder()
+        model(type = DocumentType.PASSPORT, controller = ended, recorder = recorder).run()
+        advanceUntilIdle()
+        assertEquals(DeepIDVException.Kind.CAPTURE_FAILED, recorder.error().kind)
+        assertTrue(ended.stopped, "stream ended")
+    }
+
     @Test
     fun `the state says when the result is out`() = runTest {
         val recorder = ResultRecorder()
