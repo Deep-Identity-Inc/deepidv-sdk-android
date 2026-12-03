@@ -26,7 +26,11 @@ object DocumentClassLabels {
         data class Kind(val kind: DocumentClassKind) : Name
     }
 
-    /** The display name of a class, in English, or `null` for an id with no known kind. */
+    /**
+     * The display name of a class, in English, or `null` for an id with no known
+     * kind. English and debugging only: applicant-facing text is built from
+     * [name] and the string resources.
+     */
     fun label(id: String): String? = when (val name = name(id)) {
         null -> null
         is Name.Special -> name.label
@@ -52,7 +56,8 @@ object DocumentClassLabels {
         DocumentClassKind.PASSPORT -> "Passport"
     }
 
-    fun regionName(country: String, code: String): String? = when (country) {
+    /** The region a class id's first two parts name, or `null` if it names none. */
+    private fun regionName(country: String, code: String): String? = when (country) {
         "ca" -> canadianRegions[code]
         "us" -> usRegions[code]
         "gb" -> "UK"

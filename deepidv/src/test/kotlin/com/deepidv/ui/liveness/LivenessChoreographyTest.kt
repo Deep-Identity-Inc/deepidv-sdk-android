@@ -47,8 +47,7 @@ class LivenessChoreographyTest {
             fires += choreo.ingest(face(ratio)).checkpointsToCapture
             i++
         }
-        assertEquals(MOVEMENT_CHECKPOINTS.toSet(), fires.toSet())
-        assertEquals(MOVEMENT_CHECKPOINTS.size, fires.size, "each checkpoint fires exactly once")
+        assertEquals(MOVEMENT_CHECKPOINTS, fires, "each checkpoint fires once, in ascending order")
         assertTrue(choreo.movementComplete)
     }
 

@@ -19,6 +19,7 @@ import com.deepidv.ui.workflow.StepRecorder
 import com.deepidv.ui.workflow.envelope
 import com.deepidv.ui.workflow.idRequirements
 import com.deepidv.ui.workflow.serverFailure
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -852,6 +853,48 @@ class IdVerificationStepModelTest {
         assertEquals(1, spy.extraFrameUploads.size)
         assertTrue(spy.submissions.single().extraFrameUploads.isEmpty())
         assertEquals(WorkflowStepStatus.COMPLETED, recorder.outcome().stepStatus)
+    }
+
+    // Phase 3 Task 4 deferred: anything but a DeepIDVException from the upload or
+    // the submit fails the step as NETWORK, with iOS's message and the cause kept.
+    @Test
+    fun `an untyped upload failure is reported as a network error with its cause`() = runTest {
+        val recorder = StepRecorder()
+        val cause = IOException("socket closed")
+        val model = model(
+            recorder,
+            requirements = idRequirements(validIdTypes = listOf("drivers-license")),
+            upload = { throw cause },
+        )
+
+        model.start()
+        model.documentCaptured(image(1), back = image(2))
+        model.selfieCaptured(image(4))
+        advanceUntilIdle()
+
+        assertEquals(DeepIDVException.Kind.NETWORK, recorder.failure().kind)
+        assertEquals("Identity verification failed unexpectedly.", recorder.failure().message)
+        assertSame(cause, recorder.failure().cause)
+    }
+
+    @Test
+    fun `an untyped submit failure is reported as a network error with its cause`() = runTest {
+        val recorder = StepRecorder()
+        val cause = IllegalStateException("decoder bug")
+        val model = model(
+            recorder,
+            requirements = idRequirements(validIdTypes = listOf("drivers-license")),
+            submit = { throw cause },
+        )
+
+        model.start()
+        model.documentCaptured(image(1), back = image(2))
+        model.selfieCaptured(image(4))
+        advanceUntilIdle()
+
+        assertEquals(DeepIDVException.Kind.NETWORK, recorder.failure().kind)
+        assertEquals("Identity verification failed unexpectedly.", recorder.failure().message)
+        assertSame(cause, recorder.failure().cause)
     }
 
     // Final review M7: only exceptions count as a failed upload; an Error (a bug,

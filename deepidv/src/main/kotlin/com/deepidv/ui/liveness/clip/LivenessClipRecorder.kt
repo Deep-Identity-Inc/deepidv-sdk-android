@@ -22,6 +22,9 @@ import kotlinx.coroutines.withContext
  * encoder that throws, or no frames at all each end in a null clip.
  *
  * [ColorFrame.nv21] is only read, never mutated.
+ *
+ * [dispatcher] must outlive the recorder: the encoder (codec, muxer, temp file)
+ * is released on it, so one closed first would leave them behind.
  */
 internal class LivenessClipRecorder(
     private val factory: ClipEncoderFactory,

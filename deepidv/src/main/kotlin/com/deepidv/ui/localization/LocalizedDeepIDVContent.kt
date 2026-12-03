@@ -65,7 +65,7 @@ internal fun LocalizedDeepIDVContent(language: DeepIDVLanguage?, content: @Compo
             Log.w(
                 "DeepIDV",
                 "Spanish/French strings missing — the host build filters locales " +
-                    "(localeFilters/resConfigs). See README › Languages.",
+                    "(localeFilters/resConfigs) or ships Play language splits. See README › Languages.",
             )
         }
     }

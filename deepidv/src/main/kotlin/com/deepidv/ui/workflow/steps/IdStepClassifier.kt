@@ -89,7 +89,7 @@ internal fun idStepClassifier(client: DeepIDVClient, sessionId: String): IdStepC
     val detectClient: DetectClient = try {
         client.makeDetectClient(sessionId)
     } catch (e: Exception) {
-        Log.w(LOG_TAG, "Document classifier unavailable; capturing on-device only.", e)
+        Log.w(LOG_TAG, "Document classifier refused this session id; capturing on-device only.", e)
         return null
     }
     return IdStepClassifier(ClassifierAvailability(sendsExtraFrames = true)) { type, availability, scope ->

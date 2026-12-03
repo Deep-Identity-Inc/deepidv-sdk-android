@@ -52,8 +52,14 @@ class LocalizationResourcesTest {
         )
         assertEquals(
             "Licencia de conducir (Ontario)",
-            String.format(Locale("es"), es.strings.getValue("deepidv_fmt_fmt"), "Ontario", "Licencia de conducir"),
+            String.format(Locale.forLanguageTag("es"), es.strings.getValue("deepidv_fmt_fmt"), "Ontario", "Licencia de conducir"),
         )
+    }
+
+    // Spanish and French have a `many` form iOS's catalog doesn't: it reads as `other`.
+    @Test fun `every Spanish and French plural reads many as other`() {
+        for (file in listOf(es, fr)) for ((name, forms) in file.plurals)
+            assertEquals(forms["other"], forms["many"], name)
     }
 
     @Test fun `plurals keep the iOS wording for one`() {

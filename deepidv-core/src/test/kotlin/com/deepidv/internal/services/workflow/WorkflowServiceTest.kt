@@ -35,6 +35,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
 class WorkflowServiceTest {
@@ -77,9 +79,7 @@ class WorkflowServiceTest {
 
         transport.workflowService().createSession("wf-42", testUser.copy(phone = null))
 
-        val body = kotlinx.serialization.json.Json.parseToJsonElement(
-            transport.onlyRequest.body!!.decodeToString(),
-        ) as kotlinx.serialization.json.JsonObject
+        val body = Json.parseToJsonElement(transport.onlyRequest.body!!.decodeToString()) as JsonObject
         assertTrue("phone" !in body, body.toString())
         assertTrue("email" in body, body.toString())
     }

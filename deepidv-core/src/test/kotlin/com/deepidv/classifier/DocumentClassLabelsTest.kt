@@ -3,6 +3,7 @@ package com.deepidv.classifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -56,9 +57,9 @@ class DocumentClassLabelsTest {
     @Test
     fun `every known class has a name`() {
         for (id in DocumentClassCatalog.kinds.keys) {
-            val label = DocumentClassLabels.label(id)
-            assertTrue(label != null && label.isNotEmpty(), id)
-            assertFalse(label!!.contains("_"), id)
+            val label = assertNotNull(DocumentClassLabels.label(id), id)
+            assertTrue(label.isNotEmpty(), id)
+            assertFalse(label.contains("_"), id)
         }
     }
 

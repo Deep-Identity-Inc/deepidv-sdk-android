@@ -55,6 +55,7 @@ class DocumentClassifierScannerTest {
         type: DocumentType = DocumentType.DRIVERS_LICENSE,
         imaging: ClassifierImaging = FakeImaging(),
         availability: ClassifierAvailability = ClassifierAvailability(),
+        warn: (String) -> Unit = {},
     ): DocumentClassifierScanner = DocumentClassifierScanner(
         documentType = type,
         sessionId = "sess-test-1",
@@ -63,6 +64,7 @@ class DocumentClassifierScannerTest {
         availability = availability,
         scope = this,
         clock = { testScheduler.currentTime / 1000.0 },
+        warn = warn,
     ).also { made.add(it) }
 
     /**
@@ -437,6 +439,18 @@ class DocumentClassifierScannerTest {
     }
 
     @Test
+    fun `failing over logs one warning naming the error class but not its message`() = scan {
+        val warnings = mutableListOf<String>()
+        val imaging = ThrowingImaging(prepare = true, message = "Jane Doe 1990-01-01")
+        val scanner = makeScanner(ScriptedDetector(card("ca_on_dl", 0.8)), imaging = imaging, warn = { warnings += it })
+        run(scanner, frames = 4)
+        assertEquals(ClassifierVerdict.Off, scanner.verdict(now))
+        assertEquals(1, warnings.size, "one line per side, however often the work throws")
+        assertTrue("IllegalStateException" in warnings.single(), warnings.single())
+        assertFalse("Jane" in warnings.single(), "no exception message text")
+    }
+
+    @Test
     fun `an answer that lands after stop is not applied`() = scan {
         val availability = ClassifierAvailability()
         val detector = StubbornDetector(card("ca_on_dl", 0.8), delayMs = 300)
@@ -503,17 +517,18 @@ private class ThrowingImaging(
     private val prepare: Boolean = false,
     private val keep: Boolean = false,
     private val turn: Boolean = false,
+    private val message: String = "image work failed",
 ) : ClassifierImaging by FakeImaging() {
     private val inner = FakeImaging()
 
     override fun prepare(frame: ColorFrame, box: NormRect?): PreparedFrame =
-        if (prepare) throw IllegalStateException("prepare failed") else inner.prepare(frame, box)
+        if (prepare) throw IllegalStateException(message) else inner.prepare(frame, box)
 
     override fun keptFrame(frame: ColorFrame, window: GuideRect?): FileInput =
-        if (keep) throw IllegalStateException("keep failed") else inner.keptFrame(frame, window)
+        if (keep) throw IllegalStateException(message) else inner.keptFrame(frame, window)
 
     override fun detectImage(frame: PreparedFrame, rotation: Int): String =
-        if (turn && rotation != 0) throw IllegalStateException("turn failed") else inner.detectImage(frame, rotation)
+        if (turn && rotation != 0) throw IllegalStateException(message) else inner.detectImage(frame, rotation)
 }
 
 private val good = CaptureQuality(

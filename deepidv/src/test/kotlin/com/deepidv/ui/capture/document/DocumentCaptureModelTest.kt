@@ -30,6 +30,11 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -96,6 +101,7 @@ class DocumentCaptureModelTest {
         scanSpy: ScanSpy = ScanSpy(),
         recorder: ResultRecorder,
         classifier: DocumentClassifying? = null,
+        scope: CoroutineScope = this,
     ) = DocumentCaptureModel(
         documentType = type,
         captureMode = captureMode,
@@ -112,7 +118,7 @@ class DocumentCaptureModelTest {
         classifier = classifier,
         timeSource = testScheduler.timeSource,
         clock = { testScheduler.currentTime / 1000.0 },
-        scope = this,
+        scope = scope,
         complete = scanSpy.scan,
         onResult = recorder.record,
     )
@@ -398,6 +404,56 @@ class DocumentCaptureModelTest {
         assertEquals(DeepIDVException.Kind.CAPTURE_FAILED, recorder.error().kind)
         assertEquals("Unable to process the captured image.", recorder.error().message)
     }
+
+    @Test
+    fun `an Error from the shutter is not swallowed`() = runTest {
+        val escaped = mutableListOf<Throwable>()
+        val recorder = ResultRecorder()
+        val controller = qualities(List(4) { good() }).apply { stillError = OutOfMemoryError("test") }
+        val model = model(
+            type = DocumentType.PASSPORT,
+            controller = controller,
+            recorder = recorder,
+            scope = escapeCatcher(escaped),
+        )
+
+        model.run()
+        // advanceUntilIdle ignores background work.
+        advanceTimeBy(5.seconds)
+
+        assertIs<OutOfMemoryError>(escaped.single())
+        assertNull(recorder.result, "an Error is not turned into a fallback photo")
+    }
+
+    @Test
+    fun `an Error from the encoder is not swallowed`() = runTest {
+        val escaped = mutableListOf<Throwable>()
+        val recorder = ResultRecorder()
+        val model = model(
+            type = DocumentType.PASSPORT,
+            controller = qualities(List(4) { good() }),
+            encoder = DocumentStillEncoding { _, _ -> throw OutOfMemoryError("test") },
+            recorder = recorder,
+            scope = escapeCatcher(escaped),
+        )
+
+        model.run()
+        // advanceUntilIdle ignores background work.
+        advanceTimeBy(5.seconds)
+
+        assertIs<OutOfMemoryError>(escaped.single())
+        assertNull(recorder.result, "an Error is not turned into a capture failure")
+    }
+
+    /**
+     * A scope under the test's background scope (cancelled when the test ends) that
+     * collects what escapes the model instead of failing the test.
+     */
+    private fun TestScope.escapeCatcher(escaped: MutableList<Throwable>): CoroutineScope = CoroutineScope(
+        backgroundScope.coroutineContext +
+            SupervisorJob(backgroundScope.coroutineContext[Job]) +
+            CoroutineExceptionHandler { _, e -> escaped += e },
+    )
 
     @Test
     fun `cancelling twice reports once and stops the camera`() = runTest {

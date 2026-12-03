@@ -506,7 +506,8 @@ internal class DocumentCaptureModel<Output>(
             controller.captureStill()
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Throwable) {
+        } catch (_: Exception) {
+            // An Error (out of memory, a bug) is not a failed shutter: it propagates.
             lastColourFrame ?: streamed
         }
         if (finished) return
@@ -517,7 +518,7 @@ internal class DocumentCaptureModel<Output>(
             withContext(analysisContext) { encoder.encode(still, window) }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             finishCaptureFailed(e, "Unable to process the captured image.")
             return
         }

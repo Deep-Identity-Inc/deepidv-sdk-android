@@ -31,6 +31,7 @@ import com.sun.net.httpserver.HttpServer
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -98,12 +99,17 @@ private val timedOut = DeepIDVException.timeout("Request timed out after 60.0s")
  * loopback server answering 409, and its remap keeps kind CONFLICT with the
  * server code in `code`. Collected outside `runTest`, whose virtual clock would
  * fire the request timeout while real I/O is pending.
+ *
+ * A short request timeout keeps a server that never answers from stalling the
+ * suite. `DeepIDVClient` has no close(), so the server closes the connection
+ * after its answer: the client keeps no pooled socket once the call returns.
  */
 private fun production409(serverCode: String): DeepIDVException {
     val body = """{"error":"$serverCode"}""".encodeToByteArray()
     val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
     server.createContext("/") { exchange ->
         exchange.responseHeaders.add("Content-Type", "application/json")
+        exchange.responseHeaders.add("Connection", "close")
         exchange.sendResponseHeaders(409, body.size.toLong())
         exchange.responseBody.use { it.write(body) }
     }
@@ -113,6 +119,7 @@ private fun production409(serverCode: String): DeepIDVException {
             DeepIDVConfig(
                 apiKey = "sk_test",
                 baseUrl = "http://${server.address.hostString}:${server.address.port}",
+                timeout = 5.seconds,
                 maxRetries = 0,
             ),
         )
@@ -1139,6 +1146,32 @@ class ReVerifyFlowModelTest {
         drive(h.model, ReVerifyRoute.COMPLETE)
 
         assertIs<ReVerifyPhase.Outcome>(h.model.phase.value)
+        assertFalse(h.model.hasJobForTest)
+    }
+
+    // Android-only (phase 6 parked): a job that ends without finish, here a RETRY
+    // decision that goes back to Liveness, drops itself in launch's finally.
+    @Test fun `no job is held after a retry decision returns to liveness`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.outcomes += outcome(ReVerifyDecision.RETRY, failed = 1)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.COMPLETE)
+
+        assertEquals("lv-2", currentAttempt(h.model)?.session?.livenessSessionId)
+        assertTrue(h.results.isEmpty(), "the run has not finished")
+        assertFalse(h.model.hasJobForTest)
+    }
+
+    // Android-only (phase 6 parked): a failure ends the job without finish too.
+    @Test fun `no job is held on the failure screen`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(Operation.UPLOAD, networkDown)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.COMPLETE)
+
+        assertEquals(ReVerifyPhase.Failed(networkDown), h.model.phase.value)
         assertFalse(h.model.hasJobForTest)
     }
 

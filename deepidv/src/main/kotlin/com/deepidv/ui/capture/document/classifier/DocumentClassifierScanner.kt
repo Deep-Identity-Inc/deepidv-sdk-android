@@ -82,6 +82,8 @@ internal class DocumentClassifierScanner(
     private val waitLimit: Double = 4.0,
     private val clock: () -> Double,
     private val scanId: String = ScanId.make(sessionId),
+    /** Where the fail-over warning goes; Logcat in production, a list in tests. */
+    private val warn: (String) -> Unit = { Log.w(LOG_TAG, it) },
 ) : DocumentClassifying {
 
     private val picked: DocumentGroup? = DocumentClassCatalog.groupFor(documentType)
@@ -344,7 +346,10 @@ internal class DocumentClassifierScanner(
     /** Switches the classifier off for the side after [error] escaped its work. */
     private fun failOver(error: Throwable) {
         if (failedOver) return
-        log("classifier work failed (${error.javaClass.simpleName}); on-device only for this side")
+        // The class name only: an exception's message can carry what was on the card.
+        val line = "Document classifier work failed (${error.javaClass.name}); on-device only for this side."
+        log(line)
+        warn(line)
         failedOver = true
     }
 

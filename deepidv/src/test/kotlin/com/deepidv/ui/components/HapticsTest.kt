@@ -19,4 +19,12 @@ class HapticsTest {
         assertEquals(HapticFeedbackConstants.LONG_PRESS, hapticFeedbackConstant(DeepIDVHaptic.WARNING, 24))
         assertEquals(HapticFeedbackConstants.LONG_PRESS, hapticFeedbackConstant(DeepIDVHaptic.ERROR, 29))
     }
+
+    @Test
+    fun `warning and error switch to reject at API 30 exactly`() {
+        for (haptic in listOf(DeepIDVHaptic.WARNING, DeepIDVHaptic.ERROR)) {
+            assertEquals(HapticFeedbackConstants.LONG_PRESS, hapticFeedbackConstant(haptic, 29), haptic.name)
+            assertEquals(HapticFeedbackConstants.REJECT, hapticFeedbackConstant(haptic, 30), haptic.name)
+        }
+    }
 }

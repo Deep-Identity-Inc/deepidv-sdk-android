@@ -187,7 +187,7 @@ class IdVerificationClassifierTest {
         val off = makeStep(stepClassifier(available()), offSpy)
         completeLicence(off, FrontCaptureReport(tier(), frames))
         assertTrue(offSpy.extraUploads.isEmpty())
-        assertEquals(true, offSpy.submissions.first().extraFrameUploads.isEmpty())
+        assertTrue(offSpy.submissions.first().extraFrameUploads.isEmpty())
     }
 
     @Test
@@ -199,9 +199,9 @@ class IdVerificationClassifierTest {
         availability.record(unavailable)
         assertNull(classifier.classifierFor(DocumentType.DRIVERS_LICENSE, this))
         assertFalse(classifier.usesClassifierRules)
-        assertNull(
-            idDocumentCaptureRequest(capturing(DocumentType.ID_CARD), DocumentCamera.BACK, false, null).classifier,
-        )
+        // The step itself now answers none, for a passport too.
+        val request = idDocumentCaptureRequest(capturing(DocumentType.PASSPORT), DocumentCamera.BACK, false, classifier)
+        assertNull(request.classifier?.invoke(this))
     }
 
     @Test
