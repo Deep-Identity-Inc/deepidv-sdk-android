@@ -28,8 +28,26 @@ import kotlinx.coroutines.asCoroutineDispatcher
  * best-effort: a frame that cannot be read is skipped, and a device without a
  * usable encoder gives a null clip rather than an error.
  *
- * Create one per attempt with [DeepIDVClient.makeMovementReplayRecorder] and
- * call [finish] once the attempt's frames are in.
+ * Create one per attempt with [DeepIDVClient.makeMovementReplayRecorder].
+ * **Always call [finish], in a `finally`, even when the attempt is abandoned**
+ * (cancelled, failed, or its result no longer wanted): until then the recorder
+ * holds a started hardware video encoder and a temporary video of the
+ * applicant's face in the app's cache, and both are released only when the
+ * object is garbage-collected — or, for the file, never, if the process dies
+ * first.
+ *
+ * ```
+ * val recorder = client.makeMovementReplayRecorder()
+ * try {
+ *     // recorder.append(image, rotationDegrees) for each analysis frame
+ *     val clip = recorder.finish()
+ *     // client.checkMovementLiveness(…, clip = clip)
+ * } finally {
+ *     // Returns null once finished; on an abandoned attempt it releases
+ *     // the encoder and deletes the temporary file.
+ *     recorder.finish()
+ * }
+ * ```
  */
 class MovementReplayRecorder internal constructor(
     private val recorder: LivenessClipRecorder,
@@ -110,13 +128,16 @@ class MovementReplayRecorder internal constructor(
  * bytes to [DeepIDVClient.checkMovementLiveness] as `clip`. The SDK owns the
  * encoding; you own one `append` per frame.
  *
- * Each recorder encodes on a background thread of its own that exits after a
- * few idle seconds, so an abandoned recorder holds no thread.
+ * Each recorder encodes on a background thread of its own (`deepidv-clip`)
+ * that exits after a few idle seconds. That thread is the only thing that
+ * frees itself: **always call [MovementReplayRecorder.finish], in a `finally`**,
+ * because an abandoned recorder keeps a hardware encoder and a temporary video
+ * of the applicant's face until it is garbage-collected.
  */
 fun DeepIDVClient.makeMovementReplayRecorder(): MovementReplayRecorder =
     MovementReplayRecorder(
         recorder = LivenessClipRecorder(
             MediaCodecClipEncoder.Factory,
-            retiringSingleThread().asCoroutineDispatcher(),
+            retiringSingleThread("deepidv-clip").asCoroutineDispatcher(),
         ),
     )

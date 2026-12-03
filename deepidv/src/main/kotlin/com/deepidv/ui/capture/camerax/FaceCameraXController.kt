@@ -80,12 +80,12 @@ internal class FaceCameraXController(
     // The clip's codec work. Its thread retires when idle instead of being shut
     // down: a recorder's release and finish are queued here and may still be
     // pending when stop() returns, and a shut-down executor would reject them.
-    private val clipDispatcher = retiringSingleThread().asCoroutineDispatcher()
+    private val clipDispatcher = retiringSingleThread("deepidv-clip").asCoroutineDispatcher()
 
     // Still callbacks, where the JPEG is decoded, turned upright and re-encoded.
     // Kept off the analysis thread so the clip keeps its frames during the light
     // challenge, and self-retiring so a callback after stop() is never rejected.
-    private val stillExecutor = retiringSingleThread()
+    private val stillExecutor = retiringSingleThread("deepidv-still")
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val stillIndex = AtomicInteger(STILL_INDEX_BASE)
