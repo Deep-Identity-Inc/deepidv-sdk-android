@@ -20,9 +20,10 @@ minor versions together when a feature lands on both.
   app. You still declare `CAMERA` yourself.
 - Workflows: `DeepIDVWorkflowScreen` takes a `WorkflowSessionSource`:
   `Create` opens a session, `Existing` runs one your backend created, and
-  `Resume` continues a started one from its current step. The
-  `(client, workflowId, user, …)` and `(client, sessionId, …)` overloads stay
-  as shorthand. `DeepIDVClient.resumeWorkflowSession` does the same headless.
+  `Resume` continues any unfinished session, started or not, from its current
+  step. The `(client, workflowId, user, …)` and `(client, sessionId, …)`
+  overloads stay as shorthand. `DeepIDVClient.resumeWorkflowSession` does the
+  same headless.
 - Workflow runs match iOS: an error screen with **Try again** that continues
   from the current step, a targeted ID retry (a selfie failure retakes only
   the selfie), a submitting screen without Cancel, and a neutral thank-you
@@ -96,6 +97,8 @@ minor versions together when a feature lands on both.
 - Core library desugaring is no longer required. Remove
   `isCoreLibraryDesugaringEnabled` and `desugar_jdk_libs` if you added them
   only for the SDK.
+- Your app needs `compileSdk` 37 or later and Kotlin 2.3 or later, for either
+  artifact.
 - `DeepIDVVerificationFlow` no longer runs liveness. `includeLiveness`,
   `confidenceThreshold`, the **Continue anyway** button and
   `DeepIDVVerificationResult.liveness` are removed. Run liveness in a
@@ -153,8 +156,8 @@ minor versions together when a feature lands on both.
   anti-cheat screen mid-run reports `CANCELLED` once, so `onResult` never goes
   silent there. `DocumentScannerScreen` and `SelfieCaptureScreen` report
   nothing when your app navigates away.
-- `checkAntiCheat`, `checkVPN` and `checkIPJurisdiction` report a 409
-  `STEP_NOT_CONFIGURED` as `CONFLICT` with `apiCode`
+- `checkAntiCheat`, `checkVPN`, `checkIPJurisdiction` and the guided flow
+  report a 409 `STEP_NOT_CONFIGURED` as `CONFLICT` with `apiCode`
   `ApiErrorCode.STEP_NOT_CONFIGURED`.
 - A malformed `failure` or `step_id` field in a workflow response is read as
   `null` instead of failing the request. iOS throws.

@@ -25,8 +25,11 @@ at [docs.deepidv.com/integrate/sdks/android](https://docs.deepidv.com/integrate/
 ## Requirements
 
 - Android 7.0 (API 24) or later: `minSdk` 24
-- Kotlin, and Jetpack Compose for the screens (the SDK is built with Kotlin 2.4
-  and Compose BOM 2026.08.00)
+- `compileSdk` 37 or later, for either artifact: both AARs declare it, and
+  Gradle stops the build below it
+- Kotlin 2.3 or later, and Jetpack Compose for the screens (the SDK is built
+  with Kotlin 2.4 and Compose BOM 2026.08.00; Kotlin 2.2 can't read its
+  metadata)
 - A host-declared **`android.permission.CAMERA`** for the camera screens (see
   [Camera & permissions](#camera--permissions))
 
@@ -233,10 +236,10 @@ distinct from a real failure, so you can tell "user quit" apart from an error.
 
 ## Data safety
 
-Google Play asks every app for a **Data safety** form. The SDK has no
-manifest of its own to declare this for you, so declare what it sends in your
-app's form. The data goes to deepidv (or to your backend, if you proxy) only
-to verify the applicant:
+Google Play asks every app for a **Data safety** form. Play can't read an
+SDK's data declarations, so declare what the SDK sends in your app's form. The
+data goes to deepidv (or to your backend, if you proxy) only to verify the
+applicant:
 
 | Play data type                                       | What the SDK sends                                                                                     | When                                                                       |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -995,13 +998,15 @@ fun GuidedWithAntiCheat(client: DeepIDVClient, igamingSessionId: String, onDone:
 Both check families are **fail-soft**: bad input, a terminal session, or an
 internal server error all come back as a normal success, with
 `verdict == Verdict.Unavailable` and `action == Action.Allow`, never a thrown
-error. Two cases are hard failures:
+error. Besides network and key errors, three cases throw:
 
 - A missing session (or one in another organization) fails with `NOT_FOUND`.
 - A session whose workflow has no matching step (or no workflow at all) fails
   with `CONFLICT` and `apiCode == ApiErrorCode.STEP_NOT_CONFIGURED`. This is
   what the server sends today; the iOS README describes an older `UNAVAILABLE`
   answer.
+- A blank `sessionId`, or an anti-cheat image the SDK can't read or shrink,
+  fails with `VALIDATION` before any request is sent.
 
 Both verdict types decode tolerantly, so a value this SDK version doesn't know
 yet folds into `Unknown(raw)` rather than failing.
@@ -1029,9 +1034,9 @@ app's package name and `ANDROID_ID`, formatted as a UUID, so the raw
 device. It survives a reinstall of the same app, resets on a factory reset, and
 differs per user profile. Where `ANDROID_ID` is unusable, a random UUID is
 minted once and kept in a file under `noBackupFilesDir`, so Auto Backup never
-copies it to another device. That fallback value doesn't survive a reinstall. The first call may read or write that file, so
-make it off the main thread if that matters to you; later calls return a
-cached value.
+copies it to another device. That fallback value doesn't survive a reinstall.
+The first call may read or write that file, so make it off the main thread if
+that matters to you; later calls return a cached value.
 
 It's a linkage _signal_, not security: the backend weighs it alongside the
 face-dedup check. If you adopt it, declare **Device or other IDs** with the
@@ -1213,8 +1218,9 @@ differently, it is on purpose:
   a call twice. Leaving the workflow screen, the guided flow, or the liveness,
   re-verify or anti-cheat screen mid-run reports `CANCELLED` once, so
   `onResult` never goes silent there. `DocumentScannerScreen` and
-  `SelfieCaptureScreen` report nothing when your app navigates away. Process death is not resumed for you: keep the
-  session id and restart with `WorkflowSessionSource.Resume(sessionId)`.
+  `SelfieCaptureScreen` report nothing when your app navigates away. Process
+  death is not resumed for you: keep the session id and restart with
+  `WorkflowSessionSource.Resume(sessionId)`.
 - **Per-attempt results.** `CustomFaceLivenessScreen` and `AntiCheatCheckScreen`
   call `onResult` once per attempt. Removing either screen mid-attempt reports
   `CANCELLED` (iOS keeps the liveness attempt running, and reports nothing for
