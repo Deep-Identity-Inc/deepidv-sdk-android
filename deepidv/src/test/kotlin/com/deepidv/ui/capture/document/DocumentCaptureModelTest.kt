@@ -4,18 +4,17 @@ import com.deepidv.CaptureMode
 import com.deepidv.DeepIDVException
 import com.deepidv.DocumentType
 import com.deepidv.FileInput
+import com.deepidv.R
 import com.deepidv.ui.capture.CameraController
-import com.deepidv.ui.capture.FakeCameraController
 import com.deepidv.ui.capture.FakeCameraAuthorizer
-import com.deepidv.ui.capture.emptyFrame
-import com.deepidv.ui.capture.failingEncoder
-import com.deepidv.ui.capture.framedDocument
-import com.deepidv.ui.capture.image.StillEncoder
+import com.deepidv.ui.capture.FakeCameraController
+import com.deepidv.ui.capture.failingDocumentEncoder
+import com.deepidv.ui.capture.image.DocumentStillEncoding
 import com.deepidv.ui.capture.permission.AlwaysAuthorizedCamera
 import com.deepidv.ui.capture.permission.CameraAuthorizationStatus
 import com.deepidv.ui.capture.permission.CameraAuthorizer
-import com.deepidv.ui.capture.stubEncoder
-import com.deepidv.ui.capture.wholeFrameGuide
+import com.deepidv.ui.capture.stubDocumentEncoder
+import com.deepidv.ui.localization.UiText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,25 +22,24 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 
-/**
- * Frames good enough to lock onto, long enough for the hold-still timer to run
- * out twice over.
- */
-private fun steadyFrames(count: Int = 30) = List(count) { framedDocument() }
+// The capture model is driven entirely through its seams, so the whole flow —
+// auto-capture, front/back sequencing, manual fallback, permission, cancel,
+// upload — runs on the JVM with a scripted camera and a virtual clock.
+// iOS `DocumentCaptureModelTests.swift`, one test per iOS test, plus the
+// Android-only lifecycle checks at the end.
 
-/**
- * The front, then the document leaving the guide, then the back.
- *
- * The gap in the middle is what arms the second capture: without a document
- * momentarily out of frame, the model waits out the flip grace period instead.
- */
-private fun twoSidedFrames() = steadyFrames(30) + List(5) { emptyFrame } + steadyFrames(45)
+/** iOS `good()`: in position, sharp and free of glare. */
+private fun good() = CaptureQuality(documentDetected = true, fillRatio = 0.72, aspectRatio = 1.586, sharpness = 300.0, glareRatio = 0.0)
+
+/** iOS `searching()`: nothing in view. */
+private fun searching() = CaptureQuality(documentDetected = false)
 
 /** Records what the model reported, and how many times it said anything at all. */
 private class ResultRecorder {
@@ -55,157 +53,335 @@ private class ResultRecorder {
         count++
     }
 
+    val isSuccess: Boolean get() = result?.isSuccess == true
+
     fun error(): DeepIDVException {
         val thrown = assertNotNull(result, "nothing was reported").exceptionOrNull()
         return assertIs<DeepIDVException>(thrown)
     }
 }
 
+/** iOS `ScanSpy`: the `complete` operation, recording every call. */
+private class ScanSpy {
+    class Call(val front: FileInput, val back: FileInput?, val type: DocumentType)
+
+    val calls = mutableListOf<Call>()
+    var error: Throwable? = null
+
+    val scan: suspend (FileInput, FileInput?, DocumentType) -> String = { front, back, type ->
+        calls += Call(front, back, type)
+        error?.let { throw it }
+        "scanned"
+    }
+}
+
 class DocumentCaptureModelTest {
 
+    /**
+     * iOS `makeModel`: hold-still 0 so the dwell completes on the analyzer's first
+     * capture decision, and no confirmation beats, so the tests are frame-driven.
+     */
     private fun TestScope.model(
-        controller: CameraController,
-        recorder: ResultRecorder,
-        documentType: DocumentType = DocumentType.ID_CARD,
+        type: DocumentType,
         captureMode: CaptureMode? = null,
-        encoder: StillEncoder = stubEncoder,
+        controller: CameraController,
+        encoder: DocumentStillEncoding = stubDocumentEncoder,
         authorizer: CameraAuthorizer = AlwaysAuthorizedCamera,
-        complete: suspend (FileInput, FileInput?, DocumentType) -> String = { _, _, _ -> "scanned" },
+        scanSpy: ScanSpy = ScanSpy(),
+        recorder: ResultRecorder,
     ) = DocumentCaptureModel(
-        documentType = documentType,
+        documentType = type,
         captureMode = captureMode,
         controller = controller,
         evaluator = SyntheticDocumentEvaluator(),
         encoder = encoder,
         authorizer = authorizer,
-        guide = wholeFrameGuide,
+        tunables = DocumentCaptureTunables(
+            stabilityFrameCount = 4,
+            holdStillDuration = Duration.ZERO,
+            sideCapturedDisplay = Duration.ZERO,
+            doneDisplay = Duration.ZERO,
+        ),
         timeSource = testScheduler.timeSource,
+        clock = { testScheduler.currentTime / 1000.0 },
         scope = this,
-        complete = complete,
+        complete = scanSpy.scan,
         onResult = recorder.record,
     )
 
+    private fun qualities(vararg runs: List<CaptureQuality>) = FakeCameraController.ofQualities(runs.toList().flatten())
+
+    // MARK: - Happy paths
+
     @Test
-    fun `a passport is captured from the front alone`() = runTest {
+    fun `passport scan uploads front only and succeeds`() = runTest {
+        val scanSpy = ScanSpy()
         val recorder = ResultRecorder()
-        var backImage: FileInput? = null
         val model = model(
-            controller = FakeCameraController.ofQualities(steadyFrames()),
+            type = DocumentType.PASSPORT,
+            controller = qualities(List(4) { good() }),
+            scanSpy = scanSpy,
             recorder = recorder,
-            documentType = DocumentType.PASSPORT,
-            complete = { _, back, _ -> backImage = back; "scanned" },
         )
 
         model.run()
         advanceUntilIdle()
 
-        assertEquals("scanned", recorder.result?.getOrNull())
-        assertNull(backImage)
+        assertEquals(1, scanSpy.calls.size)
+        assertEquals(DocumentType.PASSPORT, scanSpy.calls.first().type)
+        assertNull(scanSpy.calls.first().back, "front only")
+        assertTrue(recorder.isSuccess)
     }
 
     @Test
-    fun `a card is captured front then back without restarting the camera`() = runTest {
+    fun `card scan captures front then back and succeeds`() = runTest {
+        val scanSpy = ScanSpy()
         val recorder = ResultRecorder()
-        var backImage: FileInput? = null
-        val controller = FakeCameraController.ofQualities(twoSidedFrames())
-        val model = model(
-            controller = controller,
-            recorder = recorder,
-            complete = { _, back, _ -> backImage = back; "scanned" },
-        )
+        // Four steady frames lock the front; a no-document frame (the flip) arms
+        // the back; four more steady frames lock the back — all in one stream pass.
+        val controller = qualities(List(4) { good() }, listOf(searching()), List(4) { good() })
+        val model = model(type = DocumentType.ID_CARD, controller = controller, scanSpy = scanSpy, recorder = recorder)
 
         model.run()
         advanceUntilIdle()
 
-        assertEquals("scanned", recorder.result?.getOrNull())
-        assertNotNull(backImage)
-        assertEquals(1, controller.startCount)
+        assertEquals(1, scanSpy.calls.size)
+        assertEquals(DocumentType.ID_CARD, scanSpy.calls.first().type)
+        assertNotNull(scanSpy.calls.first().back, "the back is captured for a two-sided document")
+        assertTrue(recorder.isSuccess)
+        assertEquals(1, controller.startCount, "one camera session covers both sides")
     }
 
     @Test
-    fun `an explicit front-only mode overrides a two-sided document`() = runTest {
+    fun `capture mode override can make card front only`() = runTest {
+        val scanSpy = ScanSpy()
         val recorder = ResultRecorder()
-        var backImage: FileInput? = null
         val model = model(
-            controller = FakeCameraController.ofQualities(steadyFrames()),
-            recorder = recorder,
-            documentType = DocumentType.DRIVERS_LICENSE,
+            type = DocumentType.ID_CARD,
             captureMode = CaptureMode.FRONT_ONLY,
-            complete = { _, back, _ -> backImage = back; "scanned" },
+            controller = qualities(List(4) { good() }),
+            scanSpy = scanSpy,
+            recorder = recorder,
         )
 
         model.run()
         advanceUntilIdle()
 
-        assertEquals("scanned", recorder.result?.getOrNull())
-        assertNull(backImage)
+        assertEquals(1, scanSpy.calls.size)
+        assertNull(scanSpy.calls.first().back)
+        assertTrue(recorder.isSuccess)
     }
 
     @Test
-    fun `an explicit two-sided mode overrides a passport`() = runTest {
+    fun `capture mode override can require passport back`() = runTest {
+        val scanSpy = ScanSpy()
         val recorder = ResultRecorder()
-        var backImage: FileInput? = null
         val model = model(
-            controller = FakeCameraController.ofQualities(twoSidedFrames()),
-            recorder = recorder,
-            documentType = DocumentType.PASSPORT,
+            type = DocumentType.PASSPORT,
             captureMode = CaptureMode.FRONT_AND_BACK,
-            complete = { _, back, _ -> backImage = back; "scanned" },
+            controller = qualities(List(4) { good() }, listOf(searching()), List(4) { good() }),
+            scanSpy = scanSpy,
+            recorder = recorder,
         )
 
         model.run()
         advanceUntilIdle()
 
-        assertNotNull(backImage)
+        assertEquals(1, scanSpy.calls.size)
+        assertNotNull(scanSpy.calls.first().back)
+        assertTrue(recorder.isSuccess)
     }
 
     @Test
-    fun `the manual shutter appears once auto-capture has had its chance`() = runTest {
+    fun `manual shutter captures when auto never locks`() = runTest {
+        val scanSpy = ScanSpy()
         val recorder = ResultRecorder()
+        // Frames never pass the gates, so only a manual tap can capture.
         val model = model(
-            controller = FakeCameraController.ofQualities(List(200) { emptyFrame }),
+            type = DocumentType.PASSPORT,
+            controller = qualities(List(6) { searching() }),
+            scanSpy = scanSpy,
             recorder = recorder,
-            documentType = DocumentType.PASSPORT,
         )
-
-        model.run()
-        advanceTimeBy(8_100.milliseconds)
-
-        assertTrue(model.state.value.manualShutterVisible)
-        assertNull(recorder.result)
 
         model.triggerManualCapture()
+        model.run()
         advanceUntilIdle()
 
-        assertEquals("scanned", recorder.result?.getOrNull())
+        assertEquals(1, scanSpy.calls.size)
+        assertTrue(recorder.isSuccess)
     }
 
+    // MARK: - Failure & control paths
+
     @Test
-    fun `a camera that stops before anything is captured is a failure`() = runTest {
+    fun `no lock before the stream ends fails as capture failed`() = runTest {
+        val scanSpy = ScanSpy()
         val recorder = ResultRecorder()
         val model = model(
-            controller = FakeCameraController.ofQualities(List(5) { emptyFrame }),
+            type = DocumentType.PASSPORT,
+            controller = qualities(List(6) { searching() }),
+            scanSpy = scanSpy,
             recorder = recorder,
         )
 
         model.run()
         advanceUntilIdle()
 
+        assertTrue(scanSpy.calls.isEmpty())
         assertEquals(DeepIDVException.Kind.CAPTURE_FAILED, recorder.error().kind)
-        assertEquals(
-            "The camera stopped before a document could be captured.",
-            recorder.error().message,
-        )
+        assertEquals("The camera stopped before a document could be captured.", recorder.error().message)
     }
 
     @Test
-    fun `an image that will not encode is a failure`() = runTest {
+    fun `a failed encode surfaces capture failed`() = runTest {
+        val scanSpy = ScanSpy()
         val recorder = ResultRecorder()
         val model = model(
-            controller = FakeCameraController.ofQualities(steadyFrames()),
+            type = DocumentType.PASSPORT,
+            controller = qualities(List(4) { good() }),
+            encoder = failingDocumentEncoder,
+            scanSpy = scanSpy,
             recorder = recorder,
-            documentType = DocumentType.PASSPORT,
-            encoder = failingEncoder,
+        )
+
+        model.run()
+        advanceUntilIdle()
+
+        assertTrue(scanSpy.calls.isEmpty())
+        assertEquals(DeepIDVException.Kind.CAPTURE_FAILED, recorder.error().kind)
+    }
+
+    @Test
+    fun `a scan error propagates unchanged`() = runTest {
+        val scanSpy = ScanSpy().apply { error = DeepIDVException.rateLimit("slow down") }
+        val recorder = ResultRecorder()
+        val model = model(
+            type = DocumentType.PASSPORT,
+            controller = qualities(List(4) { good() }),
+            scanSpy = scanSpy,
+            recorder = recorder,
+        )
+
+        model.run()
+        advanceUntilIdle()
+
+        assertEquals(1, scanSpy.calls.size, "the scan was attempted")
+        assertEquals(DeepIDVException.Kind.RATE_LIMIT, recorder.error().kind, "and its error surfaced as-is")
+    }
+
+    @Test
+    fun `denied camera permission surfaces typed error without scanning`() = runTest {
+        val scanSpy = ScanSpy()
+        val recorder = ResultRecorder()
+        val controller = qualities(List(4) { good() })
+        val model = model(
+            type = DocumentType.PASSPORT,
+            controller = controller,
+            authorizer = FakeCameraAuthorizer(CameraAuthorizationStatus.DENIED),
+            scanSpy = scanSpy,
+            recorder = recorder,
+        )
+
+        model.run()
+        advanceUntilIdle()
+
+        assertTrue(scanSpy.calls.isEmpty())
+        assertEquals(DeepIDVException.Kind.CAMERA_PERMISSION_DENIED, recorder.error().kind)
+        assertTrue(model.state.value.permissionDenied, "drives the in-screen Settings prompt")
+        assertFalse(controller.started)
+    }
+
+    @Test
+    fun `declined first run prompt surfaces permission denied`() = runTest {
+        val scanSpy = ScanSpy()
+        val recorder = ResultRecorder()
+        val authorizer = FakeCameraAuthorizer(CameraAuthorizationStatus.NOT_DETERMINED, grantOnRequest = false)
+        val model = model(
+            type = DocumentType.PASSPORT,
+            controller = qualities(List(4) { good() }),
+            authorizer = authorizer,
+            scanSpy = scanSpy,
+            recorder = recorder,
+        )
+
+        model.run()
+        advanceUntilIdle()
+
+        assertTrue(scanSpy.calls.isEmpty())
+        assertEquals(1, authorizer.requestCount)
+        assertEquals(DeepIDVException.Kind.CAMERA_PERMISSION_DENIED, recorder.error().kind)
+    }
+
+    @Test
+    fun `cancel surfaces cancelled and is terminal`() = runTest {
+        val scanSpy = ScanSpy()
+        val recorder = ResultRecorder()
+        val model = model(
+            type = DocumentType.PASSPORT,
+            controller = qualities(List(4) { good() }),
+            scanSpy = scanSpy,
+            recorder = recorder,
+        )
+
+        model.cancel()
+        assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
+
+        // A later run does nothing: the result is reported exactly once.
+        model.run()
+        advanceUntilIdle()
+        assertTrue(scanSpy.calls.isEmpty())
+        assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
+        assertEquals(1, recorder.count)
+    }
+
+    // MARK: - Presentation
+
+    @Test
+    fun `instruction text reflects type and side`() = runTest {
+        val card = model(
+            type = DocumentType.ID_CARD,
+            controller = qualities(List(4) { good() }, List(30) { good() }),
+            recorder = ResultRecorder(),
+        )
+        assertEquals(DocumentCaptureCopy.Context(DocumentType.ID_CARD, isBack = false, isFinalSide = false), card.copyContext)
+        assertEquals(
+            DocumentCaptureCopy.lines(CaptureStage.FindDocument, DocumentCaptureCopy.Context(DocumentType.ID_CARD, isFinalSide = false)),
+            DocumentCaptureCopy.lines(CaptureStage.FindDocument, card.copyContext),
+        )
+        assertEquals(
+            R.string.deepidv_fill_the_frame_with_your_fmt,
+            assertIs<UiText.Res>(DocumentCaptureCopy.lines(CaptureStage.FindDocument, card.copyContext).title).id,
+        )
+
+        card.run()
+        advanceTimeBy(1_000.milliseconds)
+        assertEquals(DocumentCaptureModel.Phase.CAPTURING_BACK, card.state.value.phase)
+        assertEquals(DocumentCaptureCopy.Context(DocumentType.ID_CARD, isBack = true, isFinalSide = true), card.copyContext)
+        assertEquals(
+            R.string.deepidv_fill_the_frame_with_the_back_of_your_fmt,
+            assertIs<UiText.Res>(DocumentCaptureCopy.lines(CaptureStage.FindDocument, card.copyContext).title).id,
+        )
+        card.dispose()
+
+        val passport = model(type = DocumentType.PASSPORT, controller = qualities(emptyList()), recorder = ResultRecorder())
+        assertEquals(DocumentCaptureCopy.Context(DocumentType.PASSPORT, isBack = false, isFinalSide = true), passport.copyContext)
+        assertEquals(
+            R.string.deepidv_fill_the_frame_with_your_passport_photo_page,
+            assertIs<UiText.Res>(DocumentCaptureCopy.lines(CaptureStage.FindDocument, passport.copyContext).title).id,
+        )
+    }
+
+    // MARK: - Android lifecycle (no iOS counterpart)
+
+    @Test
+    fun `an encoder failure that is not typed is reported as unable to process`() = runTest {
+        val recorder = ResultRecorder()
+        val model = model(
+            type = DocumentType.PASSPORT,
+            controller = qualities(List(4) { good() }),
+            encoder = DocumentStillEncoding { _, _ -> throw IllegalStateException("codec unavailable") },
+            recorder = recorder,
         )
 
         model.run()
@@ -216,68 +392,10 @@ class DocumentCaptureModelTest {
     }
 
     @Test
-    fun `an error from the scan itself passes through untouched`() = runTest {
+    fun `cancelling twice reports once and stops the camera`() = runTest {
         val recorder = ResultRecorder()
-        val scanFailure = DeepIDVException.timeout("Request timed out after 30s")
-        val model = model(
-            controller = FakeCameraController.ofQualities(steadyFrames()),
-            recorder = recorder,
-            documentType = DocumentType.PASSPORT,
-            complete = { _, _, _ -> throw scanFailure },
-        )
-
-        model.run()
-        advanceUntilIdle()
-
-        assertEquals(scanFailure, recorder.result?.exceptionOrNull())
-    }
-
-    @Test
-    fun `refused camera access never opens the camera or calls the endpoint`() = runTest {
-        val recorder = ResultRecorder()
-        val controller = FakeCameraController.ofQualities(steadyFrames())
-        var scanned = false
-        val model = model(
-            controller = controller,
-            recorder = recorder,
-            authorizer = FakeCameraAuthorizer(CameraAuthorizationStatus.DENIED),
-            complete = { _, _, _ -> scanned = true; "scanned" },
-        )
-
-        model.run()
-        advanceUntilIdle()
-
-        assertEquals(DeepIDVException.Kind.CAMERA_PERMISSION_DENIED, recorder.error().kind)
-        assertTrue(model.state.value.permissionDenied)
-        assertFalse(controller.started)
-        assertFalse(scanned)
-    }
-
-    @Test
-    fun `a declined prompt is reported the same way as an outright refusal`() = runTest {
-        val recorder = ResultRecorder()
-        val authorizer = FakeCameraAuthorizer(
-            CameraAuthorizationStatus.NOT_DETERMINED,
-            grantOnRequest = false,
-        )
-        val model = model(
-            controller = FakeCameraController.ofQualities(steadyFrames()),
-            recorder = recorder,
-            authorizer = authorizer,
-        )
-
-        model.run()
-        advanceUntilIdle()
-
-        assertEquals(1, authorizer.requestCount)
-        assertEquals(DeepIDVException.Kind.CAMERA_PERMISSION_DENIED, recorder.error().kind)
-    }
-
-    @Test
-    fun `cancelling ends the capture once and for good`() = runTest {
-        val recorder = ResultRecorder()
-        val controller = FakeCameraController.ofQualities(steadyFrames(200))
-        val model = model(controller = controller, recorder = recorder)
+        val controller = qualities(List(200) { searching() })
+        val model = model(type = DocumentType.ID_CARD, controller = controller, recorder = recorder)
 
         model.run()
         advanceTimeBy(500.milliseconds)
@@ -293,8 +411,8 @@ class DocumentCaptureModelTest {
     @Test
     fun `leaving the screen reports nothing at all`() = runTest {
         val recorder = ResultRecorder()
-        val controller = FakeCameraController.ofQualities(steadyFrames(200))
-        val model = model(controller = controller, recorder = recorder)
+        val controller = qualities(List(200) { searching() })
+        val model = model(type = DocumentType.ID_CARD, controller = controller, recorder = recorder)
 
         model.run()
         advanceTimeBy(500.milliseconds)
@@ -306,69 +424,14 @@ class DocumentCaptureModelTest {
     }
 
     @Test
-    fun `a one-sided document is asked for without mentioning sides`() = runTest {
-        val model = model(
-            controller = FakeCameraController.ofQualities(emptyList()),
-            recorder = ResultRecorder(),
-            documentType = DocumentType.PASSPORT,
-        )
-
-        assertEquals("Position your document in the frame", model.instructionText)
-        assertNull(model.sideLabel)
-    }
-
-    @Test
-    fun `a two-sided document names the side being captured`() = runTest {
-        val recorder = ResultRecorder()
-        val model = model(
-            controller = FakeCameraController.ofQualities(twoSidedFrames()),
-            recorder = recorder,
-        )
-
-        assertEquals("Scan the front of your document", model.instructionText)
-        assertEquals("Front of your ID", model.sideLabel)
-
-        model.run()
-        advanceTimeBy(3_500.milliseconds)
-
-        assertEquals(DocumentCaptureModel.Phase.CAPTURING_BACK, model.state.value.phase)
-        assertEquals("Flip your document and scan the back", model.instructionText)
-        assertEquals("Back of your ID", model.sideLabel)
-    }
-
-    @Test
-    fun `a manual press during the flip window is honoured, not held for the gate`() = runTest {
-        val recorder = ResultRecorder()
-        // The document never leaves the guide, so auto-capture of the back would
-        // wait out the whole grace period; the person presses instead.
-        val model = model(
-            controller = FakeCameraController.ofQualities(steadyFrames(200)),
-            recorder = recorder,
-        )
-
-        model.run()
-        advanceTimeBy(3_500.milliseconds)
-        assertEquals(DocumentCaptureModel.Phase.CAPTURING_BACK, model.state.value.phase)
-
-        model.triggerManualCapture()
-        // Long enough for the next frame plus the side-captured beat, but well
-        // inside the grace period the gate would otherwise have waited out.
-        advanceTimeBy(1_200.milliseconds)
-
-        assertEquals(DocumentCaptureModel.Phase.PROCESSING, model.state.value.phase)
-        advanceUntilIdle()
-        assertEquals("scanned", recorder.result?.getOrNull())
-    }
-
-    @Test
     fun `a prompt that fails is treated as a refusal rather than escaping the loop`() = runTest {
         val recorder = ResultRecorder()
         val authorizer = object : CameraAuthorizer {
             override fun status() = CameraAuthorizationStatus.NOT_DETERMINED
             override suspend fun request(): Boolean = throw IllegalStateException("no activity")
         }
-        val controller = FakeCameraController.ofQualities(steadyFrames())
-        val model = model(controller = controller, recorder = recorder, authorizer = authorizer)
+        val controller = qualities(List(4) { good() })
+        val model = model(type = DocumentType.ID_CARD, controller = controller, authorizer = authorizer, recorder = recorder)
 
         model.run()
         advanceUntilIdle()
@@ -381,10 +444,7 @@ class DocumentCaptureModelTest {
     @Test
     fun `the state says when the result is out`() = runTest {
         val recorder = ResultRecorder()
-        val model = model(
-            controller = FakeCameraController.ofQualities(steadyFrames(200)),
-            recorder = recorder,
-        )
+        val model = model(type = DocumentType.ID_CARD, controller = qualities(List(200) { searching() }), recorder = recorder)
 
         model.run()
         advanceTimeBy(500.milliseconds)

@@ -24,7 +24,6 @@ class UiEnglishLiteralsTest {
         // Phase 5 (document): picker, intro, overlays and CaptureChrome.
         "capture/CaptureChrome.kt" to 1, // "$label captured"
         "capture/document/CaptureOverlay.kt" to 10, // guidance, processing and permission copy
-        "capture/document/DocumentCaptureModel.kt" to 12, // instructions, side labels, failure messages
         "document/DocumentCaptureFlow.kt" to 1, // cancel message
         "document/DocumentScanIntro.kt" to 5, // tips, "Skip", "Continue"
         "document/DocumentTypePicker.kt" to 6, // document names, heading, "Continue"
@@ -38,6 +37,7 @@ class UiEnglishLiteralsTest {
         "liveness/CustomLivenessCaptureController.kt" to 6, // iOS-verbatim run-loop failures plus 2 Android-only guards
 
         // Permanent: developer messages inside DeepIDVException, never rendered (iOS verbatim where iOS has them).
+        "capture/document/DocumentCaptureModel.kt" to 6, // iOS-verbatim cancel, failure and camera-refused messages
         "capture/selfie/SelfieCaptureModel.kt" to 5, // iOS-verbatim cancel, failure and camera-refused messages
         "flow/VerificationFlowModel.kt" to 6, // cancel, failure and anti-cheat messages
         "liveness/CustomFaceLivenessModel.kt" to 3, // cancel, failure and camera-refused messages

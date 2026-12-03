@@ -25,13 +25,16 @@ import com.deepidv.FileInput
 import com.deepidv.ui.capture.camerax.CameraPreview
 import com.deepidv.ui.capture.camerax.CameraXController
 import com.deepidv.ui.capture.document.CaptureOverlay
-import com.deepidv.ui.capture.document.DocumentCaptureModel
 import com.deepidv.ui.capture.document.DetectorDocumentEvaluator
+import com.deepidv.ui.capture.document.DocumentCaptureCopy
+import com.deepidv.ui.capture.document.DocumentCaptureModel
 import com.deepidv.ui.capture.document.documentGuideRect
-import com.deepidv.ui.capture.image.JpegStillEncoder
+import com.deepidv.ui.capture.image.AndroidImageCodec
+import com.deepidv.ui.capture.image.DocumentStillEncoder
 import com.deepidv.ui.capture.permission.openAppSettings
 import com.deepidv.ui.capture.permission.rememberCameraAuthorizer
 import com.deepidv.ui.components.DeepIDVScreenRoot
+import com.deepidv.ui.localization.resolve
 import com.deepidv.ui.theme.DeepIDVTheme
 import kotlinx.coroutines.Dispatchers
 
@@ -126,12 +129,11 @@ private fun <Output> DocumentCaptureStage(
                 captureMode = captureMode,
                 controller = controller,
                 evaluator = DetectorDocumentEvaluator(),
-                encoder = JpegStillEncoder(),
+                encoder = DocumentStillEncoder(AndroidImageCodec()),
                 authorizer = authorizer,
-                guide = guide,
                 scope = scope,
-                // The edge scan is real work per frame; it runs off the UI thread
-                // and only the resulting numbers come back to it.
+                // The edge scan and the photo's crop are real work; they run off
+                // the UI thread and only the results come back to it.
                 analysisContext = Dispatchers.Default,
                 complete = { front, back, type -> latestComplete(front, back, type) },
                 onResult = { result -> latestOnResult(result) },
@@ -140,18 +142,19 @@ private fun <Output> DocumentCaptureStage(
         val state by model.state.collectAsState()
 
         LaunchedEffect(model) { model.run() }
-        // The model outlives recomposition, so a resize has to be pushed to it.
+        // The model outlives recomposition, so the drawn frame (and any resize)
+        // has to be pushed to it.
         LaunchedEffect(model, guide) { model.updateGuide(guide) }
 
         CameraPreview(controller = controller, modifier = Modifier.matchParentSize())
 
         CaptureOverlay(
-            instruction = model.instructionText,
+            instruction = DocumentCaptureCopy.lines(state.stage, model.copyContext).title.resolve(),
             guidance = state.guidance,
             manualShutterVisible = state.manualShutterVisible,
             isProcessing = state.phase == DocumentCaptureModel.Phase.PROCESSING,
             permissionDenied = state.permissionDenied,
-            sideLabel = model.sideLabel,
+            sideLabel = null,
             sideCaptured = state.showSideCaptured,
             holdProgress = state.holdProgress,
             onManualCapture = model::triggerManualCapture,
