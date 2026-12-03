@@ -38,6 +38,10 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.deepidv.ui.capture.document.classifier.DetectSending
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -77,6 +81,8 @@ class BackServerBoxTest {
         detector: Detector,
         spy: Spy,
         frames: Int = 80,
+        tunables: DocumentCaptureTunables = this@BackServerBoxTest.tunables,
+        onComplete: () -> Unit = {},
     ) = DocumentCaptureModel<Unit>(
         documentType = DocumentType.DRIVERS_LICENSE,
         captureMode = CaptureMode.FRONT_AND_BACK,
@@ -94,13 +100,14 @@ class BackServerBoxTest {
         clock = { testScheduler.currentTime / 1000.0 },
         scope = this,
         complete = { front, back, _ ->
+            onComplete()
             spy.completed += front to back
             spy.completedAt = testScheduler.currentTime
         },
         onResult = { result -> spy.failure = result.exceptionOrNull() as? DeepIDVException },
     )
 
-    private fun TestScope.presence(server: ScriptedDetector, availability: ClassifierAvailability = ClassifierAvailability()) =
+    private fun TestScope.presence(server: DetectSending, availability: ClassifierAvailability = ClassifierAvailability()) =
         PresenceScanner(
             detector = server,
             imaging = CodecClassifierImaging(ImageIoCodec()),
@@ -263,6 +270,116 @@ class BackServerBoxTest {
         model(classifier = null, detector = Detector(backFound = false), spy = spy, frames = 40).run()
         advanceTimeBy(9.seconds)
         assertTrue(spy.completed.isEmpty(), "nothing stands in for the detector")
+    }
+
+    /** [inner], counting its stops and noting when it first handed out a usable box. */
+    private class Tracking(private val inner: ServerBoxSource) : ServerBoxSource by inner {
+        var stops = 0
+        var firstUsedAt: Double? = null
+
+        override fun serverBox(now: Double): ServerBoxReading =
+            inner.serverBox(now).also { if (it.box != null && firstUsedAt == null) firstUsedAt = now }
+
+        override fun stop() {
+            stops += 1
+            inner.stop()
+        }
+    }
+
+    /** A server that never answers, noting each call's job. */
+    private class Hanging : DetectSending {
+        val calls = mutableListOf<Job>()
+
+        override suspend fun detect(request: DetectRequest): DetectResponse {
+            calls += assertNotNull(currentCoroutineContext()[Job])
+            awaitCancellation()
+        }
+    }
+
+    @Test
+    fun `an auto-captured back stops its calls before the upload`() = runTest {
+        val server = Hanging()
+        val back = Tracking(presence(server))
+        var stoppedFirst: Boolean? = null
+        val spy = Spy()
+        val front = FakeClassifier(ClassifierVerdict.Go).apply { backSource = back }
+        model(front, Detector(backFound = true), spy, onComplete = {
+            stoppedFirst = back.stops == 1 && server.calls.isNotEmpty() && server.calls.all { it.isCancelled }
+        }).run()
+        advanceUntilIdle()
+
+        assertNotNull(spy.completed.singleOrNull()?.second, "the back was captured")
+        assertEquals(true, stoppedFirst, "stopped ${back.stops}, calls ${server.calls.map { it.isCancelled }}")
+        assertEquals(1, back.stops, "once")
+    }
+
+    @Test
+    fun `a back taken with the shutter stops its calls before the upload`() = runTest {
+        val server = Hanging()
+        val back = Tracking(presence(server))
+        var stoppedFirst: Boolean? = null
+        val spy = Spy()
+        val front = FakeClassifier(ClassifierVerdict.Go).apply { backSource = back }
+        val model = model(front, Detector(backFound = false), spy, onComplete = {
+            stoppedFirst = back.stops == 1 && server.calls.all { it.isCancelled }
+        })
+        model.run()
+        advanceTimeBy(8.seconds)
+        assertTrue(server.calls.isNotEmpty() && server.calls.none { it.isCancelled }, "a back call is out")
+
+        model.triggerManualCapture()
+        advanceUntilIdle()
+
+        assertNotNull(spy.completed.singleOrNull()?.second, "the back was captured")
+        assertEquals(true, stoppedFirst)
+    }
+
+    @Test
+    fun `the back's manual shutter shows the auto-capture timeout after the first server-box frame`() = runTest {
+        // The ruling: as on the front, a frame measured on the server's box counts as
+        // the document seen, which brings the shutter forward from the side's ceiling.
+        val server = ScriptedDetector { request, _ -> found(decode(request)) }
+        val back = Tracking(presence(server))
+        val front = FakeClassifier(ClassifierVerdict.Go).apply { backSource = back }
+        // The back never auto-captures, so the shutter is the only way on.
+        val held = tunables.copy(steadyCaptureDuration = 60.seconds)
+        val model = model(front, Detector(backFound = false), Spy(), tunables = held)
+        var flipAt: Long? = null
+        var shownAt: Long? = null
+        backgroundScope.launch {
+            model.state.collect {
+                if (it.phase == DocumentCaptureModel.Phase.CAPTURING_BACK && flipAt == null) flipAt = testScheduler.currentTime
+                if (flipAt != null && it.manualShutterVisible && shownAt == null) shownAt = testScheduler.currentTime
+            }
+        }
+
+        model.run()
+        advanceTimeBy(20.seconds)
+        model.cancel()
+
+        val firstUsed = assertNotNull(back.firstUsedAt, "a back frame was measured on the server's box")
+        val shown = assertNotNull(shownAt)
+        assertEquals(Math.round(firstUsed * 1000) + held.autoCaptureTimeout.inWholeMilliseconds, shown)
+        assertTrue(shown < assertNotNull(flipAt) + held.manualShutterCeiling.inWholeMilliseconds, "sooner than the ceiling")
+    }
+
+    @Test
+    fun `without the server the back's manual shutter shows at the side's ceiling`() = runTest {
+        val model = model(FakeClassifier(ClassifierVerdict.Go), Detector(backFound = false), Spy(), tunables = tunables.copy(steadyCaptureDuration = 60.seconds))
+        var flipAt: Long? = null
+        var shownAt: Long? = null
+        backgroundScope.launch {
+            model.state.collect {
+                if (it.phase == DocumentCaptureModel.Phase.CAPTURING_BACK && flipAt == null) flipAt = testScheduler.currentTime
+                if (flipAt != null && it.manualShutterVisible && shownAt == null) shownAt = testScheduler.currentTime
+            }
+        }
+
+        model.run()
+        advanceTimeBy(20.seconds)
+        model.cancel()
+
+        assertEquals(assertNotNull(flipAt) + tunables.manualShutterCeiling.inWholeMilliseconds, shownAt)
     }
 
     // End to end: the real front scanner hands the back its presence scanner.

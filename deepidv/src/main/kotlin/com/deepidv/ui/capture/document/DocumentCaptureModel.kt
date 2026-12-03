@@ -587,6 +587,9 @@ internal class DocumentCaptureModel<Output>(
     }
 
     private suspend fun captureSide(streamed: CameraFrame, sideClassifier: DocumentClassifying?) {
+        // The back is decided, by the gates or the shutter: its presence calls
+        // are over, so none is left in flight through the photo and the upload.
+        if (_state.value.phase == Phase.CAPTURING_BACK) stopBackBoxes()
         // A failed shutter is not a failed capture: the latest colour frame (or the
         // frame in hand) was good enough to fire on, so it stands in rather than
         // throwing away everything the person just did.
@@ -812,6 +815,11 @@ internal class DocumentCaptureModel<Output>(
         if (classifierStopped) return
         classifierStopped = true
         classifier?.stop()
+        stopBackBoxes()
+    }
+
+    /** Stops the back's presence calls, cancelling any in flight; a late answer is never kept. */
+    private fun stopBackBoxes() {
         backBoxes?.stop()
         backBoxes = null
     }

@@ -265,6 +265,54 @@ class PresenceScannerTest {
         }
     }
 
+    private fun TestScope.frontScanner(detector: DetectSending) = DocumentClassifierScanner(
+        documentType = DocumentType.DRIVERS_LICENSE,
+        sessionId = "sess-test-1",
+        detector = detector,
+        imaging = FakeImaging(),
+        availability = ClassifierAvailability(),
+        scope = this,
+        clock = { testScheduler.currentTime / 1000.0 },
+    )
+
+    private val good = CaptureQuality(
+        documentDetected = true, fillRatio = 0.7, aspectRatio = 1.586, sharpness = 300.0,
+        boundingBox = NormRect(0.1, 0.3, 0.9, 0.7),
+    )
+
+    @Test
+    fun `a front that failed over hands the back no calls`() = scan {
+        val front = frontScanner(ScriptedDetector(DetectResponse.Failure(DetectFailure(500, DetectFailure.Reason.Failed))))
+        try {
+            for (i in 0 until 3) {
+                front.observe(colourFrame(i, good), good, framed = true, visionReady = false, now = now)
+                front.settle()
+                delay(500)
+            }
+            assertEquals(ClassifierVerdict.Off, front.verdict(now), "the front switched itself off")
+            front.stop()
+            assertNull(front.backBoxes())
+        } finally {
+            front.stop()
+        }
+    }
+
+    @Test
+    fun `a front that gave up waiting for an answer hands the back no calls`() = scan {
+        val front = frontScanner(ScriptedDetector(boxed(XYXY, 0.96), delayMs = 3_600_000))
+        try {
+            for (i in 0..9) {
+                front.observe(colourFrame(i, good), good, framed = true, visionReady = true, now = now)
+                delay(500)
+            }
+            assertEquals(ClassifierVerdict.Off, front.verdict(now), "the front gave up")
+            front.stop()
+            assertNull(front.backBoxes())
+        } finally {
+            front.stop()
+        }
+    }
+
     private companion object {
         /** The card in the sent 1000x600 image: 10 % in from every side. */
         val XYXY = listOf(100.0, 60.0, 900.0, 540.0)

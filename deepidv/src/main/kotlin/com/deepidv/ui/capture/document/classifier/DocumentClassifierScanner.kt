@@ -251,12 +251,15 @@ internal class DocumentClassifierScanner(
     /**
      * The card back's presence-only calls: a [PresenceScanner] over the same
      * endpoint, image work and clock, as its own scan, or `null` when the
-     * classifier is unavailable to the session. Made at the flip, after this
+     * classifier is unavailable to the session or this front gave up on it. Made at the flip, after this
      * scanner has stopped: it has its own job, and never touches this scan's
      * rules, report or the session's [availability].
      */
     override fun backBoxes(): ServerBoxSource? {
-        if (availability.state == ClassifierAvailability.State.UNAVAILABLE) return null
+        // Not for a session the classifier is unavailable to, nor once this side
+        // gave up on it (failed calls, no answer in time, broken work): the back
+        // would only spend calls against a classifier already known not to answer.
+        if (availability.state == ClassifierAvailability.State.UNAVAILABLE || failedOver || gaveUpWaiting) return null
         return PresenceScanner(
             detector = detector,
             imaging = imaging,
