@@ -24,8 +24,7 @@ class UiEnglishLiteralsTest {
         // Phase 3 (workflow and guided flow): screen copy and failure messages.
         "flow/DeepIDVVerificationFlow.kt" to 2, // picker heading, "Verifying your identity…"
         "flow/VerificationFlowModel.kt" to 3, // cancel and failure messages
-        "workflow/DeepIDVWorkflowScreen.kt" to 3, // "Preparing…", "Syncing…", "Finishing up…"
-        "workflow/WorkflowCopy.kt" to 1, // generic failure copy (FailureCopy replaces it)
+        "workflow/DeepIDVWorkflowScreen.kt" to 1, // step-state-unavailable developer message (iOS verbatim)
         "workflow/WorkflowFlowModel.kt" to 6, // cancel and failure messages
         "workflow/WorkflowStepUiRegistry.kt" to 1, // unsupported-step message
         "workflow/steps/FaceLivenessStepPlaceholder.kt" to 1, // placeholder message
