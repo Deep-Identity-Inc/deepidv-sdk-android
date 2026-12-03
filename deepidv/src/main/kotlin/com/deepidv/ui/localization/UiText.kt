@@ -4,7 +4,7 @@ import android.content.res.Resources
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * Applicant-facing text, always backed by a resource so it follows the SDK's language.
@@ -31,4 +31,4 @@ internal fun UiText.resolve(resources: Resources): String = when (this) {
 }
 
 @Composable
-internal fun UiText.resolve(): String = resolve(LocalContext.current.resources)
+internal fun UiText.resolve(): String = resolve(LocalResources.current)
