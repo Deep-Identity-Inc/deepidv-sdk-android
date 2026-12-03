@@ -26,7 +26,7 @@ import com.deepidv.ui.capture.camerax.CameraPreview
 import com.deepidv.ui.capture.camerax.CameraXController
 import com.deepidv.ui.capture.document.CaptureOverlay
 import com.deepidv.ui.capture.document.DocumentCaptureModel
-import com.deepidv.ui.capture.document.GuideRectDocumentEvaluator
+import com.deepidv.ui.capture.document.DetectorDocumentEvaluator
 import com.deepidv.ui.capture.document.documentGuideRect
 import com.deepidv.ui.capture.image.JpegStillEncoder
 import com.deepidv.ui.capture.permission.openAppSettings
@@ -125,7 +125,7 @@ private fun <Output> DocumentCaptureStage(
                 documentType = documentType,
                 captureMode = captureMode,
                 controller = controller,
-                evaluator = GuideRectDocumentEvaluator(),
+                evaluator = DetectorDocumentEvaluator(),
                 encoder = JpegStillEncoder(),
                 authorizer = authorizer,
                 guide = guide,

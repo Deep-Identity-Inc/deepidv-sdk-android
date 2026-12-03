@@ -1,0 +1,42 @@
+package com.deepidv.ui.capture.document
+
+import com.deepidv.DocumentType
+import com.deepidv.ui.capture.CameraFrame
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Measures a frame by finding the document in it — the port of iOS's
+ * `VisionDocumentFrameEvaluator`, with [detector] standing in for Vision.
+ *
+ * Fill is the box's share of the frame's width, aspect is the box's long side
+ * over its short side in pixels, and focus and glare are read inside the box.
+ */
+internal class DetectorDocumentEvaluator(
+    private val detector: DocumentDetector = GradientProjectionDetector(),
+) : DocumentFrameEvaluator {
+
+    override fun quality(frame: CameraFrame, type: DocumentType): CaptureQuality {
+        val plane = frame.luma ?: return NOT_DETECTED
+        val detection = detector.detect(plane) ?: return NOT_DETECTED
+        val box = detection.box
+
+        val widthPx = box.width * plane.width
+        val heightPx = box.height * plane.height
+        val stride = LumaMetrics.stride(plane, box)
+        return CaptureQuality(
+            documentDetected = true,
+            fillRatio = box.width,
+            aspectRatio = if (widthPx > 0 && heightPx > 0) max(widthPx, heightPx) / min(widthPx, heightPx) else 0.0,
+            sharpness = LumaMetrics.sharpness(plane, box, stride),
+            glareRatio = LumaMetrics.glare(plane, box, stride),
+            center = Offset(box.centerX, box.centerY),
+            boundingBox = box,
+            isPortrait = detection.isPortrait,
+        )
+    }
+
+    private companion object {
+        val NOT_DETECTED = CaptureQuality(documentDetected = false)
+    }
+}

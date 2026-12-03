@@ -236,8 +236,7 @@ internal class DocumentCaptureModel<Output>(
             return
         }
 
-        val guide = guide
-        val quality = withContext(analysisContext) { evaluator.quality(frame, documentType, guide) }
+        val quality = withContext(analysisContext) { evaluator.quality(frame, documentType) }
         if (finished || cancelled) return
 
         if (!backArmed) {

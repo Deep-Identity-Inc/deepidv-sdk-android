@@ -23,7 +23,7 @@ class FakeCameraControllerTest {
         val analyzer = DocumentCaptureAnalyzer(DocumentType.ID_CARD)
 
         val decisions = controller.frames.toList().map { frame ->
-            analyzer.evaluate(evaluator.quality(frame, DocumentType.ID_CARD, wholeFrameGuide))
+            analyzer.evaluate(evaluator.quality(frame, DocumentType.ID_CARD))
         }
 
         assertIs<CaptureDecision.Capture>(decisions.last())
@@ -35,7 +35,7 @@ class FakeCameraControllerTest {
         val analyzer = DocumentCaptureAnalyzer(DocumentType.ID_CARD)
 
         val decisions = controller.frames.toList().map { frame ->
-            analyzer.evaluate(evaluator.quality(frame, DocumentType.ID_CARD, wholeFrameGuide))
+            analyzer.evaluate(evaluator.quality(frame, DocumentType.ID_CARD))
         }
 
         assertTrue(decisions.all { it is CaptureDecision.Guide })
