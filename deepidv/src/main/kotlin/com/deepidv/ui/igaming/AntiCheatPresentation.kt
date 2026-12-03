@@ -81,8 +81,8 @@ private fun failure(error: DeepIDVException): AntiCheatScreen.Status {
 
 /**
  * The selfie surface's failure as the model takes it. The surface reports only
- * [DeepIDVException]s; anything else is wrapped as the model wraps an
- * unexpected check failure.
+ * [DeepIDVException]s; anything else is wrapped as an unexpected network
+ * failure, as the model wraps an unexpected check failure.
  */
 internal fun selfieFailure(error: Throwable): DeepIDVException =
-    error as? DeepIDVException ?: DeepIDVException.network("Anti-cheat check failed unexpectedly.", error)
+    error as? DeepIDVException ?: DeepIDVException.network("Selfie capture failed unexpectedly.", error)

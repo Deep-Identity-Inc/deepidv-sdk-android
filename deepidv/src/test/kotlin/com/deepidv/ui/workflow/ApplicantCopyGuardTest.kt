@@ -42,10 +42,11 @@ class ApplicantCopyGuardTest {
     @Test
     fun `screens hold no English literals`() {
         val english = Regex(""""[A-Z][a-z]+ [^"]*"""")
-        val allowed = "\"Workflow step state is unavailable.\""
+        // Developer messages inside DeepIDVException, never drawn.
+        val allowed = setOf("\"Workflow step state is unavailable.\"", "\"Selfie capture failed unexpectedly.\"")
         screens.forEach { file ->
             val hits = codeLines(file).flatMap { english.findAll(it).map { m -> m.value }.toList() }
-                .filter { it != allowed }
+                .filter { it !in allowed }
             assertTrue(hits.isEmpty(), "${file.name} holds English literals: $hits")
         }
     }

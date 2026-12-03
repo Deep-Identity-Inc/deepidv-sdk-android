@@ -24,7 +24,6 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 
 /**
@@ -111,6 +110,23 @@ class AntiCheatCheckScreenTest {
     }
 
     @Test
+    fun `removal while capturing reports cancelled once`() = runTest(main) {
+        val owner = ViewModelStore()
+        val results = mutableListOf<Result<AntiCheatResult>>()
+        val (host, run) = compose(owner) { results += it }
+        assertEquals(AntiCheatModel.State.Capturing, run.model.state.value)
+
+        disposeFlow(isChangingConfigurations = false, run.model::cancel, host.stepModels, run.sink, hasOwner = true)
+        owner.clear()
+        advanceUntilIdle()
+
+        assertEquals(1, results.size)
+        assertEquals(DeepIDVException.Kind.CANCELLED, (results.single().exceptionOrNull() as DeepIDVException).kind)
+        assertEquals(AntiCheatModel.State.Cancelled, run.model.state.value)
+        assertEquals(emptyList(), checked)
+    }
+
+    @Test
     fun `clearing the owner while checking reports cancelled once`() = runTest(main) {
         val owner = ViewModelStore()
         val results = mutableListOf<Result<AntiCheatResult>>()
@@ -130,7 +146,9 @@ class AntiCheatCheckScreenTest {
     @Test
     fun `the screen instantiates with a client and a session`() {
         val client = DeepIDVClient(DeepIDVConfig(apiKey = "sk_test"))
+        // The test's value is that this compiles: the public signature and its
+        // defaults accept a client and a session. The lambda is never invoked.
+        @Suppress("UNUSED_VARIABLE")
         val screen: @Composable () -> Unit = { AntiCheatCheckScreen(client = client, sessionId = "sess-1", onResult = {}) }
-        assertNotNull(screen)
     }
 }

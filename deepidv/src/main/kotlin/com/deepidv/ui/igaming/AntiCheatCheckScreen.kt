@@ -45,17 +45,19 @@ import com.deepidv.ui.selfie.SelfieCaptureFlow
  * failed). Try again starts a fresh capture, which reports again.
  *
  * The check survives configuration changes: a rotation while checking keeps
- * the same call in flight and never sends it twice.
+ * the same call in flight and never sends it twice (a rotation mid-capture
+ * restarts the camera for the same attempt).
  *
  * Deviation from iOS: when the screen leaves composition for good (the host
- * navigates away or stops showing it) while the photo is being checked, the
- * check is stopped and [onResult] fires with `CANCELLED`; a late verdict is
- * dropped. iOS drops the late verdict without reporting. System back while
- * checking does the same. The screen then goes blank and stops handling back,
- * so the next back press reaches the host. **Remove the screen when [onResult]
- * reports `CANCELLED`.** A rotation never cancels. While capturing, back
- * belongs to the capture, whose cancel arrives as a `CANCELLED` failure with
- * Try again on screen, as on iOS.
+ * navigates away or stops showing it) before the attempt has reported —
+ * during the capture or while the photo is being checked — the attempt is
+ * stopped and [onResult] fires with `CANCELLED`, once; a late verdict is
+ * dropped. iOS reports nothing then. System back while checking does the same.
+ * The screen then goes blank and stops handling back, so the next back press
+ * reaches the host. **Remove the screen when [onResult] reports `CANCELLED`.**
+ * A rotation never cancels. While capturing, back belongs to the capture,
+ * whose cancel arrives as a `CANCELLED` failure with Try again on screen, as on
+ * iOS.
  *
  * @param client the client whose credentials and language the check uses.
  * @param sessionId a verification session your backend created.

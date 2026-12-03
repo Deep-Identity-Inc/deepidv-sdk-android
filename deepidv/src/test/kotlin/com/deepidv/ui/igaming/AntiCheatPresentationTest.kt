@@ -16,6 +16,8 @@ class AntiCheatPresentationTest {
 
     private val duplicate = AntiCheatResult(AntiCheatResult.Verdict.Duplicate, AntiCheatResult.Action.ManualReview)
     private val unique = AntiCheatResult(AntiCheatResult.Verdict.Unique, AntiCheatResult.Action.Allow)
+    private val selfExcluded = AntiCheatResult(AntiCheatResult.Verdict.SelfExclusion, AntiCheatResult.Action.Block)
+    private val unavailable = AntiCheatResult(AntiCheatResult.Verdict.Unavailable, AntiCheatResult.Action.Allow)
     private val refused = DeepIDVException.cameraPermissionDenied("Camera permission denied.")
     private val offline = DeepIDVException.network("offline")
 
@@ -33,7 +35,15 @@ class AntiCheatPresentationTest {
                 badge = StatusBadge.Warning,
                 title = UiText.Res(R.string.deepidv_this_face_is_already_registered),
             ),
+            AntiCheatModel.State.Finished(selfExcluded) to AntiCheatScreen.Status(
+                badge = StatusBadge.Warning,
+                title = UiText.Res(R.string.deepidv_this_face_is_already_registered),
+            ),
             AntiCheatModel.State.Finished(unique) to AntiCheatScreen.Status(
+                badge = StatusBadge.Success,
+                title = UiText.Res(R.string.deepidv_check_complete),
+            ),
+            AntiCheatModel.State.Finished(unavailable) to AntiCheatScreen.Status(
                 badge = StatusBadge.Success,
                 title = UiText.Res(R.string.deepidv_check_complete),
             ),

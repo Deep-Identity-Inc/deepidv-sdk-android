@@ -148,20 +148,91 @@ class AntiCheatModelTest {
     }
 
     @Test
-    fun `cancel outside checking does nothing`() {
+    fun `cancel after the attempt reported does nothing`() {
+        val scope = TestScope()
+        val finished = Harness(scope)
+        finished.model.start()
+        finished.model.imageCaptured(jpeg())
+        scope.advanceUntilIdle()
+        finished.model.cancel()
+        assertEquals(AntiCheatModel.State.Finished(duplicate), finished.model.state.value)
+        assertEquals(1, finished.results.size)
+
+        val failed = Harness(scope)
+        failed.model.start()
+        failed.model.captureFailed(DeepIDVException.cameraPermissionDenied("Camera access is required."))
+        failed.model.cancel()
+        assertIs<AntiCheatModel.State.Failed>(failed.model.state.value)
+        assertEquals(1, failed.results.size)
+
+        val cancelled = Harness(scope)
+        cancelled.model.start()
+        cancelled.model.cancel()
+        cancelled.model.cancel()
+        assertEquals(AntiCheatModel.State.Cancelled, cancelled.model.state.value)
+        assertEquals(1, cancelled.results.size)
+    }
+
+    @Test
+    fun `cancel while capturing reports cancelled once`() {
+        val scope = TestScope()
+        val h = Harness(scope)
+
+        h.model.start()
+        assertFalse(h.model.state.value.ownsBack, "back belongs to the capture")
+        h.model.cancel()
+        h.model.cancel()
+
+        assertEquals(AntiCheatModel.State.Cancelled, h.model.state.value)
+        assertEquals(1, h.results.size)
+        assertEquals(DeepIDVException.Kind.CANCELLED, h.failureKind)
+        assertEquals(0, h.checks)
+    }
+
+    @Test
+    fun `cancel before start reports cancelled once`() {
         val scope = TestScope()
         val h = Harness(scope)
 
         h.model.cancel()
-        assertEquals(AntiCheatModel.State.Idle, h.model.state.value)
         h.model.start()
-        h.model.cancel()
-        assertEquals(AntiCheatModel.State.Capturing, h.model.state.value)
+
+        assertEquals(AntiCheatModel.State.Cancelled, h.model.state.value)
+        assertEquals(1, h.results.size)
+        assertEquals(DeepIDVException.Kind.CANCELLED, h.failureKind)
+    }
+
+    @Test
+    fun `retry mid-check drops the abandoned check's late result`() {
+        val scope = TestScope()
+        val first = CompletableDeferred<Unit>()
+        var calls = 0
+        // The first check ignores cancellation on purpose: its verdict arrives after the retry.
+        val h = Harness(scope, check = {
+            if (++calls == 1) {
+                try {
+                    first.await()
+                } catch (_: kotlinx.coroutines.CancellationException) {
+                }
+                duplicate
+            } else {
+                CompletableDeferred<AntiCheatResult>().await()
+            }
+        })
+
+        h.model.start()
         h.model.imageCaptured(jpeg())
         scope.advanceUntilIdle()
-        h.model.cancel()
-        assertEquals(AntiCheatModel.State.Finished(duplicate), h.model.state.value)
-        assertEquals(1, h.results.size)
+        h.model.retry()
+        h.model.imageCaptured(jpeg())
+        scope.advanceUntilIdle()
+
+        first.complete(Unit)
+        scope.advanceUntilIdle()
+
+        assertEquals(AntiCheatModel.State.Checking, h.model.state.value)
+        assertEquals(emptyList(), h.results)
+        assertEquals(2, h.checks)
     }
 
     @Test

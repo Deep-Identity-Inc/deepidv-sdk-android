@@ -23,10 +23,12 @@ import kotlinx.coroutines.launch
  * failure. [retry] re-arms a fresh capture, so the next attempt reports again,
  * and a cancelled check's late result is dropped.
  *
- * Android differs from iOS in one place: [cancel] while [State.Checking] cancels
- * the check and reports `CANCELLED` once, leaving the model in [State.Cancelled].
- * iOS drops the late result silently. The captured image is not retained after
- * the attempt ends.
+ * Android differs from iOS in one place: [cancel] before the attempt has
+ * reported ([State.Idle], [State.Capturing] or [State.Checking]) reports
+ * `CANCELLED` once and leaves the model in [State.Cancelled]; a running check is
+ * cancelled and its late result dropped. iOS drops the late result silently and
+ * reports nothing when the view goes away mid-capture. The captured image is
+ * not retained after the attempt ends.
  *
  * Every entry point is called on one thread (the screen's, Main).
  */
@@ -49,7 +51,7 @@ internal class AntiCheatModel(
         data class Failed(val error: DeepIDVException) : State
 
         /**
-         * The person backed out while checking and `CANCELLED` was reported.
+         * The attempt was cancelled before it reported, and `CANCELLED` was reported.
          * Terminal and blank: back belongs to the host, which removes the screen.
          */
         data object Cancelled : State
@@ -109,9 +111,16 @@ internal class AntiCheatModel(
         _state.value = State.Capturing
     }
 
-    /** Backs out of a running check: reports `CANCELLED` once. A no-op in every other state. */
+    /**
+     * Ends an attempt that has not reported yet (before or during the capture,
+     * or while checking): reports `CANCELLED` once. A no-op once the attempt has
+     * reported ([State.Finished], [State.Failed], [State.Cancelled]).
+     */
     fun cancel() {
-        if (_state.value != State.Checking) return
+        when (_state.value) {
+            State.Idle, State.Capturing, State.Checking -> Unit
+            is State.Finished, is State.Failed, State.Cancelled -> return
+        }
         job?.cancel()
         job = null
         _state.value = State.Cancelled
