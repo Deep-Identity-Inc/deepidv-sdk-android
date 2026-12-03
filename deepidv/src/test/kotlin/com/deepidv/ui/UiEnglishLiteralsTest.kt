@@ -21,10 +21,6 @@ class UiEnglishLiteralsTest {
      * Shrink this as phases land; never grow it.
      */
     private val allowList: Map<String, Int> = mapOf(
-        // Phase 5 (document): picker and CaptureChrome.
-        "capture/CaptureChrome.kt" to 1, // "$label captured"
-        "document/DocumentTypePicker.kt" to 6, // document names, heading, "Continue"
-
         // Phases 4/5 (capture stack): exception messages, not drawn on screen.
         "capture/FakeCameraController.kt" to 1,
         "capture/camerax/FaceCameraXController.kt" to 3,

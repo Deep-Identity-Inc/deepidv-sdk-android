@@ -55,11 +55,7 @@ class ApplicantCopyGuardTest {
             "Select your verification method", "Verifying your identity…",
         )
         main.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
-            var text = file.readText()
-            // Phase 5 exception: the public DocumentTypePicker's own heading, not workflow copy yet.
-            if (file.invariantSeparatorsPath.endsWith("$ui/document/DocumentTypePicker.kt")) {
-                text = text.replace("\"Select your verification method\"", "")
-            }
+            val text = file.readText()
             old.forEach { assertFalse(it in text, "\"$it\" is still in ${file.path}") }
         }
         assertFalse(File(main, "$ui/workflow/WorkflowCopy.kt").exists())

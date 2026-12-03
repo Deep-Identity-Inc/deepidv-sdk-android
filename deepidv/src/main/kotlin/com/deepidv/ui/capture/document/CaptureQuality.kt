@@ -1,8 +1,6 @@
 package com.deepidv.ui.capture.document
 
 import com.deepidv.classifier.DocumentClassKind
-import kotlin.math.max
-import kotlin.math.min
 
 /** A point in normalised frame coordinates, where `(0, 0)` is the top-left corner. */
 internal data class Offset(val x: Double, val y: Double)
@@ -158,42 +156,4 @@ internal data class GuideRect(
             viewAspect = null,
         )
     }
-}
-
-/** Aspect ratio of the guide cut-out — an ID-1 card, which passports also fit inside. */
-internal const val DOCUMENT_GUIDE_ASPECT: Float = 1.586f
-
-/**
- * The guide rectangle for a container of the given size.
- *
- * Widest it can be inside [inset] on either side, dropping to a height-bound fit
- * on a short container, and centred both ways. Computed rather than stored so the
- * overlay and the evaluator cannot drift apart on rotation.
- */
-internal fun documentGuideRect(
-    width: Float,
-    height: Float,
-    inset: Float,
-    aspect: Float = DOCUMENT_GUIDE_ASPECT,
-): GuideRect {
-    if (width <= 0f || height <= 0f || aspect <= 0f) return GuideRect(0f, 0f, 0f, 0f)
-
-    val availableWidth = max(1f, width - inset * 2f)
-    val availableHeight = max(1f, height - inset * 2f)
-    var guideWidth = availableWidth
-    var guideHeight = guideWidth / aspect
-    if (guideHeight > availableHeight) {
-        guideHeight = availableHeight
-        guideWidth = guideHeight * aspect
-    }
-
-    val left = (width - guideWidth) / 2f
-    val top = (height - guideHeight) / 2f
-    return GuideRect(
-        left = left / width,
-        top = top / height,
-        right = min(width, left + guideWidth) / width,
-        bottom = min(height, top + guideHeight) / height,
-        viewAspect = width / height,
-    )
 }

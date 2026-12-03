@@ -372,9 +372,9 @@ private fun DrawScope.drawArrowRing(color: Color) {
     drawPath(path, color, style = Stroke(ArrowStroke.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
-/** A plain ID card: the front (photo and lines) or the back (barcode). */
+/** A plain ID card: the front (photo and lines) or the back (barcode). Drawn at 190 × 120 dp; the type picker shows it at 0.4. */
 @Composable
-private fun CardFace(back: Boolean, palette: DeepIDVPalette) {
+internal fun CardFace(back: Boolean, palette: DeepIDVPalette) {
     val shape = RoundedCornerShape(CardRadius)
     Box(
         Modifier
