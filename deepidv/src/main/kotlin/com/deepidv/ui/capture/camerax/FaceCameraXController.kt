@@ -157,9 +157,13 @@ internal class FaceCameraXController(
         } else {
             // Binding is main-thread work, and stop() is called from wherever the
             // run loop happened to be. The executor goes after the unbind so no
-            // frame is handed to a dead thread.
+            // frame is handed to a dead thread. Only this controller's own use
+            // cases are unbound, read on Main so a bind still in flight when
+            // stop() ran is included: a late unbind must never take down a newer
+            // run's camera (Try again) or anyone else's bindings.
             mainHandler.post {
-                bound.unbindAll()
+                val own = listOfNotNull(preview, analysis, imageCapture)
+                if (own.isNotEmpty()) bound.unbind(*own.toTypedArray())
                 analysisExecutor.shutdown()
             }
         }
