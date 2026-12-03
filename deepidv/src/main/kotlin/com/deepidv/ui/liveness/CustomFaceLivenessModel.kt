@@ -66,11 +66,18 @@ internal class CustomFaceLivenessModel(
         /** The attempt ended in [error]. */
         data class Failed(val error: DeepIDVException) : State
 
+        /**
+         * The person backed out ([cancel]) and `CANCELLED` was reported.
+         * Terminal: no Try again, nothing reports after it, and back belongs to
+         * the host, which is expected to remove the screen.
+         */
+        data object Cancelled : State
+
         /** Whether back belongs to the check (an attempt is in progress) rather than to the host. */
         val ownsBack: Boolean
             get() = when (this) {
                 Idle, Creating, is Capturing, Uploading, Fetching -> true
-                PermissionDenied, is Finished, is Failed -> false
+                PermissionDenied, Cancelled, is Finished, is Failed -> false
             }
     }
 
@@ -87,7 +94,7 @@ internal class CustomFaceLivenessModel(
      * `CAMERA_PERMISSION_DENIED` and leaves the model in [State.PermissionDenied].
      */
     fun begin() {
-        if (began || inert) return
+        if (began || inert || isReported()) return
         began = true
         when (authorizer.status()) {
             CameraAuthorizationStatus.AUTHORIZED -> start()
@@ -134,9 +141,9 @@ internal class CustomFaceLivenessModel(
         }
     }
 
-    /** Try again: drops the current attempt and starts a fresh session. Not after a refusal. */
+    /** Try again: drops the current attempt and starts a fresh session. Not after a refusal or a cancel. */
     fun retry() {
-        if (inert || _state.value == State.PermissionDenied) return
+        if (inert || _state.value == State.PermissionDenied || _state.value == State.Cancelled) return
         job?.cancel()
         job = null
         _state.value = State.Idle
@@ -145,13 +152,15 @@ internal class CustomFaceLivenessModel(
 
     /**
      * The person backed out: stops the attempt and reports `CANCELLED`,
-     * synchronously, unless the attempt already reported. Idempotent.
+     * synchronously, unless the attempt already reported, and leaves the model
+     * in the terminal [State.Cancelled]. Idempotent.
      */
     fun cancel() {
-        if (inert) return
+        if (inert || isReported()) return
         job?.cancel()
         job = null
-        emit(Result.failure(DeepIDVException.cancelled("Face liveness was cancelled.")))
+        _state.value = State.Cancelled
+        onResult(Result.failure(DeepIDVException.cancelled("Face liveness was cancelled.")))
     }
 
     /** Stops the attempt and goes inert without reporting: the caller has already ended the step. */
@@ -201,7 +210,7 @@ internal class CustomFaceLivenessModel(
     }
 
     private fun isReported(): Boolean = when (_state.value) {
-        is State.Finished, is State.Failed, State.PermissionDenied -> true
+        is State.Finished, is State.Failed, State.PermissionDenied, State.Cancelled -> true
         else -> false
     }
 }

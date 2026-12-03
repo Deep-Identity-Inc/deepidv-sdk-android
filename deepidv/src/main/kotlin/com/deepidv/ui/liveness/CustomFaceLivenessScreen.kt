@@ -1,6 +1,9 @@
 package com.deepidv.ui.liveness
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,6 +30,7 @@ import com.deepidv.ui.lifecycle.BindFlowLifecycle
 import com.deepidv.ui.lifecycle.ResultSink
 import com.deepidv.ui.lifecycle.rememberFlowHost
 import com.deepidv.ui.localization.resolve
+import com.deepidv.ui.theme.DeepIDVTheme
 import com.deepidv.ui.workflow.FailureCopy
 import com.deepidv.ui.workflow.WorkflowFailureCopy
 
@@ -51,6 +55,11 @@ import com.deepidv.ui.workflow.WorkflowFailureCopy
  * attempt is stopped — no upload or verdict call outlives the screen — and
  * [onResult] fires with `CANCELLED`. iOS keeps the attempt running. A rotation
  * never cancels.
+ *
+ * System back while an attempt is in progress also stops it and reports
+ * `CANCELLED` once (iOS has no back on this view). The screen then goes blank
+ * — no error, no Try again — and stops handling back, so the next back press
+ * reaches the host. **Remove the screen when [onResult] reports `CANCELLED`.**
  *
  * @param client the client whose credentials and language the check uses.
  * @param sessionId a verification session your backend created with a custom
@@ -108,7 +117,8 @@ internal class CameraAuthorizerRelay : CameraAuthorizer {
  * @param retryCopy replaces the fixed not-passed copy when the host knows why
  *   the attempt failed; `null` outside a workflow.
  * @param onCancel shows a close button and handles back while an attempt is in
- *   progress; `null` outside a workflow, where back cancels the attempt.
+ *   progress; `null` outside a workflow, where back cancels the attempt and
+ *   leaves the blank [CustomFaceLivenessModel.State.Cancelled] screen.
  * @param onErrorCancel what the error screen's Cancel button does, in place of
  *   [onCancel]: inside a workflow it ends the step with the real error rather
  *   than `CANCELLED`. `null` falls back to [onCancel].
@@ -171,6 +181,13 @@ internal fun CustomFaceLivenessFlow(
                 secondary = (onErrorCancel ?: onCancel)?.let { StatusAction(cancel, it) },
             )
         }
+
+        // Back already reported CANCELLED and the host is expected to remove
+        // the screen: nothing to read, nothing to retry, and back is the host's.
+        CustomFaceLivenessModel.State.Cancelled ->
+            DeepIDVScreenRoot(forceDark = true) {
+                Box(modifier.fillMaxSize().background(DeepIDVTheme.colors.grey.s900))
+            }
 
         CustomFaceLivenessModel.State.PermissionDenied -> {
             val context = LocalContext.current

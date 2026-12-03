@@ -103,6 +103,34 @@ class CustomFaceLivenessModelTest {
         assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CANCELLED), reports.kinds())
     }
 
+    @Test fun `back mid-attempt leaves a cancelled state with no try again and hands back to the host`() = runTest {
+        val service = StubCustomFaceLivenessService(movementScript)
+        val reports = Reports()
+        val model = capturing(service, reports)
+        assertTrue(model.state.value.ownsBack)
+        model.cancel()
+        assertEquals(CustomFaceLivenessModel.State.Cancelled, model.state.value)
+        // The next back reaches the host.
+        assertFalse(model.state.value.ownsBack)
+        // Nothing can start another attempt after CANCELLED.
+        model.retry()
+        model.start()
+        model.cancel()
+        advanceUntilIdle()
+        assertEquals(CustomFaceLivenessModel.State.Cancelled, model.state.value)
+        assertEquals(1, service.createCount)
+        assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CANCELLED), reports.kinds())
+    }
+
+    @Test fun `cancel after a result is a no-op and keeps the result screen`() = runTest {
+        val reports = Reports()
+        val model = capturing(StubCustomFaceLivenessService(movementScript), reports)
+        model.captureFailed(DeepIDVException.captureFailed("timed out"))
+        model.cancel()
+        assertIs<CustomFaceLivenessModel.State.Failed>(model.state.value)
+        assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CAPTURE_FAILED), reports.kinds())
+    }
+
     @Test fun `a clip is announced as mp4`() = runTest {
         val service = StubCustomFaceLivenessService(lightScript)
         val model = capturing(service, Reports())
@@ -163,8 +191,7 @@ class CustomFaceLivenessModelTest {
         gate.complete(Unit)
         advanceUntilIdle()
         assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CANCELLED), reports.kinds())
-        val state = assertIs<CustomFaceLivenessModel.State.Failed>(model.state.value)
-        assertEquals(DeepIDVException.Kind.CANCELLED, state.error.kind)
+        assertEquals(CustomFaceLivenessModel.State.Cancelled, model.state.value)
     }
 
     @Test fun `cancel while the session is being created reports once and never captures`() = runTest {
@@ -178,7 +205,7 @@ class CustomFaceLivenessModelTest {
         gate.complete(Unit)
         advanceUntilIdle()
         assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CANCELLED), reports.kinds())
-        assertIs<CustomFaceLivenessModel.State.Failed>(model.state.value)
+        assertEquals(CustomFaceLivenessModel.State.Cancelled, model.state.value)
     }
 
     @Test fun `cancel during the upload reports once and never fetches`() = runTest {
@@ -366,6 +393,7 @@ class CustomFaceLivenessModelTest {
         )
         val released = listOf(
             CustomFaceLivenessModel.State.PermissionDenied,
+            CustomFaceLivenessModel.State.Cancelled,
             CustomFaceLivenessModel.State.Finished(FaceLivenessResult(FaceLivenessResult.Status.SUCCEEDED, 90.0, true)),
             CustomFaceLivenessModel.State.Failed(DeepIDVException.network("x")),
         )
