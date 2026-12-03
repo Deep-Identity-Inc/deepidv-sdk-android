@@ -6,8 +6,11 @@ import com.deepidv.CaptureMode
 import com.deepidv.DocumentCamera
 import com.deepidv.DocumentType
 import com.deepidv.FileInput
+import com.deepidv.ui.capture.document.classifier.DocumentClassifying
 import com.deepidv.ui.document.DocumentCaptureFlow
+import com.deepidv.ui.document.documentFlowArguments
 import com.deepidv.ui.selfie.SelfieCaptureFlow
+import kotlinx.coroutines.CoroutineScope
 
 /** What a document capture is asked to photograph, and how. */
 internal data class DocumentCaptureRequest(
@@ -17,6 +20,13 @@ internal data class DocumentCaptureRequest(
     val camera: DocumentCamera,
     /** Whether the framing-tips intro comes before the camera. */
     val showsIntro: Boolean,
+    /**
+     * Builds the document classifier for this capture, in the scope the capture
+     * runs in; `null` (or a `null` answer) captures with the on-device checks only.
+     */
+    val classifier: ((CoroutineScope) -> DocumentClassifying?)? = null,
+    /** The session captures by the classifier's rules (ID capture v2). */
+    val usesClassifierRules: Boolean = false,
 )
 
 /** A photographed document: its front, and its back when one was asked for. */
@@ -49,12 +59,9 @@ internal interface CaptureSurfaces {
 }
 
 /**
- * Today's capture screens.
- *
- * The document surface does not yet take a camera or an intro switch, and has no
- * classifier, so it ignores [DocumentCaptureRequest.camera] and
- * [DocumentCaptureRequest.showsIntro] and never calls `onFrontCaptured` — the
- * step submits without classifier fields until the scanner that has them lands.
+ * The SDK's own capture screens. The document surface honours the request's
+ * camera, intro switch and classifier, and reports every front through
+ * `onFrontCaptured` (with an empty report when there is no classifier).
  */
 internal object DefaultCaptureSurfaces : CaptureSurfaces {
 
@@ -65,14 +72,19 @@ internal object DefaultCaptureSurfaces : CaptureSurfaces {
         onResult: (Result<CapturedDocument>) -> Unit,
         modifier: Modifier,
     ) {
+        val args = documentFlowArguments(request)
         DocumentCaptureFlow(
             documentType = request.documentType,
+            documentCamera = args.camera,
             // Capture only: the images are carried forward as they are, and the
             // step submission is what the server reads them from.
             complete = { front, back, _ -> CapturedDocument(front, back) },
             onResult = onResult,
             modifier = modifier,
             captureMode = request.captureMode,
+            showsIntro = args.showsIntro,
+            classifier = args.classifier,
+            onFrontCaptured = onFrontCaptured,
         )
     }
 

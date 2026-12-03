@@ -24,10 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deepidv.R
 import com.deepidv.ui.components.rememberReduceMotion
 import com.deepidv.ui.theme.DeepIDVTheme
 import kotlin.time.Duration.Companion.milliseconds
@@ -35,9 +37,9 @@ import kotlinx.coroutines.delay
 
 /** The advice pages shown before the camera opens. */
 private val INTRO_PAGES = listOf(
-    "Place your valid ID inside the frame",
-    "Hold your phone steady",
-    "Make sure information is readable",
+    R.string.deepidv_place_your_valid_id_inside_the_frame,
+    R.string.deepidv_hold_your_phone_steady,
+    R.string.deepidv_make_sure_information_is_readable,
 )
 
 /** How long each page stays up before the next one takes over. */
@@ -83,7 +85,7 @@ internal fun DocumentScanIntro(onStart: () -> Unit, modifier: Modifier = Modifie
                 ),
         ) {
             BasicText(
-                text = "Skip",
+                text = stringResource(R.string.deepidv_skip),
                 style = DeepIDVTheme.typography.button(14.sp).copy(
                     color = DeepIDVTheme.colors.grey.s600,
                 ),
@@ -97,7 +99,7 @@ internal fun DocumentScanIntro(onStart: () -> Unit, modifier: Modifier = Modifie
         ) {
             Crossfade(targetState = page, label = "documentScanIntroPage") { current ->
                 BasicText(
-                    text = INTRO_PAGES[current],
+                    text = stringResource(INTRO_PAGES[current]),
                     style = DeepIDVTheme.typography.heading(22.sp).copy(
                         color = DeepIDVTheme.colors.grey.s800,
                         textAlign = TextAlign.Center,
@@ -135,7 +137,7 @@ internal fun DocumentScanIntro(onStart: () -> Unit, modifier: Modifier = Modifie
             contentAlignment = Alignment.Center,
         ) {
             BasicText(
-                text = "Continue",
+                text = stringResource(R.string.deepidv_continue),
                 style = DeepIDVTheme.typography.button(16.sp).copy(
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,

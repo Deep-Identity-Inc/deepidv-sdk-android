@@ -33,7 +33,6 @@ import com.deepidv.ui.capture.image.toColorFrame
 import com.deepidv.ui.capture.retiringSingleThread
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executor
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -80,7 +79,9 @@ internal class CameraXController(
     private val document: DocumentCameraSetup? = null,
 ) : CameraController {
 
-    private val analysisExecutor: Executor = Executors.newSingleThreadExecutor()
+    // Retires when idle, so the thread does not outlive the screen (nothing
+    // ever shuts it down) and a frame landing after stop() is never rejected.
+    private val analysisExecutor: Executor = retiringSingleThread("deepidv-analysis")
 
     // Document still callbacks only copy bytes, but they are kept off the
     // analysis thread, and the thread retires when idle so a callback landing

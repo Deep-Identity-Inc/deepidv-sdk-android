@@ -1,7 +1,7 @@
 package com.deepidv.ui.document
 
+import android.util.Log
 import androidx.activity.compose.BackHandler
-import androidx.camera.core.CameraSelector
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.snap
@@ -38,11 +38,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.deepidv.CaptureMode
 import com.deepidv.DeepIDVException
+import com.deepidv.DocumentCamera
 import com.deepidv.DocumentType
 import com.deepidv.FileInput
 import com.deepidv.R
 import com.deepidv.ui.capture.camerax.CameraPreview
 import com.deepidv.ui.capture.camerax.CameraXController
+import com.deepidv.ui.capture.camerax.DocumentCameraSetup
 import com.deepidv.ui.capture.document.CAPTURED_PHOTO_MAX_SIDE
 import com.deepidv.ui.capture.document.CaptureHelpSheet
 import com.deepidv.ui.capture.document.CaptureOverlay
@@ -56,6 +58,7 @@ import com.deepidv.ui.capture.document.FlipScreen
 import com.deepidv.ui.capture.document.StageHaptics
 import com.deepidv.ui.capture.document.captureAnnouncement
 import com.deepidv.ui.capture.document.captureScreen
+import com.deepidv.ui.capture.document.classifier.DocumentClassifying
 import com.deepidv.ui.capture.document.rememberDecodedPhoto
 import com.deepidv.ui.capture.image.AndroidImageCodec
 import com.deepidv.ui.capture.image.DocumentStillEncoder
@@ -70,35 +73,101 @@ import com.deepidv.ui.components.kit.CameraPermissionScreen
 import com.deepidv.ui.components.rememberReduceMotion
 import com.deepidv.ui.localization.resolve
 import com.deepidv.ui.theme.DeepIDVThemeProvider
+import com.deepidv.ui.workflow.steps.DocumentCaptureRequest
+import com.deepidv.ui.workflow.steps.FrontCaptureReport
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
 /** How long one capture screen takes to cross-fade into the next (iOS 0.35 s ease-in-out). */
 private const val SCREEN_FADE_MILLIS = 350
 
+private const val LOG_TAG = "DeepIDV"
+
 /**
- * Advice, then the camera, then whatever the caller wants done with the images.
+ * How a capture surface plugs the document classifier in: [makeClassifier]
+ * builds it in the scope the capture runs in (`null` for none, e.g. once the
+ * session's classifier is known to be unavailable), and [usesClassifierRules]
+ * says whether the session captures by its rules (ID capture v2).
+ */
+internal class CaptureClassifierHookup(
+    val makeClassifier: (CoroutineScope) -> DocumentClassifying?,
+    val usesClassifierRules: Boolean,
+)
+
+/** What [DocumentCaptureFlow] is given for one capture request. */
+internal data class DocumentFlowArguments(
+    val camera: DocumentCamera,
+    val showsIntro: Boolean,
+    /** `null` when the request has no classifier: the on-device checks only. */
+    val classifier: CaptureClassifierHookup?,
+)
+
+/** The flow's camera, intro switch and classifier for [request]. */
+internal fun documentFlowArguments(request: DocumentCaptureRequest): DocumentFlowArguments =
+    DocumentFlowArguments(
+        camera = request.camera,
+        showsIntro = request.showsIntro,
+        classifier = request.classifier?.let { make ->
+            CaptureClassifierHookup(make, request.usesClassifierRules)
+        },
+    )
+
+/**
+ * The classifier [hookup] builds in [scope], or `null` when there is none or it
+ * cannot be built (a detect client refusing a blank session id, say): the
+ * capture then runs on the on-device checks alone rather than failing.
+ */
+internal fun buildClassifier(hookup: CaptureClassifierHookup?, scope: CoroutineScope): DocumentClassifying? {
+    if (hookup == null) return null
+    return try {
+        hookup.makeClassifier(scope)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(LOG_TAG, "Document classifier unavailable; capturing on-device only.", e)
+        null
+    }
+}
+
+/**
+ * Advice (when asked for), then the camera, then whatever the caller wants
+ * done with the images.
  *
  * The generic parameter is what makes one capture screen serve two products: the
  * standalone scanner turns the images into an OCR result, while the guided flow
  * takes them raw and verifies them later against a selfie. Neither variation
  * reaches the state machine.
  *
+ * @param documentCamera the camera the document is photographed with; the
+ *   other one opens when the device lacks it.
  * @param complete turns the captured images into the caller's result. Runs after
  *   the last side is taken, with the processing takeover already on screen.
  * @param onResult invoked once, with the result or the reason there is not one.
+ * @param showsIntro whether the advice carousel comes first; without it the
+ *   camera opens straight away.
+ * @param classifier the document classifier for this capture, or `null` for the
+ *   on-device checks only. Built once, when the camera opens.
+ * @param onFrontCaptured told about every front photo, with what the classifier
+ *   made of it (an empty report without one).
  */
 @Composable
 internal fun <Output> DocumentCaptureFlow(
     documentType: DocumentType,
+    documentCamera: DocumentCamera,
     complete: suspend (front: FileInput, back: FileInput?, type: DocumentType) -> Output,
     onResult: (Result<Output>) -> Unit,
     modifier: Modifier = Modifier,
     captureMode: CaptureMode? = null,
+    showsIntro: Boolean = false,
+    classifier: CaptureClassifierHookup? = null,
+    onFrontCaptured: (FrontCaptureReport) -> Unit = {},
 ) {
-    // The camera stays shut until the advice has been seen: opening it behind an
-    // overlay would burn through the auto-capture timeout on frames nobody was
-    // looking at, and offer a manual shutter before the person had aimed.
-    var started by remember { mutableStateOf(false) }
+    // With the intro, the camera stays shut until the advice has been seen:
+    // opening it behind an overlay would burn through the auto-capture timeout
+    // on frames nobody was looking at, and offer a manual shutter before the
+    // person had aimed. Without it, the camera opens at once (iOS).
+    var started by remember { mutableStateOf(!showsIntro) }
     // Backing out of the intro is as much a cancellation as backing out of the
     // camera, and it is reported once: after that, back belongs to the host.
     var cancelledAtIntro by remember { mutableStateOf(false) }
@@ -118,7 +187,10 @@ internal fun <Output> DocumentCaptureFlow(
         } else {
             DocumentCaptureStage(
                 documentType = documentType,
+                documentCamera = documentCamera,
                 captureMode = captureMode,
+                classifier = classifier,
+                onFrontCaptured = onFrontCaptured,
                 complete = complete,
                 onResult = onResult,
                 modifier = modifier,
@@ -130,12 +202,15 @@ internal fun <Output> DocumentCaptureFlow(
 /**
  * The live half of the flow, and the one place the concrete camera stack is
  * named. Everything below this takes an interface, so replacing the evaluator or
- * the camera is a change to these five lines.
+ * the camera is a change to these few lines.
  */
 @Composable
 private fun <Output> DocumentCaptureStage(
     documentType: DocumentType,
+    documentCamera: DocumentCamera,
     captureMode: CaptureMode?,
+    classifier: CaptureClassifierHookup?,
+    onFrontCaptured: (FrontCaptureReport) -> Unit,
     complete: suspend (front: FileInput, back: FileInput?, type: DocumentType) -> Output,
     onResult: (Result<Output>) -> Unit,
     modifier: Modifier,
@@ -150,6 +225,7 @@ private fun <Output> DocumentCaptureStage(
     // over a stale callback if the host passes a new lambda on the way through.
     val latestComplete by rememberUpdatedState(complete)
     val latestOnResult by rememberUpdatedState(onResult)
+    val latestOnFrontCaptured by rememberUpdatedState(onFrontCaptured)
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widthPx = constraints.maxWidth.toFloat()
@@ -165,7 +241,7 @@ private fun <Output> DocumentCaptureStage(
             )
         }
         val controller = remember {
-            CameraXController(context, lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA)
+            CameraXController(context, lifecycleOwner, document = DocumentCameraSetup(documentCamera))
         }
         val model = remember {
             DocumentCaptureModel(
@@ -175,6 +251,11 @@ private fun <Output> DocumentCaptureStage(
                 evaluator = DetectorDocumentEvaluator(),
                 encoder = DocumentStillEncoder(AndroidImageCodec()),
                 authorizer = authorizer,
+                // Confined to the model's scope, as the model is; the model stops
+                // it when the capture ends or the screen goes away.
+                classifier = buildClassifier(classifier, scope),
+                usesClassifierRules = classifier?.usesClassifierRules == true,
+                onFrontCaptured = { report -> latestOnFrontCaptured(report) },
                 scope = scope,
                 // The edge scan and the photo's crop are real work; they run off
                 // the UI thread and only the results come back to it.

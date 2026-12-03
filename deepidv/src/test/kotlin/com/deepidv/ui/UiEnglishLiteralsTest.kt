@@ -21,10 +21,8 @@ class UiEnglishLiteralsTest {
      * Shrink this as phases land; never grow it.
      */
     private val allowList: Map<String, Int> = mapOf(
-        // Phase 5 (document): picker, intro, overlays and CaptureChrome.
+        // Phase 5 (document): picker and CaptureChrome.
         "capture/CaptureChrome.kt" to 1, // "$label captured"
-        "document/DocumentCaptureFlow.kt" to 1, // cancel message
-        "document/DocumentScanIntro.kt" to 5, // tips, "Skip", "Continue"
         "document/DocumentTypePicker.kt" to 6, // document names, heading, "Continue"
 
         // Phases 4/5 (capture stack): exception messages, not drawn on screen.
@@ -46,6 +44,7 @@ class UiEnglishLiteralsTest {
         "workflow/steps/IdVerificationStepModel.kt" to 5, // cancel and failure messages
         "workflow/steps/CustomFaceLivenessStepModel.kt" to 3, // iOS-verbatim cancel, failure and missing-step messages
         "capture/image/DocumentStillEncoder.kt" to 2, // iOS-verbatim no-image-data and encode-failure messages
+        "document/DocumentCaptureFlow.kt" to 2, // iOS-verbatim cancel message and the classifier-unavailable Logcat line
         "capture/camerax/CameraXController.kt" to 6, // start/open/capture failure messages and two Logcat lines
 
         // Permanent: not user-facing.
