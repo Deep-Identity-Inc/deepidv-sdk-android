@@ -15,6 +15,9 @@ internal class FakeClipEncoder(
         private set
     var finishCount = 0
         private set
+
+    /** Runs inside [finish], before it returns, to script something arriving mid-finish. */
+    var onFinish: (() -> Unit)? = null
     private var encodeCalls = 0
 
     override fun encode(frame: ColorFrame, presentationTimeUs: Long) {
@@ -27,6 +30,7 @@ internal class FakeClipEncoder(
     override fun finish(): ByteArray? {
         check(!released) { "finish after release" }
         finishCount++
+        onFinish?.invoke()
         return result
     }
 

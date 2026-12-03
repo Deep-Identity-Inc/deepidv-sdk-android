@@ -71,8 +71,12 @@ internal class LivenessClipRecorder(
                     try {
                         while (true) encodeOne(nextQueued() ?: break)
                         val active = encoder
-                        if (active == null || disabled || encodedCount == 0 || isCancelled()) null
-                        else active.finish()
+                        if (active == null || disabled || encodedCount == 0 || isCancelled()) {
+                            null
+                        } else {
+                            // A cancel that arrives while the encoder finishes still discards the clip.
+                            active.finish().takeUnless { isCancelled() }
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -83,26 +87,25 @@ internal class LivenessClipRecorder(
                 }
             }
         } catch (e: CancellationException) {
+            // The caller gave up: cancel() hands the release to the dispatcher, never this thread.
             cancel()
             throw e
         }
     }
 
-    /** Discards the clip and releases the encoder. Never blocks; idempotent. */
+    /**
+     * Discards the clip. Idempotent, never blocks, and safe on the main thread:
+     * only the state flip happens on the caller's thread. Releasing the encoder
+     * (codec, muxer, temp file) is handed to [dispatcher]; if a drain or
+     * [finish] holds the encoder, it releases on its way out instead.
+     */
     fun cancel() {
         synchronized(lock) {
             closed = true
             cancelled = true
             queue.clear()
         }
-        // Whoever holds the encoder releases it on the way out when it is busy.
-        if (encoding.tryLock()) {
-            try {
-                releaseEncoder()
-            } finally {
-                encoding.unlock()
-            }
-        }
+        scope.launch { encoding.withLock { releaseEncoder() } }
     }
 
     private suspend fun backgroundDrain() {

@@ -50,6 +50,9 @@ internal class MediaCodecClipEncoder private constructor(
         }
         // An encoder that is still busy drops this frame rather than the clip.
         if (index < 0) return
+        // Read the capacity before taking the image (which invalidates the buffer view), so an
+        // encoder with padded strides is told the whole padded frame holds data.
+        val inputSize = codec.getInputBuffer(index)?.capacity() ?: Nv21.size(width, height)
         val image = checkNotNull(codec.getInputImage(index))
         val planes = image.planes
         Nv21.writeToYuv420(
@@ -58,7 +61,7 @@ internal class MediaCodecClipEncoder private constructor(
             planes[1].buffer, planes[1].rowStride, planes[1].pixelStride,
             planes[2].buffer, planes[2].rowStride, planes[2].pixelStride,
         )
-        codec.queueInputBuffer(index, 0, Nv21.size(width, height), presentationTimeUs, 0)
+        codec.queueInputBuffer(index, 0, inputSize, presentationTimeUs, 0)
         lastPresentationTimeUs = presentationTimeUs
         drain(endOfStream = false)
     }

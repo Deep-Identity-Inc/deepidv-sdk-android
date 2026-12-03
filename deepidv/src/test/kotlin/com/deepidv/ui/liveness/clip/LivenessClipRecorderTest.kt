@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -134,8 +135,38 @@ class LivenessClipRecorderTest {
         recorder.cancel()
 
         assertNull(recorder.finish())
+        testScheduler.advanceUntilIdle()
         assertTrue(factory.encoder!!.released)
         assertEquals(0, factory.encoder.finishCount)
+    }
+
+    @Test
+    fun `cancel releases the encoder on the recorder's dispatcher, not the caller's thread`() = runTest {
+        val factory = FakeClipEncoderFactory()
+        val recorder = recorder(factory)
+
+        recorder.append(frame(0))
+        testScheduler.runCurrent()
+        recorder.cancel()
+
+        assertFalse(factory.encoder!!.released)
+        testScheduler.runCurrent()
+        assertTrue(factory.encoder.released)
+    }
+
+    @Test
+    fun `a cancel that lands during finish discards the clip`() = runTest {
+        val encoder = FakeClipEncoder()
+        val factory = FakeClipEncoderFactory(encoder)
+        val recorder = recorder(factory)
+        encoder.onFinish = recorder::cancel
+
+        recorder.append(frame(0))
+
+        assertNull(recorder.finish())
+        testScheduler.advanceUntilIdle()
+        assertTrue(encoder.released)
+        assertEquals(1, encoder.finishCount)
     }
 
     @Test
