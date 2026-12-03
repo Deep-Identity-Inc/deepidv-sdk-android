@@ -15,10 +15,12 @@ import com.deepidv.ui.capture.permission.CameraAuthorizer
 import com.deepidv.ui.capture.stubEncoder
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -49,16 +51,20 @@ class SelfieCaptureModelTest {
         recorder: ResultRecorder,
         encoder: StillEncoder = stubEncoder,
         authorizer: CameraAuthorizer = AlwaysAuthorizedCamera,
+        // No freeze by default, as in the iOS suite: the photo is reported as soon as it is encoded.
+        tunables: SelfieCaptureTunables = SelfieCaptureTunables(capturedDisplay = Duration.ZERO),
     ) = SelfieCaptureModel(
         controller = controller,
         evaluator = SyntheticFaceEvaluator(),
         encoder = encoder,
         authorizer = authorizer,
+        tunables = tunables,
         timeSource = testScheduler.timeSource,
         scope = this,
         onResult = recorder.record,
     )
 
+    // iOS: aWellFramedFaceAutoCapturesAndReturnsAFileInput
     @Test
     fun `a steady face is captured on its own`() = runTest {
         val recorder = ResultRecorder()
@@ -72,6 +78,7 @@ class SelfieCaptureModelTest {
         assertTrue(controller.stopped)
     }
 
+    // iOS: autoCaptureHoldsOffDuringTheWarmupPeriod
     @Test
     fun `the warm-up holds auto-capture back even on a good frame`() = runTest {
         val recorder = ResultRecorder()
@@ -88,6 +95,7 @@ class SelfieCaptureModelTest {
         assertEquals(SelfieGuidance.HOLD_STEADY, model.state.value.guidance)
     }
 
+    // iOS: manualCaptureIsNotDelayedByTheWarmupPeriod
     @Test
     fun `an explicit press is not held back by the warm-up`() = runTest {
         val recorder = ResultRecorder()
@@ -124,6 +132,7 @@ class SelfieCaptureModelTest {
         assertNotNull(recorder.result?.getOrNull())
     }
 
+    // iOS: noFramingLockBeforeStreamEndsFailsAsCaptureFailed
     @Test
     fun `a camera that stops before anything is captured is a failure`() = runTest {
         val recorder = ResultRecorder()
@@ -142,6 +151,7 @@ class SelfieCaptureModelTest {
         )
     }
 
+    // iOS: aFailedSelfieEncodeSurfacesCaptureFailed
     @Test
     fun `a selfie that will not encode is a failure`() = runTest {
         val recorder = ResultRecorder()
@@ -157,6 +167,7 @@ class SelfieCaptureModelTest {
         assertEquals("Unable to process the selfie.", recorder.error().message)
     }
 
+    // iOS: deniedCameraPermissionSurfacesTypedError
     @Test
     fun `refused camera access never opens the camera`() = runTest {
         val recorder = ResultRecorder()
@@ -176,6 +187,7 @@ class SelfieCaptureModelTest {
         assertTrue(!controller.started)
     }
 
+    // iOS: cancelSurfacesCancelled
     @Test
     fun `cancelling ends the capture once and for good`() = runTest {
         val recorder = ResultRecorder()
@@ -211,5 +223,100 @@ class SelfieCaptureModelTest {
         assertTrue(model.state.value.permissionDenied)
         assertTrue(model.state.value.finished)
         assertTrue(!controller.started)
+    }
+
+    // iOS: manualShutterCapturesWhenFramingNeverLocks
+    @Test
+    fun `a press captures even when framing never locks`() = runTest {
+        val recorder = ResultRecorder()
+        // Never a usable face, so only the press can capture.
+        val model = model(
+            controller = FakeCameraController.ofFaces(List(6) { noFace }),
+            recorder = recorder,
+        )
+
+        model.triggerManualCapture()
+        model.run()
+        advanceUntilIdle()
+
+        assertIs<FileInput.Bytes>(recorder.result?.getOrNull())
+    }
+
+    @Test
+    fun `the photo is held in the oval before it is reported`() = runTest {
+        val recorder = ResultRecorder()
+        val controller = FakeCameraController.ofFaces(List(200) { noFace })
+        var decoded: FileInput? = null
+        val model = SelfieCaptureModel(
+            controller = controller,
+            evaluator = SyntheticFaceEvaluator(),
+            encoder = stubEncoder,
+            tunables = SelfieCaptureTunables(capturedDisplay = 900.milliseconds),
+            timeSource = testScheduler.timeSource,
+            scope = this,
+            previewDecoder = { image -> decoded = image; null },
+            onResult = recorder.record,
+        )
+
+        model.run()
+        // Past the timeout, so the manual shutter is showing when the press lands.
+        advanceTimeBy(8_100.milliseconds)
+        assertTrue(model.state.value.manualShutterVisible)
+        model.triggerManualCapture()
+        advanceTimeBy(200.milliseconds)
+
+        val frozen = model.state.value
+        assertTrue(frozen.captured)
+        assertNull(frozen.guidance)
+        assertFalse(frozen.manualShutterVisible)
+        assertFalse(frozen.finished)
+        assertIs<FileInput.Bytes>(decoded)
+        assertEquals(0, recorder.count)
+
+        advanceTimeBy(900.milliseconds)
+
+        assertEquals(1, recorder.count)
+        assertIs<FileInput.Bytes>(recorder.result?.getOrNull())
+        assertTrue(model.state.value.finished)
+    }
+
+    @Test
+    fun `cancelling during the freeze reports cancelled, not the photo`() = runTest {
+        val recorder = ResultRecorder()
+        val model = model(
+            controller = FakeCameraController.ofFaces(List(200) { noFace }),
+            recorder = recorder,
+            tunables = SelfieCaptureTunables(capturedDisplay = 900.milliseconds),
+        )
+
+        model.triggerManualCapture()
+        model.run()
+        advanceTimeBy(200.milliseconds)
+        assertTrue(model.state.value.captured)
+
+        model.cancel()
+        advanceUntilIdle()
+
+        assertEquals(1, recorder.count)
+        assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
+    }
+
+    @Test
+    fun `no freeze when the display time is zero`() = runTest {
+        val recorder = ResultRecorder()
+        val model = model(
+            controller = FakeCameraController.ofFaces(List(200) { noFace }),
+            recorder = recorder,
+        )
+
+        model.triggerManualCapture()
+        model.run()
+        // One frame in: the photo is out at once, never frozen.
+        advanceTimeBy(200.milliseconds)
+
+        assertEquals(1, recorder.count)
+        assertIs<FileInput.Bytes>(recorder.result?.getOrNull())
+        assertFalse(model.state.value.captured)
+        assertNull(model.state.value.capturedImage)
     }
 }

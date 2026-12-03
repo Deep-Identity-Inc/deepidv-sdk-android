@@ -7,7 +7,7 @@ import com.deepidv.DocumentCamera
 import com.deepidv.DocumentType
 import com.deepidv.FileInput
 import com.deepidv.ui.document.DocumentCaptureFlow
-import com.deepidv.ui.selfie.SelfieCaptureScreen
+import com.deepidv.ui.selfie.SelfieCaptureFlow
 
 /** What a document capture is asked to photograph, and how. */
 internal data class DocumentCaptureRequest(
@@ -78,6 +78,6 @@ internal object DefaultCaptureSurfaces : CaptureSurfaces {
 
     @Composable
     override fun Selfie(faceFrontPhotoOnly: Boolean, onResult: (Result<FileInput>) -> Unit, modifier: Modifier) {
-        SelfieCaptureScreen(onResult = onResult, modifier = modifier)
+        SelfieCaptureFlow(onResult, modifier, faceFrontPhotoOnly)
     }
 }
