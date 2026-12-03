@@ -3,6 +3,7 @@
 package com.deepidv
 
 import com.deepidv.internal.http.Echo
+import com.deepidv.internal.http.HttpMethod
 import com.deepidv.internal.http.HttpTransportStub
 import com.deepidv.internal.services.workflow.createSessionBody
 import com.deepidv.internal.services.workflow.executionStateBody
@@ -141,6 +142,23 @@ class DeepIDVClientTest {
 
         assertEquals(0, state.currentStep)
         assertTrue(transport.onlyRequest.url.endsWith("/v1/sessions/sess-1/workflow"))
+    }
+
+    @Test
+    fun `resumeWorkflowSession on a never-started session only reads its state`() = runTest {
+        val transport = HttpTransportStub().enqueue(
+            200,
+            resumeStateBody(status = "PENDING", progress = "PENDING"),
+        )
+        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
+
+        val state = client.resumeWorkflowSession("sess-1")
+
+        assertEquals(SessionStatus.PENDING, state.status)
+        assertEquals(1, transport.callCount)
+        assertEquals(HttpMethod.GET, transport.onlyRequest.method)
+        assertTrue(transport.onlyRequest.url.endsWith("/v1/sessions/sess-1/workflow"))
+        assertTrue(transport.requests.none { it.url.endsWith("/workflow/start") })
     }
 
     @Test

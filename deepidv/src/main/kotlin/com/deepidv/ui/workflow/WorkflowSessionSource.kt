@@ -6,8 +6,8 @@ import com.deepidv.WorkflowUser
 
 /**
  * Where a workflow run comes from. [Create] opens a session; [Existing] runs one
- * your backend created that has not started; [Resume] continues a started one
- * from its current step.
+ * your backend created that has not started; [Resume] continues any session
+ * that isn't finished, started or not, from its current step.
  *
  * ```kotlin
  * DeepIDVWorkflowScreen(
@@ -46,10 +46,11 @@ sealed interface WorkflowSessionSource {
     data class Existing(val sessionId: String) : WorkflowSessionSource
 
     /**
-     * Continues a session that was already started, from its current step. A
-     * finished session shows the entry error screen and reports
-     * `DeepIDVException.Kind.CONFLICT` with `ApiErrorCode.SESSION_TERMINAL`
-     * when that screen is closed or backed out of.
+     * Continues a session that isn't finished, whether or not it was started,
+     * from its current step. A finished session shows the entry error screen
+     * and reports `DeepIDVException.Kind.CONFLICT` with
+     * `ApiErrorCode.SESSION_TERMINAL` when that screen is closed or backed out
+     * of.
      *
      * @param sessionId the session to continue.
      */

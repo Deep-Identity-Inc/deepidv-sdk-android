@@ -53,10 +53,10 @@ import com.deepidv.ui.workflow.steps.DefaultCaptureSurfaces
  * [source] says where the run comes from: a session this screen opens
  * ([WorkflowSessionSource.Create]), one your backend created and has not
  * started ([WorkflowSessionSource.Existing] — a session already started or
- * finished fails with `CONFLICT`), or a started one continued from its current
- * step ([WorkflowSessionSource.Resume] — a finished session shows the entry
- * error screen and reports `CONFLICT` with `ApiErrorCode.SESSION_TERMINAL`
- * when that screen is closed or backed out of).
+ * finished fails with `CONFLICT`), or any unfinished one, started or not,
+ * continued from its current step ([WorkflowSessionSource.Resume] — a finished
+ * session shows the entry error screen and reports `CONFLICT` with
+ * `ApiErrorCode.SESSION_TERMINAL` when that screen is closed or backed out of).
  *
  * [onResult] fires exactly once. A run whose attempt budget was spent is a
  * **success** carrying a `FAILED` session status, not a failure — the workflow
