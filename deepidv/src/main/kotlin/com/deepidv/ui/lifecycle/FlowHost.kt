@@ -27,16 +27,24 @@ import java.util.UUID
  * death is **not** auto-resumed: the host is rebuilt empty and the screen
  * starts a fresh run from the source it was given.
  *
- * When the host is cleared — its screen left composition for good —
- * [cancelOnClear] runs, and the step models' work is cancelled with
- * [viewModelScope].
+ * When the host is cleared — its owner's store was cleared — [cancelOnClear]
+ * runs, and the step models' work is cancelled with [viewModelScope]. A screen
+ * removed while its owner lives on (hidden in an `if`, swapped without
+ * Navigation) is not cleared: [BindFlowLifecycle] cancels the run and drops the
+ * step models itself.
  */
 internal class FlowHost : ViewModel() {
 
     /** Per-step models, so a rotation mid-step resumes the same step. */
     val stepModels: StepModelStore = StepModelStore(viewModelScope)
 
-    /** Cancels the run; invoked from [onCleared]. */
+    /**
+     * Cancels the run; invoked from [onCleared].
+     *
+     * Contract: it must deliver the run's result synchronously (no launched
+     * coroutine) — [viewModelScope] is already cancelled when it runs, so
+     * work launched there never starts.
+     */
     var cancelOnClear: (() -> Unit)? = null
 
     private val retained = HashMap<String, Any>()
@@ -96,13 +104,15 @@ internal class StepModelStore(private val parent: CoroutineScope) {
  *
  * A result produced while no callback is attached (between a rotation's
  * dispose and the new composition's attach) is buffered and handed to the
- * next [attach], once.
+ * next [attach], once. A run has one result: every [deliver] after the first
+ * is ignored.
  */
 internal class ResultSink<T> {
 
     private val lock = Any()
     private var target: ((Result<T>) -> Unit)? = null
     private var pending: Result<T>? = null
+    private var delivered = false
 
     /** Targets [target]; a buffered result is delivered to it, then cleared. */
     fun attach(target: (Result<T>) -> Unit) {
@@ -117,9 +127,11 @@ internal class ResultSink<T> {
         synchronized(lock) { target = null }
     }
 
-    /** Delivers to the attached target, or buffers until one attaches. */
+    /** Delivers the first result to the attached target, or buffers it until one attaches. */
     fun deliver(result: Result<T>) {
         val current = synchronized(lock) {
+            if (delivered) return
+            delivered = true
             target.also { if (it == null) pending = result }
         }
         current?.invoke(result)
@@ -150,14 +162,38 @@ internal fun rememberFlowHost(): FlowHost {
 }
 
 /**
- * Routes [sink]'s result to the latest [onResult], and cancels the run when
- * the screen leaves composition for any reason other than a configuration
- * change. Cancel runs before detach, so the cancellation's result reaches this
- * composition's callback.
+ * Leaving composition. On a configuration change the run and its step models
+ * are kept. Otherwise [cancel] runs first, while [sink] is still attached so its
+ * result reaches the leaving composition's callback, and then [stepModels] are
+ * dropped so no step work (an upload, a submit) outlives the cancelled run. The
+ * sink is detached last either way.
+ */
+internal fun disposeFlow(
+    isChangingConfigurations: Boolean?,
+    cancel: () -> Unit,
+    stepModels: StepModelStore,
+    sink: ResultSink<*>,
+) {
+    if (shouldCancelOnDispose(isChangingConfigurations)) {
+        cancel()
+        stepModels.retainOnly(null)
+    }
+    sink.detach()
+}
+
+/**
+ * Routes [sink]'s result to the latest [onResult], and on leaving composition
+ * for any reason other than a configuration change cancels the run and drops
+ * its [stepModels] (see [disposeFlow]).
+ *
+ * Contract: [cancel] must deliver the run's result to [sink] synchronously (no
+ * launched coroutine) — the sink is detached right after it returns, and when
+ * the owner is being cleared the host's `viewModelScope` is already cancelled.
  */
 @Composable
 internal fun <T> BindFlowLifecycle(
     sink: ResultSink<T>,
+    stepModels: StepModelStore,
     onResult: (Result<T>) -> Unit,
     cancel: () -> Unit,
 ) {
@@ -167,8 +203,7 @@ internal fun <T> BindFlowLifecycle(
     DisposableEffect(sink) {
         sink.attach { latestOnResult(it) }
         onDispose {
-            if (shouldCancelOnDispose(activity?.isChangingConfigurations)) latestCancel()
-            sink.detach()
+            disposeFlow(activity?.isChangingConfigurations, latestCancel, stepModels, sink)
         }
     }
 }

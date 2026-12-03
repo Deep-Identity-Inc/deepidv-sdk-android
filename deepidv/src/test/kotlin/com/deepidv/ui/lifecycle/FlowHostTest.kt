@@ -82,4 +82,61 @@ class FlowHostTest {
         assertEquals(1, cancels)
         assertFalse(stepScope!!.isActive)
     }
+
+    @Test fun `a second result is ignored, attached or buffered`() {
+        val buffered = ResultSink<Int>()
+        val got = mutableListOf<Int>()
+        buffered.deliver(Result.success(1))
+        buffered.deliver(Result.success(2))
+        buffered.attach { got += it.getOrThrow() }
+        buffered.deliver(Result.success(3))
+        assertEquals(listOf(1), got)
+
+        val attached = ResultSink<Int>()
+        val live = mutableListOf<Int>()
+        attached.attach { live += it.getOrThrow() }
+        attached.deliver(Result.success(1))
+        attached.deliver(Result.success(2))
+        attached.detach()
+        attached.attach { live += it.getOrThrow() }
+        assertEquals(listOf(1), live)
+    }
+
+    @Test fun `leaving for good cancels the run, then drops its step models, then detaches`() = runTest {
+        val store = StepModelStore(backgroundScope)
+        val sink = ResultSink<Int>()
+        val events = mutableListOf<String>()
+        var stepScope: CoroutineScope? = null
+        store.obtain("s") { stepScope = it; Any() }
+        sink.attach { events += "result" }
+        disposeFlow(
+            isChangingConfigurations = false,
+            cancel = {
+                events += "cancel"
+                assertTrue(stepScope!!.isActive, "step models are dropped after cancel")
+                sink.deliver(Result.success(0))
+            },
+            stepModels = store,
+            sink = sink,
+        )
+        assertEquals(listOf("cancel", "result"), events)
+        assertFalse(stepScope!!.isActive)
+        assertEquals("rebuilt", store.obtain<Any>("s") { "rebuilt" }, "the dropped step is built afresh")
+    }
+
+    @Test fun `a configuration change neither cancels nor drops step models`() = runTest {
+        val store = StepModelStore(backgroundScope)
+        val sink = ResultSink<Int>()
+        var cancels = 0
+        var stepScope: CoroutineScope? = null
+        val model = store.obtain("s") { stepScope = it; Any() }
+        disposeFlow(isChangingConfigurations = true, cancel = { cancels++ }, stepModels = store, sink = sink)
+        assertEquals(0, cancels)
+        assertTrue(stepScope!!.isActive)
+        assertSame(model, store.obtain<Any>("s") { error("rebuilt") })
+        val got = mutableListOf<Int>()
+        sink.deliver(Result.success(5))
+        sink.attach { got += it.getOrThrow() }
+        assertEquals(listOf(5), got, "the sink was detached, so the result was buffered")
+    }
 }
