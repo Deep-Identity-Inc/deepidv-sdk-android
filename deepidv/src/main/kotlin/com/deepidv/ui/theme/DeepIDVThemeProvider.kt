@@ -11,11 +11,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 // composition, so there is nothing to gain from tracking reads — and plenty to
 // lose in recomposition scope bookkeeping on every screen.
 
-/** The active design tokens: the brand with the host's appearance laid over it. */
-internal val LocalDeepIDVThemeValues = staticCompositionLocalOf { DeepIDVThemeValues.Brand }
+/**
+ * The active design tokens: the brand with the host's appearance laid over it.
+ * `null` outside an SDK root; [DeepIDVTheme] then derives them from the host's
+ * appearance (see [themeValuesOrHost]).
+ */
+internal val LocalDeepIDVThemeValues: ProvidableCompositionLocal<DeepIDVThemeValues?> =
+    staticCompositionLocalOf { null }
 
-/** Whether the nearest SDK root draws dark. */
-internal val LocalDeepIDVDark: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { false }
+/** Whether the nearest SDK root draws dark; `null` outside an SDK root (see [darkOrHost]). */
+internal val LocalDeepIDVDark: ProvidableCompositionLocal<Boolean?> = staticCompositionLocalOf { null }
 
 /** Whether an enclosing SDK root forced dark (a camera screen); nested roots stay dark. */
 internal val LocalDeepIDVForcedDark: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { false }
@@ -36,6 +41,27 @@ internal fun resolveDark(
     scheme == DeepIDVColorScheme.LIGHT -> false
     else -> systemDark
 }
+
+/**
+ * The tokens an SDK root [provided], or, outside any root, the brand with the
+ * host's [appearance] laid over it, exactly as a root would compute them.
+ */
+internal fun themeValuesOrHost(
+    provided: DeepIDVThemeValues?,
+    appearance: DeepIDVAppearance,
+): DeepIDVThemeValues = provided ?: DeepIDVThemeValues.Brand.applying(appearance)
+
+/**
+ * The dark flag an SDK root [provided], or, outside any root, the host's
+ * [scheme] then [systemDark], as an un-forced root would resolve it.
+ */
+internal fun darkOrHost(provided: Boolean?, scheme: DeepIDVColorScheme?, systemDark: Boolean): Boolean =
+    provided ?: resolveDark(
+        forceDark = false,
+        inheritedForcedDark = false,
+        scheme = scheme,
+        systemDark = systemDark,
+    )
 
 /**
  * Installs the deepidv tokens for [content]: the brand with the host's
