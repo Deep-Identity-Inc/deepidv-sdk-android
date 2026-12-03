@@ -49,6 +49,7 @@ class UiEnglishLiteralsTest {
         "workflow/steps/CustomFaceLivenessStepModel.kt" to 3, // iOS-verbatim cancel, failure and missing-step messages
 
         // Permanent: not user-facing.
+        "document/DocumentNames.kt" to 94, // English class names that key the generated string resources
         "components/icons/DeepIDVIcons.kt" to 8, // one-word ImageVector debug names
         "localization/LocalizedDeepIDVContent.kt" to 3, // stripped-locale sentinel (T3) and the log message
     )
