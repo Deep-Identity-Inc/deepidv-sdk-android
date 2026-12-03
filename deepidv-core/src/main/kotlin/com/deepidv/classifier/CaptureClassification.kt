@@ -22,6 +22,19 @@ enum class CaptureTrust(val wireValue: String) {
     STRONG_VOTE("strong_vote"),
     MARGIN_VOTE("margin_vote"),
     WEAK_VOTE("weak_vote"),
+    ;
+
+    companion object {
+        /** The classifier's own type is trusted as [API]; a vote by its strength. */
+        fun of(source: TypeSource, strength: TypeStrength): CaptureTrust = when (source) {
+            TypeSource.API -> API
+            TypeSource.VOTE -> when (strength) {
+                TypeStrength.STRONG -> STRONG_VOTE
+                TypeStrength.MARGIN -> MARGIN_VOTE
+                TypeStrength.WEAK -> WEAK_VOTE
+            }
+        }
+    }
 }
 
 /** How the photo was taken. */
@@ -59,6 +72,56 @@ data class FrameDiagnostic(
             if (value == null || !value.isFinite()) return null
             return (value * 1000).roundToLong() / 1000.0
         }
+    }
+}
+
+/**
+ * The frames judged in one camera run, keeping the last
+ * [TierCaptureClassification.FRAME_LOG_CAPACITY]. A retake or the next side starts
+ * a new log.
+ */
+@InternalDeepIDVApi
+class FrameLog(val startedAt: Double) {
+    private val log = mutableListOf<FrameDiagnostic>()
+
+    val frames: List<FrameDiagnostic> get() = log.toList()
+
+    /** Logs an answered frame. A failed call is not a judged frame. */
+    fun add(decision: ScanDecision, now: Double, rotation: Int, area: Double? = null, edge: Double? = null) {
+        if (decision.key == ScanDecision.Key.ERROR) return
+        append(decision.answer, now, rotation, area, edge, decision.key.diagnosticName)
+    }
+
+    /** Logs an answered upside-down probe. */
+    fun addProbe(outcome: DetectOutcome, now: Double, rotation: Int) {
+        val answer = outcome.answer ?: return
+        append(answer, now, rotation, null, null, FrameDiagnostic.PROBE_DECISION)
+    }
+
+    private fun append(
+        answer: DetectAnswer?,
+        now: Double,
+        rotation: Int,
+        area: Double?,
+        edge: Double?,
+        decision: String,
+    ) {
+        val top3 = answer?.documentType?.top3 ?: emptyList()
+        val first = top3.firstOrNull()
+        val second = if (top3.size > 1) top3[1].confidence else 0.0
+        log.add(
+            FrameDiagnostic(
+                t = maxOf(0L, ((now - startedAt) * 1000).roundToLong()).toInt(),
+                rot = rotation,
+                top1 = first?.id,
+                conf = FrameDiagnostic.round3(first?.confidence),
+                margin = first?.let { FrameDiagnostic.round3(it.confidence - second) },
+                area = FrameDiagnostic.round3(area),
+                edge = FrameDiagnostic.round3(edge),
+                decision = decision,
+            ),
+        )
+        while (log.size > TierCaptureClassification.FRAME_LOG_CAPACITY) log.removeAt(0)
     }
 }
 
@@ -108,6 +171,23 @@ data class TierCaptureClassification(
             modelVersion = modelVersion,
             captureRotation = captureRotation,
             frames = frames.takeLast(FRAME_LOG_CAPACITY),
+        )
+
+        /** The classification to send for a confirmed type; clamped by [of]. */
+        fun from(
+            confirmed: ClassifierScanPolicy.Confirmed,
+            captureMode: CaptureTrigger,
+            frames: List<FrameDiagnostic> = emptyList(),
+        ): TierCaptureClassification = of(
+            documentType = confirmed.id,
+            trust = CaptureTrust.of(confirmed.source, confirmed.strength),
+            confidence = confirmed.confidence,
+            top3 = confirmed.top3,
+            votes = confirmed.votes,
+            captureMode = captureMode,
+            modelVersion = confirmed.modelVersion,
+            captureRotation = confirmed.captureRotation,
+            frames = frames,
         )
 
         /** iOS `min(1, max(0, x))`: NaN becomes 0, so the JSON encoder never sees a non-finite number. */
