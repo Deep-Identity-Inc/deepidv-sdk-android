@@ -1,6 +1,7 @@
 package com.deepidv.ui.capture.face
 
 import androidx.compose.ui.graphics.Color
+import com.deepidv.ui.capture.layout.instructionDescription
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals

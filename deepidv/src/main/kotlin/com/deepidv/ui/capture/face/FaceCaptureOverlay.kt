@@ -2,15 +2,10 @@ package com.deepidv.ui.capture.face
 
 import android.os.Build
 import androidx.compose.animation.Animatable
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.EaseInOut
-import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -20,18 +15,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -39,11 +26,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,11 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -68,29 +49,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.deepidv.R
 import com.deepidv.ui.capture.layout.CaptureCheckBadge
+import com.deepidv.ui.capture.layout.CaptureInstruction
+import com.deepidv.ui.capture.layout.CaptureManualShutter
 import com.deepidv.ui.capture.layout.CaptureRoundButton
 import com.deepidv.ui.capture.layout.CaptureScrimColor
-import com.deepidv.ui.capture.layout.capturePress
+import com.deepidv.ui.capture.layout.centredAt
 import com.deepidv.ui.capture.layout.drawCutoutScrim
+import com.deepidv.ui.capture.layout.placedIn
 import com.deepidv.ui.components.a11yHidden
 import com.deepidv.ui.components.icons.DeepIDVIcons
 import com.deepidv.ui.components.kit.ProgressTone
@@ -99,13 +71,11 @@ import com.deepidv.ui.components.kit.opacity
 import com.deepidv.ui.components.kit.springStiffness
 import com.deepidv.ui.components.rememberReduceMotion
 import com.deepidv.ui.localization.UiText
-import com.deepidv.ui.localization.resolve
 import com.deepidv.ui.theme.DeepIDVTheme
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
@@ -148,23 +118,8 @@ private const val CHECK_RESPONSE = 0.4
 // Words.
 private val InstructionLift = 64.dp
 private val InstructionMaxWidth = 600.dp
-private const val INSTRUCTION_MILLIS = 250
 private const val SUBTITLE_OPACITY = 0.75f
-private val TITLE_SIZE = 26.sp
-private val SUBTITLE_SIZE = 16.sp
-private const val MIN_TEXT_SCALE = 0.8f
-private const val TEXT_SHADOW_OPACITY = 0.35f
-private val TextShadowRadius = 8.dp
-private val TextShadowY = 1.dp
 private val NoteDrop = 36.dp
-
-// Manual shutter.
-private val ShutterSpacing = 10.dp
-private val ShutterDisc = 62.dp
-private val ShutterRing = 78.dp
-private val ShutterRingStroke = 4.dp
-private const val SHUTTER_MILLIS = 300
-private const val HINT_FILL_OPACITY = 0.45f
 
 /**
  * A head-shaped oval on a [width] x [height] px screen: 70% of the width up to
@@ -212,10 +167,6 @@ internal fun parseHexColor(hex: String): Color? {
  * none before, so the first colour does not fade up from transparent black.
  */
 internal fun flashTintSnaps(previous: Color): Boolean = previous.alpha == 0f
-
-/** What a screen reader says for the instruction: the title, then the subtitle. */
-internal fun instructionDescription(title: String, subtitle: String?): String =
-    if (subtitle == null) title else "$title. $subtitle"
 
 /** An ellipse filling its bounds. */
 private val OvalShape = GenericShape { size, _ -> addOval(Rect(0f, 0f, size.width, size.height)) }
@@ -347,10 +298,11 @@ private fun FaceCaptureSurface(
 
         if (capturedImage != null) CapturedCheck(oval, photoShown::value)
 
-        Instruction(
+        CaptureInstruction(
             title = title,
             subtitle = subtitle,
             reduceMotion = reduceMotion,
+            subtitleOpacity = SUBTITLE_OPACITY,
             modifier = Modifier
                 .centredAt { oval().let { Offset(it.center.x, it.top - InstructionLift.toPx()) } }
                 .width(wordsWidth),
@@ -432,67 +384,6 @@ private fun CapturedCheck(oval: () -> Rect, shown: () -> Float) {
     }
 }
 
-/** The title and subtitle above the oval, crossfading when they change, read out politely. */
-@Composable
-private fun Instruction(title: UiText, subtitle: UiText?, reduceMotion: Boolean, modifier: Modifier) {
-    val colors = DeepIDVTheme.colors
-    val typography = DeepIDVTheme.typography
-    val density = LocalDensity.current
-    val shadow = with(density) {
-        Shadow(
-            color = Color.Black.copy(alpha = TEXT_SHADOW_OPACITY),
-            offset = Offset(0f, TextShadowY.toPx()),
-            blurRadius = TextShadowRadius.toPx(),
-        )
-    }
-    val words = title.resolve() to subtitle?.resolve()
-    Crossfade(
-        targetState = words,
-        animationSpec = if (reduceMotion) snap() else tween(INSTRUCTION_MILLIS),
-        label = "instruction",
-        // Only the target words are exposed, so a crossfade never reads old and new together.
-        modifier = modifier.clearAndSetSemantics {
-            contentDescription = instructionDescription(words.first, words.second)
-            liveRegion = LiveRegionMode.Polite
-        },
-    ) { (titleText, subtitleText) ->
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(DeepIDVTheme.spacing.sm),
-        ) {
-            BasicText(
-                titleText,
-                style = typography.heading(TITLE_SIZE).copy(
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.grey.s50,
-                    textAlign = TextAlign.Center,
-                    shadow = shadow,
-                ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                autoSize = shrinkToFit(TITLE_SIZE),
-            )
-            if (subtitleText != null) {
-                BasicText(
-                    subtitleText,
-                    style = typography.body(SUBTITLE_SIZE).copy(
-                        color = colors.grey.s50.opacity(SUBTITLE_OPACITY),
-                        textAlign = TextAlign.Center,
-                        shadow = shadow,
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    autoSize = shrinkToFit(SUBTITLE_SIZE),
-                )
-            }
-        }
-    }
-}
-
-/** Shrinks to at most 80% of [size] to fit two lines, as iOS `minimumScaleFactor(0.8)`. */
-private fun shrinkToFit(size: TextUnit): TextAutoSize =
-    TextAutoSize.StepBased(minFontSize = size * MIN_TEXT_SCALE, maxFontSize = size)
-
 /** The close button and the manual shutter, inside the safe area. */
 @Composable
 private fun FaceCaptureChrome(
@@ -501,7 +392,6 @@ private fun FaceCaptureChrome(
     onCancel: (() -> Unit)?,
     reduceMotion: Boolean,
 ) {
-    val colors = DeepIDVTheme.colors
     val spacing = DeepIDVTheme.spacing
     Box(
         Modifier
@@ -517,77 +407,11 @@ private fun FaceCaptureChrome(
                 modifier = Modifier.align(Alignment.TopStart),
             )
         }
-        AnimatedVisibility(
+        CaptureManualShutter(
             visible = manualShutterVisible,
+            onClick = onManualCapture,
+            reduceMotion = reduceMotion,
             modifier = Modifier.align(Alignment.BottomCenter),
-            enter = if (reduceMotion) {
-                EnterTransition.None
-            } else {
-                slideInVertically(tween(SHUTTER_MILLIS, easing = EaseOut)) { it } +
-                    fadeIn(tween(SHUTTER_MILLIS, easing = EaseOut))
-            },
-            exit = if (reduceMotion) {
-                ExitTransition.None
-            } else {
-                slideOutVertically(tween(SHUTTER_MILLIS, easing = EaseOut)) { it } +
-                    fadeOut(tween(SHUTTER_MILLIS, easing = EaseOut))
-            },
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(ShutterSpacing),
-            ) {
-                BasicText(
-                    stringResource(R.string.deepidv_having_trouble_take_the_photo_yourself),
-                    modifier = Modifier
-                        .background(Color.Black.copy(alpha = HINT_FILL_OPACITY), RoundedCornerShape(percent = 50))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    style = DeepIDVTheme.typography.body(14.sp).copy(
-                        fontWeight = FontWeight.Medium,
-                        color = colors.grey.s50,
-                        textAlign = TextAlign.Center,
-                    ),
-                )
-                val shutterLabel = stringResource(R.string.deepidv_take_photo)
-                Box(
-                    Modifier
-                        .capturePress(onManualCapture)
-                        .semantics { contentDescription = shutterLabel }
-                        .size(ShutterRing)
-                        .border(ShutterRingStroke, colors.grey.s50, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.size(ShutterDisc).background(colors.grey.s50, CircleShape))
-                }
-            }
-        }
+        )
     }
 }
-
-/**
- * Places the content (at its own size) so its centre sits at [center], in the
- * parent's px coordinates. The point is read at placement time, so an animated
- * oval moves the content without recomposing it.
- */
-private fun Modifier.centredAt(center: Density.(parent: Size) -> Offset): Modifier =
-    layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-        val parent = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-        val density: Density = this
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            val c = density.center(parent)
-            placeable.place((c.x - placeable.width / 2f).roundToInt(), (c.y - placeable.height / 2f).roundToInt())
-        }
-    }
-
-/** Sizes and places the content to exactly [rect], in the parent's px coordinates. */
-private fun Modifier.placedIn(rect: () -> Rect): Modifier =
-    layout { measurable, constraints ->
-        val r = rect()
-        val placeable = measurable.measure(
-            Constraints.fixed(r.width.roundToInt().coerceAtLeast(0), r.height.roundToInt().coerceAtLeast(0)),
-        )
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            placeable.place(r.left.roundToInt(), r.top.roundToInt())
-        }
-    }

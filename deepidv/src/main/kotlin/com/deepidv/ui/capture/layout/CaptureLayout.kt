@@ -1,5 +1,39 @@
 package com.deepidv.ui.capture.layout
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
+import com.deepidv.R
+import com.deepidv.ui.localization.resolve
+import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.Shadow as TextShadow
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -187,3 +221,180 @@ internal fun DrawScope.drawCutoutScrim(
     }
     drawPath(path, color)
 }
+
+/** What a screen reader says for the instruction: the title, then the subtitle. */
+internal fun instructionDescription(title: String, subtitle: String?): String =
+    if (subtitle == null) title else "$title. $subtitle"
+
+private const val INSTRUCTION_MILLIS = 250
+private val InstructionTitleSize = 26.sp
+private val InstructionSubtitleSize = 16.sp
+private const val MIN_TEXT_SCALE = 0.8f
+private const val TEXT_SHADOW_OPACITY = 0.35f
+private val TextShadowRadius = 8.dp
+private val TextShadowY = 1.dp
+
+/**
+ * The title and subtitle over a capture window, crossfading when they change
+ * and read out politely: one live region, exposing only the target words so a
+ * crossfade never reads old and new together. Each line shrinks to 80% to fit
+ * two lines rather than truncate. iOS `minimumScaleFactor(0.8)`, `.combine`.
+ */
+@Composable
+internal fun CaptureInstruction(
+    title: UiText,
+    subtitle: UiText?,
+    reduceMotion: Boolean,
+    subtitleOpacity: Float,
+    modifier: Modifier = Modifier,
+) {
+    val colors = DeepIDVTheme.colors
+    val typography = DeepIDVTheme.typography
+    val density = LocalDensity.current
+    val shadow = with(density) {
+        TextShadow(
+            color = Color.Black.copy(alpha = TEXT_SHADOW_OPACITY),
+            offset = Offset(0f, TextShadowY.toPx()),
+            blurRadius = TextShadowRadius.toPx(),
+        )
+    }
+    val words = title.resolve() to subtitle?.resolve()
+    Crossfade(
+        targetState = words,
+        animationSpec = if (reduceMotion) snap() else tween(INSTRUCTION_MILLIS),
+        label = "instruction",
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = instructionDescription(words.first, words.second)
+            liveRegion = LiveRegionMode.Polite
+        },
+    ) { (titleText, subtitleText) ->
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(DeepIDVTheme.spacing.sm),
+        ) {
+            BasicText(
+                titleText,
+                style = typography.heading(InstructionTitleSize).copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.grey.s50,
+                    textAlign = TextAlign.Center,
+                    shadow = shadow,
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = shrinkToFit(InstructionTitleSize),
+            )
+            if (subtitleText != null) {
+                BasicText(
+                    subtitleText,
+                    style = typography.body(InstructionSubtitleSize).copy(
+                        color = colors.grey.s50.opacity(subtitleOpacity),
+                        textAlign = TextAlign.Center,
+                        shadow = shadow,
+                    ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = shrinkToFit(InstructionSubtitleSize),
+                )
+            }
+        }
+    }
+}
+
+/** Shrinks to at most 80% of [size] to fit, as iOS `minimumScaleFactor(0.8)`. */
+private fun shrinkToFit(size: TextUnit): TextAutoSize =
+    TextAutoSize.StepBased(minFontSize = size * MIN_TEXT_SCALE, maxFontSize = size)
+
+private val ShutterSpacing = 10.dp
+private val ShutterDisc = 62.dp
+private val ShutterRing = 78.dp
+private val ShutterRingStroke = 4.dp
+private const val SHUTTER_MILLIS = 300
+private const val SHUTTER_HINT_FILL_OPACITY = 0.45f
+
+/**
+ * The manual shutter: a "Having trouble? Take the photo yourself" capsule over
+ * a 62 dp disc in a 78 dp ring, sliding up from the bottom when [visible]
+ * (no motion under reduce motion).
+ */
+@Composable
+internal fun CaptureManualShutter(
+    visible: Boolean,
+    onClick: () -> Unit,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = DeepIDVTheme.colors
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = if (reduceMotion) {
+            EnterTransition.None
+        } else {
+            slideInVertically(tween(SHUTTER_MILLIS, easing = EaseOut)) { it } +
+                fadeIn(tween(SHUTTER_MILLIS, easing = EaseOut))
+        },
+        exit = if (reduceMotion) {
+            ExitTransition.None
+        } else {
+            slideOutVertically(tween(SHUTTER_MILLIS, easing = EaseOut)) { it } +
+                fadeOut(tween(SHUTTER_MILLIS, easing = EaseOut))
+        },
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(ShutterSpacing),
+        ) {
+            BasicText(
+                stringResource(R.string.deepidv_having_trouble_take_the_photo_yourself),
+                modifier = Modifier
+                    .background(Color.Black.copy(alpha = SHUTTER_HINT_FILL_OPACITY), RoundedCornerShape(percent = 50))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                style = DeepIDVTheme.typography.body(14.sp).copy(
+                    fontWeight = FontWeight.Medium,
+                    color = colors.grey.s50,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+            val shutterLabel = stringResource(R.string.deepidv_take_photo)
+            Box(
+                Modifier
+                    .capturePress(onClick)
+                    .semantics { contentDescription = shutterLabel }
+                    .size(ShutterRing)
+                    .border(ShutterRingStroke, colors.grey.s50, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(ShutterDisc).background(colors.grey.s50, CircleShape))
+            }
+        }
+    }
+}
+
+/**
+ * Places the content (at its own size) so its centre sits at [center], in the
+ * parent's px coordinates. The point is read at placement time, so an animated
+ * shape moves the content without recomposing it.
+ */
+internal fun Modifier.centredAt(center: Density.(parent: Size) -> Offset): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val parent = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+        val density: Density = this
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val c = density.center(parent)
+            placeable.place((c.x - placeable.width / 2f).roundToInt(), (c.y - placeable.height / 2f).roundToInt())
+        }
+    }
+
+/** Sizes and places the content to exactly [rect], in the parent's px coordinates. */
+internal fun Modifier.placedIn(rect: () -> Rect): Modifier =
+    layout { measurable, constraints ->
+        val r = rect()
+        val placeable = measurable.measure(
+            Constraints.fixed(r.width.roundToInt().coerceAtLeast(0), r.height.roundToInt().coerceAtLeast(0)),
+        )
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeable.place(r.left.roundToInt(), r.top.roundToInt())
+        }
+    }

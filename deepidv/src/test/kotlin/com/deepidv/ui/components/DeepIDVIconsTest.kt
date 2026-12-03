@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 class DeepIDVIconsTest {
     @Test
     fun `every icon is a 24dp vector with a path`() {
-        assertEquals(12, DeepIDVIcons.all.size)
+        assertEquals(23, DeepIDVIcons.all.size)
         DeepIDVIcons.all.forEach {
             assertEquals(24f, it.viewportWidth)
             assertEquals(24.dp, it.defaultWidth)
@@ -34,6 +34,17 @@ class DeepIDVIconsTest {
         "PhotoCamera" to 24,
         "Close" to 13,
         "AccountBox" to 25,
+        "HelpOutline" to 28,
+        "WbSunny" to 54,
+        "AutoAwesome" to 30,
+        "CenterFocusStrong" to 42,
+        "PanTool" to 29,
+        "Verified" to 30,
+        "CheckCircle" to 14,
+        "Warning" to 17,
+        "Report" to 22,
+        "ChevronRight" to 7,
+        "Check" to 7,
     )
 
     @Test

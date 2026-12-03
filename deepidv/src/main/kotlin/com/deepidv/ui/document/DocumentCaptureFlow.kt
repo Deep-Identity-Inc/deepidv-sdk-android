@@ -14,7 +14,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -22,20 +26,24 @@ import com.deepidv.CaptureMode
 import com.deepidv.DeepIDVException
 import com.deepidv.DocumentType
 import com.deepidv.FileInput
+import com.deepidv.R
 import com.deepidv.ui.capture.camerax.CameraPreview
 import com.deepidv.ui.capture.camerax.CameraXController
 import com.deepidv.ui.capture.document.CaptureOverlay
 import com.deepidv.ui.capture.document.DetectorDocumentEvaluator
 import com.deepidv.ui.capture.document.DocumentCaptureCopy
 import com.deepidv.ui.capture.document.DocumentCaptureModel
-import com.deepidv.ui.capture.document.documentGuideRect
+import com.deepidv.ui.capture.document.CaptureScreen
+import com.deepidv.ui.capture.document.DocumentWindowLayout
+import com.deepidv.ui.capture.document.captureScreen
+import com.deepidv.ui.capture.layout.CaptureRoundButton
+import com.deepidv.ui.components.icons.DeepIDVIcons
+import com.deepidv.ui.components.kit.CameraPermissionScreen
 import com.deepidv.ui.capture.image.AndroidImageCodec
 import com.deepidv.ui.capture.image.DocumentStillEncoder
 import com.deepidv.ui.capture.permission.openAppSettings
 import com.deepidv.ui.capture.permission.rememberCameraAuthorizer
 import com.deepidv.ui.components.DeepIDVScreenRoot
-import com.deepidv.ui.localization.resolve
-import com.deepidv.ui.theme.DeepIDVTheme
 import kotlinx.coroutines.Dispatchers
 
 /**
@@ -112,13 +120,17 @@ private fun <Output> DocumentCaptureStage(
     val latestComplete by rememberUpdatedState(complete)
     val latestOnResult by rememberUpdatedState(onResult)
 
-    val inset = DeepIDVTheme.spacing.lg
-
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val guide = remember(maxWidth, maxHeight, inset) {
-            with(density) {
-                documentGuideRect(maxWidth.toPx(), maxHeight.toPx(), inset.toPx())
-            }
+        val widthPx = constraints.maxWidth.toFloat()
+        val heightPx = constraints.maxHeight.toFloat()
+        val window = remember(widthPx, heightPx, density, documentType) {
+            DocumentWindowLayout.window(
+                width = widthPx,
+                height = heightPx,
+                aspect = DocumentWindowLayout.guideAspect(documentType),
+                sideMargin = DocumentWindowLayout.SIDE_MARGIN_DP * density.density,
+                centerOffset = DocumentWindowLayout.CENTER_OFFSET_DP * density.density,
+            )
         }
         val controller = remember {
             CameraXController(context, lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA)
@@ -142,26 +154,40 @@ private fun <Output> DocumentCaptureStage(
         val state by model.state.collectAsState()
 
         LaunchedEffect(model) { model.run() }
-        // The model outlives recomposition, so the drawn frame (and any resize)
+        // The model outlives recomposition, so the drawn window (and any resize)
         // has to be pushed to it.
-        LaunchedEffect(model, guide) { model.updateGuide(guide) }
+        LaunchedEffect(model, window, widthPx, heightPx) {
+            if (widthPx > 0f && heightPx > 0f) {
+                model.updateGuide(DocumentWindowLayout.windowGuide(window, widthPx, heightPx))
+            }
+        }
 
         CameraPreview(controller = controller, modifier = Modifier.matchParentSize())
 
-        CaptureOverlay(
-            instruction = DocumentCaptureCopy.lines(state.stage, model.copyContext).title.resolve(),
-            guidance = state.guidance,
-            manualShutterVisible = state.manualShutterVisible,
-            isProcessing = state.phase == DocumentCaptureModel.Phase.PROCESSING,
-            permissionDenied = state.permissionDenied,
-            sideLabel = null,
-            sideCaptured = state.showSideCaptured,
-            holdProgress = state.holdProgress,
-            onManualCapture = model::triggerManualCapture,
-            onCancel = model::cancel,
-            onOpenSettings = { openAppSettings(context) },
-            finished = state.finished,
-        )
+        // Until the flip, done and help screens land (Task 19), every stage but a
+        // refused camera is shown on the camera screen.
+        if (captureScreen(state.stage, model.isFinalSide, state.permissionDenied) == CaptureScreen.PERMISSION) {
+            CameraPermissionScreen(onOpenSettings = { openAppSettings(context) })
+            if (!state.finished) {
+                CaptureRoundButton(
+                    icon = DeepIDVIcons.Close,
+                    label = stringResource(R.string.deepidv_cancel),
+                    onClick = model::cancel,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                )
+            }
+        } else {
+            CaptureOverlay(
+                state = state,
+                copy = DocumentCaptureCopy.lines(state.stage, model.copyContext),
+                window = window,
+                onManualCapture = model::triggerManualCapture,
+                onCancel = if (state.finished) null else model::cancel,
+                onHelp = null,
+            )
+        }
 
         // Once the result is out there is nothing left to cancel; back goes to
         // the host, which is the only party that can move on from here.

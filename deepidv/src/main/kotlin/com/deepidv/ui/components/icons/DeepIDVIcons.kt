@@ -112,9 +112,94 @@ internal object DeepIDVIcons {
             "c0.48 0.38 0.76 0.97 0.76 1.58 V19 Z",
     )
 
+    /** iOS `questionmark` (help button). */
+    val HelpOutline: ImageVector = icon(
+        "HelpOutline",
+        "M11 18 h2 v-2 h-2 v2 Z M12 2 C6.48 2 2 6.48 2 12 s4.48 10 10 10 s10 -4.48 10 -10 " +
+            "S17.52 2 12 2 Z M12 20 c-4.41 0 -8 -3.59 -8 -8 s3.59 -8 8 -8 s8 3.59 8 8 s-3.59 8 -8 8 " +
+            "Z M12 6 c-2.21 0 -4 1.79 -4 4 h2 c0 -1.1 0.9 -2 2 -2 s2 0.9 2 2 c0 2 -3 1.75 -3 5 h2 " +
+            "c0 -2.25 3 -2.5 3 -5 c0 -2.21 -1.79 -4 -4 -4 Z",
+    )
+
+    /** iOS `sun.max.fill` (tip: light). */
+    val WbSunny: ImageVector = icon(
+        "WbSunny",
+        "M6.76 4.84 l-1.8 -1.79 l-1.41 1.41 l1.79 1.79 l1.42 -1.41 Z M4 10.5 L1 10.5 v2 h3 " +
+            "v-2 Z M13 0.55 h-2 L11 3.5 h2 L13 0.55 Z M20.45 4.46 l-1.41 -1.41 l-1.79 1.79 l1.41 1.41 " +
+            "l1.79 -1.79 Z M17.24 18.16 l1.79 1.8 l1.41 -1.41 l-1.8 -1.79 l-1.4 1.4 Z M20 10.5 v2 " +
+            "h3 v-2 h-3 Z M12 5.5 c-3.31 0 -6 2.69 -6 6 s2.69 6 6 6 s6 -2.69 6 -6 s-2.69 -6 -6 -6 " +
+            "Z M11 22.45 h2 L13 19.5 h-2 v2.95 Z M3.55 18.54 l1.41 1.41 l1.79 -1.8 l-1.41 -1.41 " +
+            "l-1.79 1.8 Z",
+    )
+
+    /** iOS `sparkles` (tip: glare). */
+    val AutoAwesome: ImageVector = icon(
+        "AutoAwesome",
+        "M19 9 l1.25 -2.75 L23 5 l-2.75 -1.25 L19 1 l-1.25 2.75 L15 5 l2.75 1.25 L19 9 Z " +
+            "M11.5 9.5 L9 4 L6.5 9.5 L1 12 l5.5 2.5 L9 20 l2.5 -5.5 L17 12 l-5.5 -2.5 Z M19 15 " +
+            "l-1.25 2.75 L15 19 l2.75 1.25 L19 23 l1.25 -2.75 L23 19 l-2.75 -1.25 L19 15 Z",
+    )
+
+    /** iOS `viewfinder` (tip: fill the frame). */
+    val CenterFocusStrong: ImageVector = icon(
+        "CenterFocusStrong",
+        "M12 8 c-2.21 0 -4 1.79 -4 4 s1.79 4 4 4 s4 -1.79 4 -4 s-1.79 -4 -4 -4 Z M5 15 L3 15 " +
+            "v4 c0 1.1 0.9 2 2 2 h4 v-2 L5 19 v-4 Z M5 5 h4 L9 3 L5 3 c-1.1 0 -2 0.9 -2 2 v4 h2 " +
+            "L5 5 Z M19 3 h-4 v2 h4 v4 h2 L21 5 c0 -1.1 -0.9 -2 -2 -2 Z M19 19 h-4 v2 h4 c1.1 0 2 -0.9 2 -2 " +
+            "v-4 h-2 v4 Z",
+    )
+
+    /** iOS `hand.raised.fill` (tip: hold still). */
+    val PanTool: ImageVector = icon(
+        "PanTool",
+        "M23 5.5 V20 c0 2.2 -1.8 4 -4 4 h-7.3 c-1.08 0 -2.1 -0.43 -2.85 -1.19 L1 14.83 c0 0 1.26 -1.23 1.3 -1.25 " +
+            "c0.22 -0.19 0.49 -0.29 0.79 -0.29 c0.22 0 0.42 0.06 0.6 0.16 C3.73 13.46 8 15.91 8 15.91 " +
+            "V4 c0 -0.83 0.67 -1.5 1.5 -1.5 S11 3.17 11 4 v7 h1 V1.5 C12 0.67 12.67 0 13.5 0 S15 0.67 15 1.5 " +
+            "V11 h1 V2.5 C16 1.67 16.67 1 17.5 1 S19 1.67 19 2.5 V11 h1 V5.5 C20 4.67 20.67 4 21.5 4 " +
+            "S23 4.67 23 5.5 Z",
+    )
+
+    /** iOS `checkmark.seal.fill` (pill: recognised). */
+    val Verified: ImageVector = icon(
+        "Verified",
+        "M23 12 l-2.44 -2.79 l0.34 -3.69 l-3.61 -0.82 L15.4 1.5 L12 2.96 L8.6 1.5 L6.71 4.69 " +
+            "L3.1 5.5 L3.44 9.2 L1 12 l2.44 2.79 l-0.34 3.7 l3.61 0.82 L8.6 22.5 l3.4 -1.47 l3.4 1.46 " +
+            "l1.89 -3.19 l3.61 -0.82 l-0.34 -3.69 L23 12 Z M10.09 16.72 l-3.8 -3.81 l1.48 -1.48 " +
+            "l2.32 2.33 l5.85 -5.87 l1.48 1.48 L10.09 16.72 Z",
+    )
+
+    /** iOS `checkmark.circle.fill` (pill: done). */
+    val CheckCircle: ImageVector = icon(
+        "CheckCircle",
+        "M12 2 C6.48 2 2 6.48 2 12 s4.48 10 10 10 s10 -4.48 10 -10 S17.52 2 12 2 Z M10 17 l-5 -5 " +
+            "l1.41 -1.41 L10 14.17 l7.59 -7.59 L19 8 l-9 9 Z",
+    )
+
+    /** iOS `exclamationmark.triangle.fill` (pill: wrong document). */
+    val Warning: ImageVector = icon(
+        "Warning",
+        "M1 21 h22 L12 2 L1 21 Z M13 18 h-2 v-2 h2 v2 Z M13 14 h-2 v-4 h2 v4 Z",
+    )
+
+    /** iOS `xmark.octagon.fill` (pill: can't be used). */
+    val Report: ImageVector = icon(
+        "Report",
+        "M15.73 3 L8.27 3 L3 8.27 v7.46 L8.27 21 h7.46 L21 15.73 L21 8.27 L15.73 3 Z M12 17.3 " +
+            "c-0.72 0 -1.3 -0.58 -1.3 -1.3 c0 -0.72 0.58 -1.3 1.3 -1.3 c0.72 0 1.3 0.58 1.3 1.3 " +
+            "c0 0.72 -0.58 1.3 -1.3 1.3 Z M13 13 h-2 L11 7 h2 v6 Z",
+    )
+
+    /** iOS `chevron.right` (picker rows). */
+    val ChevronRight: ImageVector = icon("ChevronRight", "M10 6 L8.59 7.41 L13.17 12 l-4.58 4.59 L10 18 l6 -6 Z")
+
+    /** iOS `checkmark`. */
+    val Check: ImageVector = icon("Check", "M9 16.17 L4.83 12 l-1.42 1.41 L9 19 L21 7 l-1.41 -1.41 Z")
+
     val all: List<ImageVector> = listOf(
         Lock, Security, Sync, VerifiedUser, Face, Badge,
         Send, PriorityHigh, Refresh, PhotoCamera, Close, AccountBox,
+        HelpOutline, WbSunny, AutoAwesome, CenterFocusStrong, PanTool, Verified,
+        CheckCircle, Warning, Report, ChevronRight, Check,
     )
 
     private fun icon(name: String, pathData: String): ImageVector =
