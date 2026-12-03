@@ -94,8 +94,24 @@ internal class GradientProjectionDetector(
     private val candidateAreas = DoubleArray(maxCandidates)
     private val candidateSides = IntArray(maxCandidates * 4)
 
+    override fun detect(plane: LumaPlane, expectedAspects: List<Double>): DocumentDetection? =
+        detect(plane, expectedAspects, null)
+
+    /**
+     * [detect], also filling [diagnostics] (when given) with the best rectangle
+     * scored, passing or not. The result is the same either way: with
+     * diagnostics every scored rectangle is measured on all four sides instead
+     * of stopping at the first side under the gate, which only costs time.
+     */
     @Synchronized
-    override fun detect(plane: LumaPlane, expectedAspects: List<Double>): DocumentDetection? {
+    override fun detect(
+        plane: LumaPlane,
+        expectedAspects: List<Double>,
+        diagnostics: DetectorDiagnostics?,
+    ): DocumentDetection? {
+        diagnostics?.reset()
+        diagnostics?.minConfidence = minConfidence
+        diagnostics?.outcome = DetectorDiagnostics.Outcome.TOO_SMALL
         if (plane.width < MIN_SIDE || plane.height < MIN_SIDE) return null
         val factor = (max(plane.width, plane.height) + maxSide - 1) / maxSide
         val w = plane.width / factor
@@ -108,7 +124,14 @@ internal class GradientProjectionDetector(
         project(w, h)
         val columnCount = findPeaks(smoothColumns, w, columnPeaks, columnEdges)
         val rowCount = findPeaks(smoothRows, h, rowPeaks, rowEdges)
+        if (diagnostics != null) {
+            diagnostics.columnPeaks = columnCount
+            diagnostics.rowPeaks = rowCount
+            diagnostics.outcome = DetectorDiagnostics.Outcome.TOO_FEW_PEAKS
+        }
         if (columnCount < 2 || rowCount < 2) return null
+        // Coverages are never negative, so with diagnostics nothing is cut short.
+        val cutShort = diagnostics == null
 
         var bestScore = 0.0
         var candidates = 0
@@ -125,13 +148,29 @@ internal class GradientProjectionDetector(
 
                         // A rectangle out of the tie window of the best so far cannot win.
                         val floor = max(minConfidence, bestScore - TIE_WINDOW)
-                        var score = verticalCoverage(columnPeaks[l], rowPeaks[t], rowPeaks[b], w)
-                        if (score < floor) continue
-                        score = min(score, verticalCoverage(columnPeaks[r], rowPeaks[t], rowPeaks[b], w))
-                        if (score < floor) continue
-                        score = min(score, horizontalCoverage(rowPeaks[t], columnPeaks[l], columnPeaks[r], w, h))
-                        if (score < floor) continue
-                        score = min(score, horizontalCoverage(rowPeaks[b], columnPeaks[l], columnPeaks[r], w, h))
+                        val cutoff = if (cutShort) floor else -1.0
+                        val leftSide = verticalCoverage(columnPeaks[l], rowPeaks[t], rowPeaks[b], w)
+                        var score = leftSide
+                        if (score < cutoff) continue
+                        val rightSide = verticalCoverage(columnPeaks[r], rowPeaks[t], rowPeaks[b], w)
+                        score = min(score, rightSide)
+                        if (score < cutoff) continue
+                        val topSide = horizontalCoverage(rowPeaks[t], columnPeaks[l], columnPeaks[r], w, h)
+                        score = min(score, topSide)
+                        if (score < cutoff) continue
+                        val bottomSide = horizontalCoverage(rowPeaks[b], columnPeaks[l], columnPeaks[r], w, h)
+                        score = min(score, bottomSide)
+                        if (diagnostics != null) {
+                            diagnostics.shapes++
+                            diagnostics.offer(
+                                score, leftSide, topSide, rightSide, bottomSide,
+                                boxLeft = columnEdges[l] / w,
+                                boxTop = rowEdges[t] / h,
+                                spanX = width / w,
+                                spanY = height / h,
+                                aspect = aspect,
+                            )
+                        }
                         if (score < floor) continue
 
                         if (score > bestScore) bestScore = score
@@ -148,6 +187,14 @@ internal class GradientProjectionDetector(
             }
         }
         val chosen = choose(candidates, bestScore, expectedAspects)
+        if (diagnostics != null) {
+            diagnostics.outcome = when {
+                chosen >= 0 -> DetectorDiagnostics.Outcome.FOUND
+                diagnostics.shapes == 0 -> DetectorDiagnostics.Outcome.NO_SHAPE
+                else -> DetectorDiagnostics.Outcome.BELOW_CONFIDENCE
+            }
+            if (chosen >= 0) describeChosen(chosen, w, h, diagnostics)
+        }
         if (chosen < 0) return null
 
         val left = columnEdges[candidateSides[chosen * 4]] * factor
@@ -163,6 +210,27 @@ internal class GradientProjectionDetector(
             ),
             isPortrait = bottom - top > (right - left) * portraitMargin,
             confidence = candidateScores[chosen],
+        )
+    }
+
+    /** Puts the reported rectangle, [chosen], in [diagnostics], each side measured again. */
+    private fun describeChosen(chosen: Int, w: Int, h: Int, diagnostics: DetectorDiagnostics) {
+        val l = candidateSides[chosen * 4]
+        val r = candidateSides[chosen * 4 + 1]
+        val t = candidateSides[chosen * 4 + 2]
+        val b = candidateSides[chosen * 4 + 3]
+        diagnostics.offer(
+            score = candidateScores[chosen],
+            left = verticalCoverage(columnPeaks[l], rowPeaks[t], rowPeaks[b], w),
+            top = horizontalCoverage(rowPeaks[t], columnPeaks[l], columnPeaks[r], w, h),
+            right = verticalCoverage(columnPeaks[r], rowPeaks[t], rowPeaks[b], w),
+            bottom = horizontalCoverage(rowPeaks[b], columnPeaks[l], columnPeaks[r], w, h),
+            boxLeft = columnEdges[l] / w,
+            boxTop = rowEdges[t] / h,
+            spanX = (columnEdges[r] - columnEdges[l]) / w,
+            spanY = (rowEdges[b] - rowEdges[t]) / h,
+            aspect = candidateAspects[chosen],
+            force = true,
         )
     }
 

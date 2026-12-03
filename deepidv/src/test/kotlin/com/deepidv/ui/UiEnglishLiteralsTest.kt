@@ -49,7 +49,10 @@ class UiEnglishLiteralsTest {
         // Permanent: not user-facing.
         "document/DocumentNames.kt" to 94, // English class names that key the generated string resources
         "components/icons/DeepIDVIcons.kt" to 12, // one-word ImageVector debug names
-        "capture/document/classifier/DocumentClassifierScanner.kt" to 5, // iOS-verbatim Logcat lines (fallback, upside down) and the work-failure fallback line
+        "capture/document/classifier/DocumentClassifierScanner.kt" to 7, // iOS-verbatim Logcat lines (fallback, upside down), the work-failure fallback line and two debug-only answer-log suffixes
+        "capture/document/classifier/DetectDiagnostics.kt" to 1, // debug-only Logcat: classifier answer line
+        "capture/document/CaptureDiagnostics.kt" to 3, // debug-only Logcat: per-frame gate-state line
+        "capture/document/DetectorDiagnostics.kt" to 5, // debug-only Logcat: why the card detector found nothing
         "workflow/steps/IdStepClassifier.kt" to 2, // Logcat lines: classifier off (detect client refused) or not built
         "localization/LocalizedDeepIDVContent.kt" to 3, // stripped-locale sentinel (T3) and the log message
     )

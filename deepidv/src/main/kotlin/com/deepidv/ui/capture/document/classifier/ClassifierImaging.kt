@@ -34,6 +34,13 @@ internal interface ClassifierImaging {
      */
     fun prepare(frame: ColorFrame, box: NormRect?): PreparedFrame?
 
+    /**
+     * The prepared frame's width and height in pixels, the space the
+     * classifier's box comes back in. For the debug log only; `null` when
+     * unknown.
+     */
+    fun imageSize(frame: PreparedFrame): Pair<Int, Int>? = null
+
     /** The prepared frame turned clockwise by [rotation] degrees (0 or 180), as plain base64 JPEG. */
     fun detectImage(frame: PreparedFrame, rotation: Int): String?
 

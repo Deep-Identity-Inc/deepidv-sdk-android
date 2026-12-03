@@ -40,6 +40,14 @@ internal class DocumentCaptureAnalyzer(
 
     private var previousCenter: Offset? = null
 
+    /**
+     * How far the centre moved since the previous frame, as last measured by
+     * [evaluate]; NaN when it was not (a gate failed, or a centre is unknown).
+     * For the debug log.
+     */
+    var lastCenterShift: Double = Double.NaN
+        private set
+
     /** The fill a frame needs to count as close enough. */
     val minFill: Double
         get() = if (guideFill > 0) minOf(tunables.minFillRatio, guideFill) else tunables.minFillRatio
@@ -82,6 +90,7 @@ internal class DocumentCaptureAnalyzer(
      * centre skips the drift check.
      */
     fun evaluate(quality: CaptureQuality, checksSharpness: Boolean = true): CaptureDecision {
+        lastCenterShift = Double.NaN
         val failure = assess(quality, checksSharpness)
         if (failure != null) {
             consecutiveGoodFrames = 0
@@ -90,7 +99,8 @@ internal class DocumentCaptureAnalyzer(
         }
         val previous = previousCenter
         val current = quality.center
-        if (previous != null && current != null && distance(previous, current) > tunables.maxCenterJitter) {
+        if (previous != null && current != null) lastCenterShift = distance(previous, current)
+        if (previous != null && current != null && lastCenterShift > tunables.maxCenterJitter) {
             consecutiveGoodFrames = 0
             previousCenter = current
             return CaptureDecision.Guide(CaptureGuidance.HoldSteady)
@@ -113,6 +123,7 @@ internal class DocumentCaptureAnalyzer(
     fun reset() {
         consecutiveGoodFrames = 0
         previousCenter = null
+        lastCenterShift = Double.NaN
     }
 
     /**
@@ -122,7 +133,8 @@ internal class DocumentCaptureAnalyzer(
     private fun isSideways(quality: CaptureQuality): Boolean =
         quality.isPortrait && documentType != DocumentType.PASSPORT && !framesTurnedFromScreen
 
-    private fun aspectMatches(aspect: Double): Boolean =
+    /** Whether [aspect] is within tolerance of one of the picked type's shapes. */
+    fun aspectMatches(aspect: Double): Boolean =
         aspectTargets(documentType).any { abs(aspect - it) <= tunables.aspectTolerance }
 
     companion object {

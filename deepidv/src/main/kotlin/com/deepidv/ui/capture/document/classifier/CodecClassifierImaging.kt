@@ -42,6 +42,8 @@ internal class CodecClassifierImaging(
         }?.let(::PreparedFrame)
     }
 
+    override fun imageSize(frame: PreparedFrame): Pair<Int, Int>? = orNull { codec.jpegSize(frame.jpeg) }
+
     override fun detectImage(frame: PreparedFrame, rotation: Int): String? {
         val jpeg = if (StillCrop.normalised(rotation) == 0) {
             frame.jpeg

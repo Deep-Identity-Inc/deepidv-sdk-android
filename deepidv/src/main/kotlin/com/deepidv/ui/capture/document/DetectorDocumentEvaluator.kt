@@ -14,11 +14,14 @@ import kotlin.math.min
  */
 internal class DetectorDocumentEvaluator(
     private val detector: DocumentDetector = GradientProjectionDetector(),
+    /** The debug log; the detector describes a frame to it only while it is [CaptureDiagnostics.armed]. */
+    private val diagnostics: CaptureDiagnostics? = null,
 ) : DocumentFrameEvaluator {
 
     override fun quality(frame: CameraFrame, type: DocumentType): CaptureQuality {
         val plane = frame.luma ?: return NOT_DETECTED
-        val detection = detector.detect(plane, DocumentCaptureAnalyzer.aspectTargets(type))
+        val described = if (diagnostics?.armed == true) diagnostics.detector else null
+        val detection = detector.detect(plane, DocumentCaptureAnalyzer.aspectTargets(type), described)
             ?: return NOT_DETECTED
         val box = detection.box
 

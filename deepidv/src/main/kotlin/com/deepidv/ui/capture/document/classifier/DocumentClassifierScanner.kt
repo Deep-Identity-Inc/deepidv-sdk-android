@@ -23,6 +23,7 @@ import com.deepidv.ui.capture.ColorFrame
 import com.deepidv.ui.capture.document.CaptureGuidance
 import com.deepidv.ui.capture.document.CaptureQuality
 import com.deepidv.ui.capture.document.GuideRect
+import com.deepidv.ui.capture.document.NormRect
 import com.deepidv.ui.capture.image.StillCrop
 import com.deepidv.ui.workflow.steps.FrontCaptureReport
 import kotlin.coroutines.CoroutineContext
@@ -84,6 +85,13 @@ internal class DocumentClassifierScanner(
     private val scanId: String = ScanId.make(sessionId),
     /** Where the fail-over warning goes; Logcat in production, a list in tests. */
     private val warn: (String) -> Unit = { Log.w(LOG_TAG, it) },
+    /**
+     * Whether the debug log is on: `Log.isLoggable("DeepIDV", DEBUG)` in
+     * production. Off, no debug line is built.
+     */
+    private val debugEnabled: () -> Boolean = { Log.isLoggable(LOG_TAG, Log.DEBUG) },
+    /** Where debug lines go; Logcat in production. */
+    private val debug: (String) -> Unit = { Log.d(LOG_TAG, it) },
 ) : DocumentClassifying {
 
     private val picked: DocumentGroup? = DocumentClassCatalog.groupFor(documentType)
@@ -260,13 +268,14 @@ internal class DocumentClassifierScanner(
                     nextCallAt = clock() + MINIMUM_INTERVAL
                     return@launch
                 }
+                val sent = if (debugEnabled()) sentImage(prepared, color, box, sentRotation) else null
                 val response = detect(DetectRequest(image, scanId, frame = number, method = method))
                 ensureActive()
                 if (!inPlay) return@launch
                 // A probe turned the scan while this frame was out: its answer is for
                 // the old way round, so it says nothing now.
                 if (rotation != sentRotation) return@launch
-                handle(response, quality, frameGood, startedAt)
+                handle(response, quality, frameGood, startedAt, number, sent)
                 if (inPlay && picked != DocumentGroup.PASSPORT && idle(probeCall) && wrongWay.probeDue(clock())) {
                     startProbe(prepared)
                 }
@@ -276,12 +285,20 @@ internal class DocumentClassifierScanner(
         }
     }
 
-    private fun handle(response: DetectResponse, quality: CaptureQuality, frameGood: Boolean, startedAt: Double) {
+    private fun handle(
+        response: DetectResponse,
+        quality: CaptureQuality,
+        frameGood: Boolean,
+        startedAt: Double,
+        number: Int,
+        sent: SentImage?,
+    ) {
         availability.record(response)
         val now = clock()
         pacing.record(response)
         nextCallAt = now + pacing.wait((now - startedAt).seconds).inSeconds
         if (availability.state == ClassifierAvailability.State.UNAVAILABLE) {
+            if (sent != null) debug(DetectDiagnostics.describe("#$number", response, sent) + " | used: classifier unavailable")
             log("classifier unavailable for this session; on-device only")
             return
         }
@@ -301,10 +318,24 @@ internal class DocumentClassifierScanner(
                 confirmed = policy.confirmed(decision, captureRotation = rotation)
             }
         }
+        if (sent != null) {
+            debug(
+                DetectDiagnostics.describe("#$number", response, sent) + " | " +
+                    DetectDiagnostics.used(frameGood, decision, step, policy.state.hold != null, wrongWay.shown),
+            )
+        }
         step.fallback?.let { reason ->
             log("$reason; on-device only for this side")
             failedOver = true
         }
+    }
+
+    /** What a call sends, for the debug log: the image's size and where it was cut from. */
+    private fun sentImage(prepared: PreparedFrame, color: ColorFrame, box: NormRect?, rotation: Int): SentImage {
+        val (width, height) = imaging.imageSize(prepared) ?: (0 to 0)
+        val (uprightWidth, uprightHeight) = StillCrop.uprightSize(color.width, color.height, color.rotationDegrees)
+        val aspect = if (uprightHeight > 0) uprightWidth.toDouble() / uprightHeight else 1.0
+        return SentImage(width, height, ClassifierImages.cropRect(box, aspect), rotation)
     }
 
     /** Sends the same frame turned the other way, to catch a card held upside down. */
@@ -324,6 +355,11 @@ internal class DocumentClassifierScanner(
         val turned = (rotation + WrongWayDetector.PROBE_ROTATION) % 360
         val image = withContext(workContext) { imaging.detectImage(prepared, turned) } ?: return
         val response = detect(DetectRequest(image, scanId, method = method))
+        if (debugEnabled()) {
+            val (width, height) = imaging.imageSize(prepared) ?: (0 to 0)
+            val sent = SentImage(width, height, crop = null, rotation = turned)
+            debug(DetectDiagnostics.describe("probe", response, sent) + " | used: wrong-way probe")
+        }
         currentCoroutineContext().ensureActive()
         if (!inPlay || rotation != sentRotation) return
         availability.record(response)
@@ -410,7 +446,7 @@ internal class DocumentClassifierScanner(
     }
 
     private fun log(message: String) {
-        if (Log.isLoggable(LOG_TAG, Log.DEBUG)) Log.d(LOG_TAG, message)
+        if (debugEnabled()) debug(message)
     }
 
     private companion object {

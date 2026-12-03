@@ -47,6 +47,7 @@ import com.deepidv.ui.capture.camerax.CameraPreview
 import com.deepidv.ui.capture.camerax.CameraXController
 import com.deepidv.ui.capture.camerax.DocumentCameraSetup
 import com.deepidv.ui.capture.document.CAPTURED_PHOTO_MAX_SIDE
+import com.deepidv.ui.capture.document.CaptureDiagnostics
 import com.deepidv.ui.capture.document.CaptureHelpSheet
 import com.deepidv.ui.capture.document.CaptureOverlay
 import com.deepidv.ui.capture.document.CaptureScreen
@@ -257,11 +258,18 @@ private fun <Output> DocumentCaptureStage(
             CameraXController(context, lifecycleOwner, document = DocumentCameraSetup(documentCamera))
         }
         val model = remember {
+            // Debug-only: `adb shell setprop log.tag.DeepIDV DEBUG` logs each
+            // frame's gate state, a few lines a second; off, it costs nothing.
+            val diagnostics = CaptureDiagnostics(
+                isEnabled = { Log.isLoggable(LOG_TAG, Log.DEBUG) },
+                write = { Log.d(LOG_TAG, it) },
+            )
             DocumentCaptureModel(
                 documentType = documentType,
                 captureMode = captureMode,
                 controller = controller,
-                evaluator = DetectorDocumentEvaluator(),
+                evaluator = DetectorDocumentEvaluator(diagnostics = diagnostics),
+                diagnostics = diagnostics,
                 encoder = DocumentStillEncoder(AndroidImageCodec()),
                 authorizer = authorizer,
                 // Confined to the model's scope, as the model is; the model stops

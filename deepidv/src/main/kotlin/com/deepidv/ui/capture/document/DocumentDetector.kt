@@ -23,4 +23,12 @@ internal data class DocumentDetection(
  */
 internal fun interface DocumentDetector {
     fun detect(plane: LumaPlane, expectedAspects: List<Double>): DocumentDetection?
+
+    /**
+     * [detect], also describing the search in [diagnostics] for the debug log
+     * when given. Same result as [detect]; a detector with nothing to describe
+     * leaves [diagnostics] as it is.
+     */
+    fun detect(plane: LumaPlane, expectedAspects: List<Double>, diagnostics: DetectorDiagnostics?): DocumentDetection? =
+        detect(plane, expectedAspects)
 }

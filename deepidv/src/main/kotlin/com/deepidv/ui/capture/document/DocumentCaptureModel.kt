@@ -88,6 +88,11 @@ internal class DocumentCaptureModel<Output>(
      * leave it empty so everything stays on the test scheduler.
      */
     private val analysisContext: CoroutineContext = EmptyCoroutineContext,
+    /**
+     * The debug log of each frame's gate state, shared with the [evaluator];
+     * `null` (tests) for none. Costs one enabled check a frame while off.
+     */
+    private val diagnostics: CaptureDiagnostics? = null,
     private val complete: suspend (front: FileInput, back: FileInput?, type: DocumentType) -> Output,
     private val onResult: (Result<Output>) -> Unit,
 ) {
@@ -162,6 +167,9 @@ internal class DocumentCaptureModel<Output>(
 
     /** When the document last became steady: the start of the hold-still dwell. */
     private var dwellStart: TimeMark? = null
+
+    /** The classifier's verdict on the frame being decided, for the debug log. */
+    private var lastVerdict: ClassifierVerdict? = null
 
     /** Recent sharpness scores of frames with a document on this side, on [clock]. */
     private val recentSharpness = ArrayList<Pair<Double, Double>>()
@@ -373,9 +381,33 @@ internal class DocumentCaptureModel<Output>(
         }
         lastCaptureWasManual = false
         applyWindow(frame)
+        diagnostics?.begin(clock())
         val quality = measure(frame)
         if (finished) return false
 
+        // With the classifier's rules, blur only shapes which frame becomes the
+        // photo; without them, the blur gate stands as before.
+        val checksSharpness = !usesClassifierRules
+        val decision = analyzer.evaluate(quality, checksSharpness)
+        lastVerdict = null
+        val capture = decide(frame, classifier, quality, decision)
+        if (diagnostics?.armed == true) {
+            val state = _state.value
+            diagnostics.reportFrame(
+                quality, analyzer, tunables, checksSharpness, decision, lastVerdict,
+                state.guidance, state.stage, state.holdProgress,
+            )
+        }
+        return capture
+    }
+
+    /** [shouldCapture] once the frame is measured and the analyzer has ruled on it. */
+    private fun decide(
+        frame: CameraFrame,
+        classifier: DocumentClassifying?,
+        quality: CaptureQuality,
+        decision: CaptureDecision,
+    ): Boolean {
         val now = clock()
         if (quality.documentDetected) {
             recentSharpness += now to quality.sharpness
@@ -386,9 +418,6 @@ internal class DocumentCaptureModel<Output>(
                 scheduleManualShutter(tunables.autoCaptureTimeout)
             }
         }
-        // With the classifier's rules, blur only shapes which frame becomes the
-        // photo; without them, the blur gate stands as before.
-        val decision = analyzer.evaluate(quality, checksSharpness = !usesClassifierRules)
         if (classifier != null) {
             classifier.observe(
                 frame,
@@ -399,7 +428,9 @@ internal class DocumentCaptureModel<Output>(
             )
             val named = classifier.shownDocument
             if (named != _state.value.shownDocument) publish { it.copy(shownDocument = named) }
-            when (val verdict = classifier.verdict(now)) {
+            val verdict = classifier.verdict(now)
+            lastVerdict = verdict
+            when (verdict) {
                 ClassifierVerdict.Off -> Unit
                 is ClassifierVerdict.Block -> {
                     resetDwell(guidance = verdict.guidance)
