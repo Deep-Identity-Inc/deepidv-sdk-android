@@ -2,6 +2,8 @@ package com.deepidv.ui.deepfake
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.deepidv.R
 import com.deepidv.DeepIDVClient
 import com.deepidv.ui.components.DeepIDVScreenRoot
 import com.deepidv.ui.components.PlaceholderSurface
@@ -23,8 +25,8 @@ internal fun DeepfakeDetectionScreen(
 ) {
     DeepIDVScreenRoot(language = client.config.language) {
         PlaceholderSurface(
-            title = "Deepfake detection",
-            message = "Deepfake screening is coming soon.",
+            title = stringResource(R.string.deepidv_deepfake_detection),
+            message = stringResource(R.string.deepidv_coming_soon),
             modifier = modifier,
         )
     }

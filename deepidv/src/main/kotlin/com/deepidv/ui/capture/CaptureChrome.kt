@@ -24,12 +24,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deepidv.R
 import com.deepidv.ui.theme.DeepIDVTheme
 
 /**
@@ -47,13 +49,14 @@ internal const val CAPTURE_SCRIM_ALPHA = 0.6f
 /** Draws a close affordance in the corner. */
 @Composable
 internal fun CaptureCloseButton(onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    val closeDescription = stringResource(R.string.deepidv_cancel)
     Box(
         modifier = modifier
             .size(40.dp)
             .clip(CircleShape)
             .background(DeepIDVTheme.colors.grey.s900.copy(alpha = 0.4f))
             .clickable(onClick = onCancel)
-            .semantics { contentDescription = "Close" },
+            .semantics { contentDescription = closeDescription },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(16.dp)) {
@@ -67,6 +70,7 @@ internal fun CaptureCloseButton(onCancel: () -> Unit, modifier: Modifier = Modif
 /** The manual shutter, offered once auto-capture has had its chance. */
 @Composable
 internal fun CaptureShutterButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shutterDescription = stringResource(R.string.deepidv_take_photo)
     Box(
         modifier = modifier
             .size(64.dp)
@@ -74,7 +78,7 @@ internal fun CaptureShutterButton(onClick: () -> Unit, modifier: Modifier = Modi
             .background(Color.White.copy(alpha = 0.2f))
             .border(3.dp, Color.White, CircleShape)
             .clickable(onClick = onClick)
-            .semantics { contentDescription = "Capture" },
+            .semantics { contentDescription = shutterDescription },
         contentAlignment = Alignment.Center,
     ) {
         Box(

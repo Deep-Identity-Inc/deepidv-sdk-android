@@ -1,26 +1,18 @@
 package com.deepidv.ui.workflow
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.deepidv.ui.flow.FlowProgress
-import com.deepidv.ui.theme.DeepIDVTheme
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.deepidv.R
+import com.deepidv.ui.components.icons.DeepIDVIcons
+import com.deepidv.ui.components.kit.CameraPermissionScreen
+import com.deepidv.ui.components.kit.ErrorStatusScreen
+import com.deepidv.ui.components.kit.PreparingScreen
+import com.deepidv.ui.components.kit.StatusAction
+import com.deepidv.ui.components.kit.StatusBadge
+import com.deepidv.ui.components.kit.StatusScreen
+
 
 /**
  * Everything the workflow runner draws that is not a capture surface.
@@ -33,7 +25,7 @@ import com.deepidv.ui.theme.DeepIDVTheme
 /** The wait while a session is opened, re-read, or confirmed. */
 @Composable
 internal fun WorkflowLoading(message: String, modifier: Modifier = Modifier) {
-    FlowProgress(message = message, modifier = modifier)
+    PreparingScreen(title = message, icon = DeepIDVIcons.Sync, onClose = null, modifier = modifier)
 }
 
 /**
@@ -41,7 +33,7 @@ internal fun WorkflowLoading(message: String, modifier: Modifier = Modifier) {
  *
  * [onRetry] is absent when going again could not possibly help — a session that
  * has already been started cannot be started twice, and offering to try talks
- * past what the server actually said. Dismissing always works, and it is what
+ * past what the server actually said. Closing always works, and it is what
  * hands the failure back to the host.
  */
 @Composable
@@ -51,16 +43,13 @@ internal fun WorkflowEntryFailure(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    WorkflowSurface(
-        title = "We couldn't start your verification",
+    ErrorStatusScreen(
+        title = stringResource(R.string.deepidv_we_couldnt_start_verification),
         message = message,
+        onRetry = onRetry,
+        onClose = onDismiss,
         modifier = modifier,
-    ) {
-        if (onRetry != null) {
-            WorkflowButton(label = "Try again", onClick = onRetry, primary = true)
-        }
-        WorkflowButton(label = "Dismiss", onClick = onDismiss, primary = onRetry == null)
-    }
+    )
 }
 
 /**
@@ -79,114 +68,23 @@ internal fun WorkflowStepRetry(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    WorkflowSurface(
+    StatusScreen(
+        badge = StatusBadge.Retry,
         title = title,
-        message = message,
-        footnote = attemptsRemaining?.let { remaining ->
-            if (remaining == 1) "1 attempt remaining" else "$remaining attempts remaining"
-        },
         modifier = modifier,
-    ) {
-        WorkflowButton(label = "Try again", onClick = onRetry, primary = true)
-        WorkflowButton(label = "Cancel", onClick = onCancel, primary = false)
-    }
+        message = message,
+        note = attemptsRemaining?.let { pluralStringResource(R.plurals.deepidv_attempts_left, it, it) },
+        primary = StatusAction(stringResource(R.string.deepidv_try_again), onRetry),
+        secondary = StatusAction(stringResource(R.string.deepidv_cancel), onCancel),
+    )
 }
 
-/** The dead end when camera access has been refused for good. */
+/** The dead end when camera access has been refused for good; [purpose] finishes "to …". */
 @Composable
 internal fun WorkflowPermissionDenied(
     onOpenSettings: () -> Unit,
+    purpose: String,
     modifier: Modifier = Modifier,
 ) {
-    WorkflowSurface(
-        title = "Camera access needed",
-        message = "Enable camera access in Settings to finish your verification.",
-        modifier = modifier,
-    ) {
-        WorkflowButton(label = "Open Settings", onClick = onOpenSettings, primary = true)
-    }
-}
-
-/** Heading, explanation, an optional note, then whatever the caller offers to do next. */
-@Composable
-private fun WorkflowSurface(
-    title: String,
-    message: String,
-    modifier: Modifier = Modifier,
-    footnote: String? = null,
-    actions: @Composable () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(DeepIDVTheme.colors.grey.s100)
-            .padding(DeepIDVTheme.spacing.lg),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(DeepIDVTheme.spacing.md),
-        ) {
-            BasicText(
-                text = title,
-                style = DeepIDVTheme.typography.heading().copy(
-                    color = DeepIDVTheme.colors.grey.s800,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                ),
-            )
-            BasicText(
-                text = message,
-                style = DeepIDVTheme.typography.body().copy(
-                    color = DeepIDVTheme.colors.grey.s600,
-                    textAlign = TextAlign.Center,
-                ),
-            )
-            if (footnote != null) {
-                BasicText(
-                    text = footnote,
-                    style = DeepIDVTheme.typography.body(14.sp).copy(
-                        color = DeepIDVTheme.colors.grey.s500,
-                        textAlign = TextAlign.Center,
-                    ),
-                )
-            }
-            actions()
-        }
-    }
-}
-
-/** The one button shape these surfaces use, filled or outlined. */
-@Composable
-private fun WorkflowButton(
-    label: String,
-    onClick: () -> Unit,
-    primary: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .then(
-                if (primary) {
-                    Modifier.background(DeepIDVTheme.colors.primary)
-                } else {
-                    Modifier.border(1.dp, DeepIDVTheme.colors.grey.s400, shape)
-                },
-            )
-            .clickable(onClick = onClick)
-            .padding(
-                horizontal = DeepIDVTheme.spacing.lg,
-                vertical = DeepIDVTheme.spacing.sm,
-            ),
-    ) {
-        BasicText(
-            text = label,
-            style = DeepIDVTheme.typography.button(16.sp).copy(
-                color = if (primary) Color.White else DeepIDVTheme.colors.grey.s700,
-                fontWeight = FontWeight.SemiBold,
-            ),
-        )
-    }
+    CameraPermissionScreen(onOpenSettings = onOpenSettings, modifier = modifier, purpose = purpose)
 }
