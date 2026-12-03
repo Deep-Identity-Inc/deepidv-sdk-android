@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.deepidv.DocumentCamera
 import com.deepidv.InternalDeepIDVApi
 import com.deepidv.R
 import com.deepidv.StepRequirements
@@ -66,17 +67,23 @@ internal fun IdVerificationStepFlow(
     modifier: Modifier = Modifier,
 ) {
     // Built once per step instance from the first context; everything it closes
-    // over is rotation-stable (see WorkflowStepContext).
-    val model = context.stepModel.obtain { scope ->
-        IdVerificationStepModel(
-            scope = scope,
-            requirements = requirements,
-            upload = { files -> context.client.uploadSessionFiles(context.sessionId, files) },
-            uploadExtraFrames = { files -> context.client.uploadExtraFrames(context.sessionId, files) },
-            submit = { submission -> context.client.submitIdVerificationStep(context.sessionId, submission) },
-            classifierFields = null,
-            onCompleted = context.onStepCompleted,
-            onFailed = context.onStepFailed,
+    // over is rotation-stable (see WorkflowStepContext). The classifier is built
+    // with the model and kept with it, so its availability (what the session's
+    // classifier has said so far) survives a rotation too.
+    val (model, classifier) = context.stepModel.obtain { scope ->
+        val classifier = idStepClassifier(context.client, context.sessionId)
+        IdStepModels(
+            model = IdVerificationStepModel(
+                scope = scope,
+                requirements = requirements,
+                upload = { files -> context.client.uploadSessionFiles(context.sessionId, files) },
+                uploadExtraFrames = { files -> context.client.uploadExtraFrames(context.sessionId, files) },
+                submit = { submission -> context.client.submitIdVerificationStep(context.sessionId, submission) },
+                classifierFields = classifier?.availability,
+                onCompleted = context.onStepCompleted,
+                onFailed = context.onStepFailed,
+            ),
+            classifier = classifier,
         )
     }
 
@@ -113,15 +120,11 @@ internal fun IdVerificationStepFlow(
 
         is IdVerificationStepModel.Phase.CapturingDocument -> key(current.slot, current.documentType) {
             context.captureSurfaces.Document(
-                request = DocumentCaptureRequest(
-                    documentType = current.documentType,
-                    // Taken from the workflow's own front-only list rather than
-                    // from the document type's default, because the two need not
-                    // agree and the workflow is the one the submission is judged
-                    // against.
-                    captureMode = current.captureMode,
+                request = idDocumentCaptureRequest(
+                    phase = current,
                     camera = context.documentCamera,
                     showsIntro = context.showsDocumentCaptureIntro,
+                    classifier = classifier,
                 ),
                 onFrontCaptured = { report -> model.frontCaptured(report, current.slot) },
                 onResult = { result ->
@@ -166,4 +169,35 @@ internal fun IdVerificationStepFlow(
         // and it is already deciding it.
         IdVerificationStepModel.Phase.Finished -> Unit
     }
+}
+
+/** What the ID step keeps in the run's step-model store: its model and the session's classifier. */
+internal data class IdStepModels(val model: IdVerificationStepModel, val classifier: IdStepClassifier?)
+
+/**
+ * The capture request for [phase]: its document and sides, the camera, the
+ * intro switch, and the step's [classifier] (`null` for none) with its rules.
+ *
+ * The sides are taken from the workflow's own front-only list rather than from
+ * the document type's default, because the two need not agree and the workflow
+ * is the one the submission is judged against.
+ *
+ * Built afresh on every composition and never used as a `remember` key: it
+ * holds a lambda, so two requests for the same capture are never equal.
+ */
+internal fun idDocumentCaptureRequest(
+    phase: IdVerificationStepModel.Phase.CapturingDocument,
+    camera: DocumentCamera,
+    showsIntro: Boolean,
+    classifier: IdStepClassifier?,
+): DocumentCaptureRequest {
+    val type = phase.documentType
+    return DocumentCaptureRequest(
+        documentType = type,
+        captureMode = phase.captureMode,
+        camera = camera,
+        showsIntro = showsIntro,
+        classifier = classifier?.let { step -> { scope -> step.classifierFor(type, scope) } },
+        usesClassifierRules = classifier?.usesClassifierRules == true,
+    )
 }

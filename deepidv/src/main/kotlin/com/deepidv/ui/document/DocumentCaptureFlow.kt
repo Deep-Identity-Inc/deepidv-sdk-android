@@ -117,6 +117,13 @@ internal fun documentFlowArguments(request: DocumentCaptureRequest): DocumentFlo
  * The classifier [hookup] builds in [scope], or `null` when there is none or it
  * cannot be built (a detect client refusing a blank session id, say): the
  * capture then runs on the on-device checks alone rather than failing.
+ *
+ * A failure here does not change the hookup's `usesClassifierRules`: this
+ * capture keeps the rules it was asked with (steady-only, as when the
+ * session's classifier 403s mid-scan). Whether later captures drop them is the
+ * caller's: the ID step's `IdStepClassifier` catches its own build failures and
+ * turns its rules off for the rest of the step, as iOS ties the rules to the
+ * session's classifier being usable.
  */
 internal fun buildClassifier(hookup: CaptureClassifierHookup?, scope: CoroutineScope): DocumentClassifying? {
     if (hookup == null) return null
