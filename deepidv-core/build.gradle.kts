@@ -15,6 +15,8 @@ android {
 
     defaultConfig {
         minSdk = 24
+        // Shipped in the AAR and applied to the host's R8 run; see the file.
+        consumerProguardFiles("consumer-rules.pro")
     }
 
     compileOptions {
