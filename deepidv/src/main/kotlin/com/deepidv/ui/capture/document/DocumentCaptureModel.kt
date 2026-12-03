@@ -274,7 +274,7 @@ internal class DocumentCaptureModel<Output>(
         val start = dwellStart ?: timeSource.markNow().also { dwellStart = it }
         val elapsed = start.elapsedNow()
         val progress = (elapsed / tunables.holdStillDuration).coerceIn(0.0, 1.0).toFloat()
-        _state.update { it.copy(guidance = CaptureGuidance.HOLD_STEADY, holdProgress = progress) }
+        _state.update { it.copy(guidance = CaptureGuidance.HoldSteady, holdProgress = progress) }
         return elapsed >= tunables.holdStillDuration
     }
 

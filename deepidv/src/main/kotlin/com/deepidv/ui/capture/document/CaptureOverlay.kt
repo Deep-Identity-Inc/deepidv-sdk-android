@@ -32,13 +32,24 @@ import com.deepidv.ui.capture.SideCapturedBadge
 import com.deepidv.ui.capture.drawScrim
 import com.deepidv.ui.theme.DeepIDVTheme
 
-/** The line shown for each hint. */
+/**
+ * The line shown for each hint. The classifier's readings borrow the nearest
+ * existing line until the stage-driven overlay (Task 18) replaces this.
+ */
 internal fun CaptureGuidance.message(): String = when (this) {
-    CaptureGuidance.SEARCHING -> "Point the camera at your document"
-    CaptureGuidance.MOVE_CLOSER -> "Move closer"
-    CaptureGuidance.FIT_DOCUMENT_IN_FRAME -> "Fit your document in the frame"
-    CaptureGuidance.REDUCE_GLARE -> "Reduce glare"
-    CaptureGuidance.HOLD_STEADY -> "Hold steady"
+    CaptureGuidance.Searching -> "Point the camera at your document"
+    CaptureGuidance.MoveCloser -> "Move closer"
+    CaptureGuidance.FitDocumentInFrame,
+    CaptureGuidance.TurnToLandscape,
+    CaptureGuidance.WrongWay,
+    CaptureGuidance.HealthCard,
+    is CaptureGuidance.OtherDocument,
+    -> "Fit your document in the frame"
+    CaptureGuidance.ReduceGlare -> "Reduce glare"
+    CaptureGuidance.HoldSteady,
+    CaptureGuidance.Identifying,
+    CaptureGuidance.Connecting,
+    -> "Hold steady"
 }
 
 /**

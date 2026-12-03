@@ -34,11 +34,11 @@ internal class DocumentCaptureAnalyzer(
 
     /** The first gate [quality] fails, or `null` when it passes all of them. */
     fun assess(quality: CaptureQuality): CaptureGuidance? = when {
-        !quality.documentDetected -> CaptureGuidance.SEARCHING
-        quality.fillRatio < tunables.minFillRatio -> CaptureGuidance.MOVE_CLOSER
-        !aspectMatches(quality.aspectRatio) -> CaptureGuidance.FIT_DOCUMENT_IN_FRAME
-        quality.glareRatio > tunables.maxGlareRatio -> CaptureGuidance.REDUCE_GLARE
-        quality.sharpness < tunables.minSharpness -> CaptureGuidance.HOLD_STEADY
+        !quality.documentDetected -> CaptureGuidance.Searching
+        quality.fillRatio < tunables.minFillRatio -> CaptureGuidance.MoveCloser
+        !aspectMatches(quality.aspectRatio) -> CaptureGuidance.FitDocumentInFrame
+        quality.glareRatio > tunables.maxGlareRatio -> CaptureGuidance.ReduceGlare
+        quality.sharpness < tunables.minSharpness -> CaptureGuidance.HoldSteady
         else -> null
     }
 
@@ -61,14 +61,14 @@ internal class DocumentCaptureAnalyzer(
         val current = quality.center
         if (previous != null && current != null && drift(previous, current) > tunables.maxCenterJitter) {
             streak = 0
-            return CaptureDecision.Guide(CaptureGuidance.HOLD_STEADY)
+            return CaptureDecision.Guide(CaptureGuidance.HoldSteady)
         }
 
         streak++
         return if (streak >= tunables.stabilityFrameCount) {
             CaptureDecision.Capture
         } else {
-            CaptureDecision.Guide(CaptureGuidance.HOLD_STEADY)
+            CaptureDecision.Guide(CaptureGuidance.HoldSteady)
         }
     }
 

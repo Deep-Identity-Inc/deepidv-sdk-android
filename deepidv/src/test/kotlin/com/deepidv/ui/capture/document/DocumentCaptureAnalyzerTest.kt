@@ -17,7 +17,7 @@ class DocumentCaptureAnalyzerTest {
     @Test
     fun `nothing in frame asks the person to point at a document`() {
         assertEquals(
-            CaptureGuidance.SEARCHING,
+            CaptureGuidance.Searching,
             analyzer().assess(CaptureQuality(documentDetected = false)),
         )
     }
@@ -25,7 +25,7 @@ class DocumentCaptureAnalyzerTest {
     @Test
     fun `a document that fills too little of the frame asks for closer`() {
         assertEquals(
-            CaptureGuidance.MOVE_CLOSER,
+            CaptureGuidance.MoveCloser,
             analyzer().assess(framedDocument().copy(fillRatio = 0.4)),
         )
     }
@@ -33,7 +33,7 @@ class DocumentCaptureAnalyzerTest {
     @Test
     fun `a document with the wrong shape asks to be fitted in the frame`() {
         assertEquals(
-            CaptureGuidance.FIT_DOCUMENT_IN_FRAME,
+            CaptureGuidance.FitDocumentInFrame,
             analyzer().assess(framedDocument().copy(aspectRatio = 2.6)),
         )
     }
@@ -41,7 +41,7 @@ class DocumentCaptureAnalyzerTest {
     @Test
     fun `a reflective document asks for less glare`() {
         assertEquals(
-            CaptureGuidance.REDUCE_GLARE,
+            CaptureGuidance.ReduceGlare,
             analyzer().assess(framedDocument().copy(glareRatio = 0.3)),
         )
     }
@@ -49,7 +49,7 @@ class DocumentCaptureAnalyzerTest {
     @Test
     fun `a blurred document asks the person to hold steady`() {
         assertEquals(
-            CaptureGuidance.HOLD_STEADY,
+            CaptureGuidance.HoldSteady,
             analyzer().assess(framedDocument().copy(sharpness = 10.0)),
         )
     }
@@ -71,9 +71,9 @@ class DocumentCaptureAnalyzerTest {
             glareRatio = 1.0,
         )
 
-        assertEquals(CaptureGuidance.SEARCHING, analyzer().assess(hopeless))
+        assertEquals(CaptureGuidance.Searching, analyzer().assess(hopeless))
         assertEquals(
-            CaptureGuidance.MOVE_CLOSER,
+            CaptureGuidance.MoveCloser,
             analyzer().assess(hopeless.copy(documentDetected = true)),
         )
     }
@@ -84,7 +84,7 @@ class DocumentCaptureAnalyzerTest {
 
         assertNull(passport.assess(framedDocument().copy(aspectRatio = 1.42)))
         assertEquals(
-            CaptureGuidance.FIT_DOCUMENT_IN_FRAME,
+            CaptureGuidance.FitDocumentInFrame,
             passport.assess(framedDocument().copy(aspectRatio = 1.9)),
         )
     }
