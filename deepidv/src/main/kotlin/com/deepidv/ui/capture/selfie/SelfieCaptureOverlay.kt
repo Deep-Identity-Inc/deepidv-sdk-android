@@ -7,22 +7,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.deepidv.R
 import com.deepidv.ui.capture.face.FaceCaptureOverlay
 import com.deepidv.ui.capture.layout.CaptureCopy
 import com.deepidv.ui.capture.layout.CaptureRoundButton
-import com.deepidv.ui.components.AnnouncementRegion
 import com.deepidv.ui.components.DeepIDVHaptic
 import com.deepidv.ui.components.icons.DeepIDVIcons
 import com.deepidv.ui.components.kit.CameraPermissionScreen
 import com.deepidv.ui.components.kit.ProgressTone
-import com.deepidv.ui.components.rememberAnnouncementState
 import com.deepidv.ui.components.rememberHaptics
 import com.deepidv.ui.localization.UiText
-import com.deepidv.ui.localization.resolve
 
 /**
  * The words above the oval (iOS `SelfieCaptureOverlayView.copy`): what to fix,
@@ -68,9 +64,13 @@ internal fun selfieTone(guidance: SelfieGuidance?, captured: Boolean): ProgressT
  * the framing, the photo frozen with a tick once taken, the manual shutter and
  * the close button. Camera access off gets its own screen.
  *
- * Each new hint is spoken; the success haptic fires once, when the photo is taken.
- * The close button is withdrawn once the result is out: there is nothing left to
- * cancel, and the host owns what happens next.
+ * The success haptic fires once, when the photo is taken. Hints are spoken by
+ * [FaceCaptureOverlay]'s own live region; iOS posts an announcement as well, but
+ * on Android a second region would make TalkBack say every hint twice.
+ *
+ * The close button is withdrawn once the result is out, here and on the
+ * camera-off screen: there is nothing left to cancel, and the host owns what
+ * happens next.
  */
 @Composable
 internal fun SelfieCaptureOverlay(
@@ -87,24 +87,18 @@ internal fun SelfieCaptureOverlay(
                 onOpenSettings = onOpenSettings,
                 purpose = stringResource(R.string.deepidv_take_a_selfie),
             )
-            CaptureRoundButton(
-                icon = DeepIDVIcons.Close,
-                label = stringResource(R.string.deepidv_cancel),
-                onClick = onCancel,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-            )
+            if (!state.finished) {
+                CaptureRoundButton(
+                    icon = DeepIDVIcons.Close,
+                    label = stringResource(R.string.deepidv_cancel),
+                    onClick = onCancel,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                )
+            }
         }
         return
-    }
-
-    val resources = LocalResources.current
-    val announcements = rememberAnnouncementState()
-    LaunchedEffect(state.guidance) {
-        val guidance = state.guidance ?: return@LaunchedEffect
-        // The hint's title, as iOS `hintText`; it never depends on the instruction.
-        announcements.announce(selfieCopy(guidance, captured = false, instruction).title.resolve(resources))
     }
 
     val haptics = rememberHaptics()
@@ -113,16 +107,14 @@ internal fun SelfieCaptureOverlay(
     }
 
     val words = selfieCopy(state.guidance, state.captured, instruction)
-    Box(modifier.fillMaxSize()) {
-        FaceCaptureOverlay(
-            title = words.title,
-            subtitle = words.subtitle,
-            tone = selfieTone(state.guidance, state.captured),
-            capturedImage = state.capturedImage,
-            manualShutterVisible = state.manualShutterVisible && !state.captured,
-            onManualCapture = onManualCapture,
-            onCancel = onCancel.takeUnless { state.finished },
-        )
-        AnnouncementRegion(announcements)
-    }
+    FaceCaptureOverlay(
+        title = words.title,
+        subtitle = words.subtitle,
+        tone = selfieTone(state.guidance, state.captured),
+        modifier = modifier,
+        capturedImage = state.capturedImage,
+        manualShutterVisible = state.manualShutterVisible && !state.captured,
+        onManualCapture = onManualCapture,
+        onCancel = onCancel.takeUnless { state.finished },
+    )
 }

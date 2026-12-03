@@ -55,7 +55,13 @@ private const val PREVIEW_MAX_EDGE = 1024
  *
  * [onResult] fires exactly once per instance: with the image, with a failure, or
  * with a cancellation when the person backs out. It does not fire if the host
- * simply navigates away.
+ * simply navigates away. Once the photo is taken it is held in the oval, with a
+ * tick, for about 900 ms before [onResult] receives it; backing out during that
+ * hold reports a cancellation instead.
+ *
+ * The camera runs only while the screen is visible. If the app goes to the
+ * background before a result, the capture is abandoned without reporting
+ * anything and starts over when the person comes back.
  *
  * @param onResult invoked once with the captured selfie or the reason there is not one.
  * @param language the language of the screen's text; `null` keeps the enclosing
@@ -70,9 +76,7 @@ fun SelfieCaptureScreen(
     modifier: Modifier = Modifier,
     language: DeepIDVLanguage? = null,
 ) {
-    DeepIDVScreenRoot(language = language, forceDark = true) {
-        SelfieCaptureFlow(onResult = onResult, modifier = modifier)
-    }
+    SelfieCaptureFlow(onResult = onResult, modifier = modifier, language = language)
 }
 
 /**
@@ -104,12 +108,14 @@ internal fun SelfieCaptureFlow(
     onResult: (Result<FileInput>) -> Unit,
     modifier: Modifier = Modifier,
     faceFrontPhotoOnly: Boolean? = null,
+    /** The screen's language; `null` keeps the enclosing SDK screen's, else the device's. */
+    language: DeepIDVLanguage? = null,
 ) {
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     var delivered by remember { mutableStateOf(false) }
     val latestOnResult by rememberUpdatedState(onResult)
 
-    DeepIDVScreenRoot(forceDark = true) {
+    DeepIDVScreenRoot(language = language, forceDark = true) {
         Box(modifier.fillMaxSize().background(DeepIDVTheme.colors.grey.s900)) {
             if (lifecycleState.isAtLeast(Lifecycle.State.STARTED) || delivered) {
                 ActiveSelfieCapture(

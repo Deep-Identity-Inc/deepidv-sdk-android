@@ -319,4 +319,54 @@ class SelfieCaptureModelTest {
         assertFalse(model.state.value.captured)
         assertNull(model.state.value.capturedImage)
     }
+
+    @Test
+    fun `leaving during the freeze reports nothing`() = runTest {
+        val recorder = ResultRecorder()
+        val controller = FakeCameraController.ofFaces(List(200) { noFace })
+        val model = model(
+            controller = controller,
+            recorder = recorder,
+            tunables = SelfieCaptureTunables(capturedDisplay = 900.milliseconds),
+        )
+
+        model.triggerManualCapture()
+        model.run()
+        advanceTimeBy(200.milliseconds)
+        assertTrue(model.state.value.captured)
+
+        model.dispose()
+        advanceUntilIdle()
+
+        assertEquals(0, recorder.count)
+        assertTrue(controller.stopped)
+    }
+
+    @Test
+    fun `a photo that cannot be previewed still freezes and is still reported`() = runTest {
+        val recorder = ResultRecorder()
+        val model = SelfieCaptureModel(
+            controller = FakeCameraController.ofFaces(List(200) { noFace }),
+            evaluator = SyntheticFaceEvaluator(),
+            encoder = stubEncoder,
+            tunables = SelfieCaptureTunables(capturedDisplay = 900.milliseconds),
+            timeSource = testScheduler.timeSource,
+            scope = this,
+            previewDecoder = { throw IllegalArgumentException("not an image") },
+            onResult = recorder.record,
+        )
+
+        model.triggerManualCapture()
+        model.run()
+        advanceTimeBy(200.milliseconds)
+
+        assertTrue(model.state.value.captured)
+        assertNull(model.state.value.capturedImage)
+        assertEquals(0, recorder.count)
+
+        advanceTimeBy(900.milliseconds)
+
+        assertEquals(1, recorder.count)
+        assertIs<FileInput.Bytes>(recorder.result?.getOrNull())
+    }
 }
