@@ -1,6 +1,7 @@
 package com.deepidv.ui.capture.document
 
 import com.deepidv.R
+import com.deepidv.ui.capture.layout.CaptureCopy
 import com.deepidv.ui.capture.document.classifier.ShownDocument
 import com.deepidv.ui.components.DeepIDVHaptic
 import com.deepidv.ui.components.kit.ProgressTone
@@ -29,6 +30,15 @@ internal fun captureScreen(stage: CaptureStage, isFinalSide: Boolean, permission
         stage == CaptureStage.Captured && isFinalSide -> CaptureScreen.DONE
         else -> CaptureScreen.CAMERA
     }
+
+/**
+ * What the flow's one polite live region carries on [screen]: the stage's
+ * [copy], spoken as it changes on the camera and as the flip and done screens
+ * come in (iOS announces every stage). Nothing on the camera-off screen, whose
+ * own heading says what is wrong; the stage's words would not apply there.
+ */
+internal fun captureAnnouncement(screen: CaptureScreen, copy: CaptureCopy): CaptureCopy? =
+    if (screen == CaptureScreen.PERMISSION) null else copy
 
 /** The window's colour for the stage. */
 internal fun CaptureStage.tone(): ProgressTone = when (this) {

@@ -160,9 +160,9 @@ private val CapsuleShape = RoundedCornerShape(percent = 50)
  * them all, so the last side's success is felt as the done screen comes in.
  * [photo] is the side just taken, decoded ([rememberDecodedPhoto]).
  *
- * The instruction is the screen's one polite live region, so TalkBack speaks
- * "title. subtitle" as the stage changes; iOS also posts an announcement, but
- * on Android a second region would read every stage twice.
+ * The instruction is one TalkBack element but not a live region: the flow's
+ * single live region ([captureAnnouncement]) speaks every stage change, on
+ * this screen and the ones that replace it.
  *
  * [onCancel] is `null` once the result is out (nothing is left to cancel);
  * [onHelp] `null` hides the help button.
@@ -261,6 +261,7 @@ private fun CaptureSurface(
             subtitle = copy.subtitle,
             reduceMotion = reduceMotion,
             subtitleOpacity = SUBTITLE_OPACITY,
+            liveRegion = false,
             modifier = Modifier
                 .centredAt { Offset(window.center.x, window.top - InstructionLift.toPx()) }
                 .width(wordsWidth),
@@ -520,6 +521,7 @@ internal fun rememberDecodedPhoto(photo: FileInput?, maxSide: Int): ImageBitmap?
 private fun decodePhoto(photo: FileInput, maxSide: Int): ImageBitmap? = try {
     decodeSubsampled(photo, maxSide)
 } catch (e: CancellationException) {
+    // Defensive: nothing here suspends today, but a cancellation must never be swallowed.
     throw e
 } catch (_: Exception) {
     // An unreadable file or a corrupt image: show the screen without the photo.

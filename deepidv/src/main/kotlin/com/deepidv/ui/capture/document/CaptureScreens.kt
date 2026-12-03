@@ -57,11 +57,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -255,9 +253,8 @@ internal fun FlipScreen(copy: CaptureCopy, modifier: Modifier = Modifier) {
 }
 
 /**
- * The title and subtitle, read as one heading. A polite live region, so the
- * words are spoken as the screen replaces the camera's (whose instruction was
- * the live region until then).
+ * The title and subtitle, read as one heading. Not a live region: the flow's
+ * one live region ([captureAnnouncement]) speaks them as the screen comes in.
  */
 @Composable
 private fun ScreenWords(copy: CaptureCopy, titleSize: TextUnit, palette: DeepIDVPalette) {
@@ -267,7 +264,6 @@ private fun ScreenWords(copy: CaptureCopy, titleSize: TextUnit, palette: DeepIDV
         Modifier.clearAndSetSemantics {
             contentDescription = instructionDescription(title, subtitle)
             heading()
-            liveRegion = LiveRegionMode.Polite
         },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(DeepIDVTheme.spacing.sm),

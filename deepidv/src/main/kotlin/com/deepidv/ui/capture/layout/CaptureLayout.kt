@@ -239,6 +239,10 @@ private val TextShadowY = 1.dp
  * and read out politely: one live region, exposing only the target words so a
  * crossfade never reads old and new together. Each line shrinks to 80% to fit
  * two lines rather than truncate. iOS `minimumScaleFactor(0.8)`, `.combine`.
+ *
+ * With [liveRegion] `false` the words are still one focusable element, but a
+ * live region elsewhere speaks their changes (the document flow's, which
+ * outlives its screen switches).
  */
 @Composable
 internal fun CaptureInstruction(
@@ -247,6 +251,7 @@ internal fun CaptureInstruction(
     reduceMotion: Boolean,
     subtitleOpacity: Float,
     modifier: Modifier = Modifier,
+    liveRegion: Boolean = true,
 ) {
     val colors = DeepIDVTheme.colors
     val typography = DeepIDVTheme.typography
@@ -265,7 +270,7 @@ internal fun CaptureInstruction(
         label = "instruction",
         modifier = modifier.clearAndSetSemantics {
             contentDescription = instructionDescription(words.first, words.second)
-            liveRegion = LiveRegionMode.Polite
+            if (liveRegion) this.liveRegion = LiveRegionMode.Polite
         },
     ) { (titleText, subtitleText) ->
         Column(

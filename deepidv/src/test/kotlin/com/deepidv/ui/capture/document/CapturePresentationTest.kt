@@ -11,6 +11,7 @@ import com.deepidv.ui.capture.document.CaptureStage.HoldStill
 import com.deepidv.ui.capture.document.CaptureStage.Processing
 import com.deepidv.ui.capture.document.CaptureStage.TurnOver
 import com.deepidv.ui.capture.document.classifier.ShownDocument
+import com.deepidv.ui.capture.layout.CaptureCopy
 import com.deepidv.ui.components.DeepIDVHaptic
 import com.deepidv.ui.components.kit.ProgressTone
 import com.deepidv.ui.document.DocumentNames
@@ -122,6 +123,15 @@ class CapturePresentationTest {
         for (stage in everyStage) {
             assertEquals(stage == FindDocument, windowPulses(stage, reduceMotion = false), "$stage")
             assertEquals(false, windowPulses(stage, reduceMotion = true), "$stage")
+        }
+    }
+
+    @Test
+    fun `the one live region carries the stage's words on every screen but camera off`() {
+        val copy = CaptureCopy(UiText.Res(R.string.deepidv_hold_still), null)
+        for (screen in CaptureScreen.entries) {
+            val expected = if (screen == CaptureScreen.PERMISSION) null else copy
+            assertEquals(expected, captureAnnouncement(screen, copy), "$screen")
         }
     }
 }
