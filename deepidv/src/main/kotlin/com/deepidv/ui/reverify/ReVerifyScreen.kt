@@ -9,8 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -225,7 +226,7 @@ private fun LivenessCapture(model: ReVerifyFlowModel, liveness: ReVerifyPhase.Li
                 it,
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.navigationBars),
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
             )
         }
     }
@@ -241,7 +242,9 @@ private fun AttemptBanner(banner: ReVerifyBanner, modifier: Modifier = Modifier)
     Row(
         modifier
             .padding(spacing.md)
+            // As wide as the screen allows, up to 520 dp (iOS `.frame(maxWidth: 520)`).
             .widthIn(max = BannerMaxWidth)
+            .fillMaxWidth()
             .clip(shape)
             // No blur (as the capture scrim): a dark translucent fill under iOS's black @ 0.35.
             .background(colors.grey.s900.opacity(BANNER_FILL_OPACITY))
