@@ -4,8 +4,29 @@ package com.deepidv.ui.workflow.steps
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import com.deepidv.DeepIDVException
+import com.deepidv.StepRequirements
+import com.deepidv.WorkflowStepId
 import com.deepidv.ui.workflow.WorkflowStepContext
+import com.deepidv.ui.workflow.WorkflowStepFlow
+
+/**
+ * The face liveness entry in the step registry until native liveness replaces
+ * it: the step type is claimed, and ends on the step-error screen.
+ */
+internal object FaceLivenessPlaceholderStep : WorkflowStepFlow {
+
+    override val stepId: WorkflowStepId = WorkflowStepId.FACE_LIVENESS
+
+    override fun accepts(requirements: StepRequirements): Boolean =
+        requirements is StepRequirements.FaceLiveness
+
+    @Composable
+    override fun Content(context: WorkflowStepContext, modifier: Modifier) {
+        FaceLivenessStepPlaceholder(context)
+    }
+}
 
 /**
  * Why a face liveness step cannot run yet.

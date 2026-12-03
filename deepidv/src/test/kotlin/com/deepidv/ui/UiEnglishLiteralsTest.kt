@@ -25,11 +25,10 @@ class UiEnglishLiteralsTest {
         "flow/DeepIDVVerificationFlow.kt" to 2, // picker heading, "Verifying your identity…"
         "flow/VerificationFlowModel.kt" to 3, // cancel and failure messages
         "workflow/DeepIDVWorkflowScreen.kt" to 3, // "Preparing…", "Syncing…", "Finishing up…"
-        "workflow/WorkflowCopy.kt" to 2, // generic failure copy (FailureCopy replaces it)
+        "workflow/WorkflowCopy.kt" to 1, // generic failure copy (FailureCopy replaces it)
         "workflow/WorkflowFlowModel.kt" to 6, // cancel and failure messages
         "workflow/WorkflowStepUiRegistry.kt" to 1, // unsupported-step message
         "workflow/steps/FaceLivenessStepPlaceholder.kt" to 1, // placeholder message
-        "workflow/steps/IdVerificationStepFlow.kt" to 2, // "Preparing your documents…", "Checking your documents…"
         "workflow/steps/IdVerificationStepModel.kt" to 5, // cancel and failure messages
 
         // Phase 4 (selfie): overlay guidance and the selfie model's copy.

@@ -3,32 +3,61 @@
 package com.deepidv.ui.workflow.steps
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import com.deepidv.FileInput
+import androidx.compose.ui.res.stringResource
 import com.deepidv.InternalDeepIDVApi
+import com.deepidv.R
 import com.deepidv.StepRequirements
-import com.deepidv.ui.document.DocumentCaptureFlow
+import com.deepidv.WorkflowStepId
+import com.deepidv.ui.components.kit.StatusAction
+import com.deepidv.ui.components.kit.StatusBadge
+import com.deepidv.ui.components.kit.StatusScreen
 import com.deepidv.ui.document.DocumentTypePicker
 import com.deepidv.ui.localization.resolve
-import com.deepidv.ui.selfie.SelfieCaptureScreen
-import com.deepidv.ui.workflow.WorkflowLoading
+import com.deepidv.ui.theme.DeepIDVTheme
+import com.deepidv.ui.workflow.UnrenderableStep
 import com.deepidv.ui.workflow.WorkflowStepContext
-import com.deepidv.ui.workflow.WorkflowStepRetry
+import com.deepidv.ui.workflow.WorkflowStepFlow
+
+/** The ID-verification step in the step registry. */
+internal object IdVerificationWorkflowStep : WorkflowStepFlow {
+
+    override val stepId: WorkflowStepId = WorkflowStepId.ID_VERIFICATION
+
+    override fun accepts(requirements: StepRequirements): Boolean =
+        requirements is StepRequirements.IdVerification
+
+    @Composable
+    override fun Content(context: WorkflowStepContext, modifier: Modifier) {
+        val requirements = context.requirements as? StepRequirements.IdVerification
+        if (requirements != null) {
+            IdVerificationStepFlow(context = context, requirements = requirements, modifier = modifier)
+        } else {
+            UnrenderableStep(context)
+        }
+    }
+}
 
 /**
  * The ID-verification step on screen: a document picker and a camera per slot
  * the workflow asks for, one selfie, then the upload and the submission.
  *
- * Every surface here is the same one the guided flow uses. What is new is the
+ * The capture screens come from `context.captureSurfaces`. What is here is the
  * sequencing — which documents, how many sides of each, and what the server
  * makes of them — and that lives in the model rather than in this file.
+ *
+ * The model is kept in the run's step-model store, so a rotation mid-upload
+ * neither restarts the step nor submits it again. There is no cancel on leaving
+ * composition here: the run's own cancel-on-dispose reaches the step through
+ * `registerCancellation`.
  */
 @Composable
 internal fun IdVerificationStepFlow(
@@ -36,26 +65,23 @@ internal fun IdVerificationStepFlow(
     requirements: StepRequirements.IdVerification,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    val latestContext by rememberUpdatedState(context)
-
-    val model = remember {
+    // Built once per step instance from the first context; everything it closes
+    // over is rotation-stable (see WorkflowStepContext).
+    val model = context.stepModel.obtain { scope ->
         IdVerificationStepModel(
             scope = scope,
             requirements = requirements,
-            upload = { files ->
-                latestContext.client.uploadSessionFiles(latestContext.sessionId, files)
-            },
-            submit = { submission ->
-                latestContext.client.submitIdVerificationStep(latestContext.sessionId, submission)
-            },
-            onCompleted = { outcome -> latestContext.onStepCompleted(outcome) },
-            onFailed = { error -> latestContext.onStepFailed(error) },
+            upload = { files -> context.client.uploadSessionFiles(context.sessionId, files) },
+            uploadExtraFrames = { files -> context.client.uploadExtraFrames(context.sessionId, files) },
+            submit = { submission -> context.client.submitIdVerificationStep(context.sessionId, submission) },
+            classifierFields = null,
+            onCompleted = context.onStepCompleted,
+            onFailed = context.onStepFailed,
         )
     }
 
     LaunchedEffect(model) {
-        latestContext.registerCancellation { model.cancel() }
+        context.registerCancellation(model::cancel)
         model.start()
     }
 
@@ -64,17 +90,18 @@ internal fun IdVerificationStepFlow(
     // Back is the step's own for as long as the step is on screen — the outer
     // screen leaves it alone during a step. The capture surfaces already report
     // a cancellation through their own result, so this covers everything else:
-    // the picker, the loading state and the retry screen cancel; while
+    // the picker, the blank pre-start screen and the retry screen cancel; while
     // submitting, back is consumed and does nothing, so it never reaches the host.
     BackHandler(enabled = phase.back() != StepBack.NOT_OURS) {
         if (phase.back() == StepBack.CANCEL) model.cancel()
     }
 
     when (val current = phase) {
+        // iOS shows no screen of its own before the first picker: only the background.
         IdVerificationStepModel.Phase.Preparing ->
-            WorkflowLoading(message = "Preparing your documents…", modifier = modifier)
+            Box(modifier.fillMaxSize().background(DeepIDVTheme.palette.background))
 
-        is IdVerificationStepModel.Phase.SelectingType ->
+        is IdVerificationStepModel.Phase.SelectingType -> key(current.slot) {
             DocumentTypePicker(
                 availableTypes = model.documentTypeOptions.map { it.documentType },
                 heading = pickerHeading(current.slot).resolve(),
@@ -82,28 +109,34 @@ internal fun IdVerificationStepFlow(
                 modifier = modifier,
                 onCancel = model::cancel,
             )
+        }
 
-        is IdVerificationStepModel.Phase.CapturingDocument ->
-            // Capture only: the images are carried forward as they are, and the
-            // step submission is what the server reads them from.
-            DocumentCaptureFlow<Pair<FileInput, FileInput?>>(
-                documentType = current.documentType,
-                complete = { front, back, _ -> front to back },
+        is IdVerificationStepModel.Phase.CapturingDocument -> key(current.slot, current.documentType) {
+            context.captureSurfaces.Document(
+                request = DocumentCaptureRequest(
+                    documentType = current.documentType,
+                    // Taken from the workflow's own front-only list rather than
+                    // from the document type's default, because the two need not
+                    // agree and the workflow is the one the submission is judged
+                    // against.
+                    captureMode = current.captureMode,
+                    camera = context.documentCamera,
+                    showsIntro = context.showsDocumentCaptureIntro,
+                ),
+                onFrontCaptured = { report -> model.frontCaptured(report, current.slot) },
                 onResult = { result ->
                     result.fold(
-                        onSuccess = { (front, back) -> model.documentCaptured(front, back) },
+                        onSuccess = { captured -> model.documentCaptured(captured.front, captured.back) },
                         onFailure = model::documentFailed,
                     )
                 },
                 modifier = modifier,
-                // Taken from the workflow's own front-only list rather than from
-                // the document type's default, because the two need not agree and
-                // the workflow is the one the submission is judged against.
-                captureMode = current.captureMode,
             )
+        }
 
         IdVerificationStepModel.Phase.CapturingSelfie ->
-            SelfieCaptureScreen(
+            context.captureSurfaces.Selfie(
+                faceFrontPhotoOnly = model.faceFrontPhotoOnly,
                 onResult = { result ->
                     result.fold(
                         onSuccess = model::selfieCaptured,
@@ -114,17 +147,18 @@ internal fun IdVerificationStepFlow(
             )
 
         IdVerificationStepModel.Phase.Submitting ->
-            WorkflowLoading(message = "Checking your documents…", modifier = modifier)
+            SubmittingStep(photos = model.submittedPhotos, modifier = modifier)
 
         is IdVerificationStepModel.Phase.Retry -> {
             val copy = idRetryScreenCopy(current.failure, current.attemptsRemaining)
-            WorkflowStepRetry(
+            StatusScreen(
+                badge = StatusBadge.Retry,
                 title = copy.title.resolve(),
-                message = copy.body.resolve(),
-                attemptsRemaining = current.attemptsRemaining,
-                onRetry = model::retry,
-                onCancel = model::cancel,
                 modifier = modifier,
+                message = copy.body.resolve(),
+                note = copy.note?.resolve(),
+                primary = StatusAction(stringResource(R.string.deepidv_try_again), model::retry),
+                secondary = StatusAction(stringResource(R.string.deepidv_cancel), model::cancel),
             )
         }
 

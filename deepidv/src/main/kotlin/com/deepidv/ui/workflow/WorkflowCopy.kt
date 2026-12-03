@@ -10,7 +10,4 @@ package com.deepidv.ui.workflow
 internal object WorkflowCopy {
     /** Shown when the run itself could not be set up or continued. */
     const val GENERIC_FAILURE = "Something went wrong. Please try again."
-
-    /** Shown when a step attempt did not pass and can be tried again. */
-    const val STEP_RETRY = "That didn't go through. You can try again."
 }

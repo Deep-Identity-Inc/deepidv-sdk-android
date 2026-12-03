@@ -16,6 +16,8 @@ import com.deepidv.DeepIDVClient
 import com.deepidv.WorkflowRunResult
 import com.deepidv.WorkflowUser
 import com.deepidv.ui.components.DeepIDVScreenRoot
+import com.deepidv.ui.lifecycle.StepModelStore
+import com.deepidv.ui.workflow.steps.DefaultCaptureSurfaces
 
 /**
  * Runs a whole verification workflow as one composable.
@@ -134,6 +136,10 @@ private fun WorkflowFlowScreen(
     }
     LaunchedEffect(model) { model.start() }
 
+    // Temporary until the screen is hosted for rotation: the store lives as long
+    // as this composition does.
+    val stepModels = remember { StepModelStore(scope) }
+
     val phase by model.phase.collectAsState()
 
     DeepIDVScreenRoot(language = client.config.language) {
@@ -163,6 +169,13 @@ private fun WorkflowFlowScreen(
                                     requirements = plan.requirements,
                                     attemptsRemaining = model.attemptsRemaining,
                                     client = latestClient,
+                                    documentCamera = latestClient.config.documentCamera,
+                                    showsDocumentCaptureIntro = latestClient.config.showsDocumentCaptureIntro,
+                                    stepModel = StepModelSlot(
+                                        stepModels,
+                                        "$sessionId-${current.index}-${current.generation}",
+                                    ),
+                                    captureSurfaces = DefaultCaptureSurfaces,
                                     registerCancellation = model::registerActiveStepCancellation,
                                     onStepCompleted = model::stepCompleted,
                                     onStepFailed = model::stepFailed,

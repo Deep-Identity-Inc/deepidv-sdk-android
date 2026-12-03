@@ -2,16 +2,12 @@ package com.deepidv.ui.workflow
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.deepidv.R
 import com.deepidv.ui.components.icons.DeepIDVIcons
 import com.deepidv.ui.components.kit.CameraPermissionScreen
 import com.deepidv.ui.components.kit.ErrorStatusScreen
 import com.deepidv.ui.components.kit.PreparingScreen
-import com.deepidv.ui.components.kit.StatusAction
-import com.deepidv.ui.components.kit.StatusBadge
-import com.deepidv.ui.components.kit.StatusScreen
 
 /**
  * Everything the workflow runner draws that is not a capture surface.
@@ -48,33 +44,6 @@ internal fun WorkflowEntryFailure(
         onRetry = onRetry,
         onClose = onDismiss,
         modifier = modifier,
-    )
-}
-
-/**
- * An attempt that did not land, on a step that has budget for another.
- *
- * [attemptsRemaining] is the server's count and is shown as given, never
- * computed: the run's budget is not the device's to reason about, and a number
- * derived here could disagree with the one the next submission is judged against.
- */
-@Composable
-internal fun WorkflowStepRetry(
-    title: String,
-    message: String,
-    attemptsRemaining: Int?,
-    onRetry: () -> Unit,
-    onCancel: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    StatusScreen(
-        badge = StatusBadge.Retry,
-        title = title,
-        modifier = modifier,
-        message = message,
-        note = attemptsRemaining?.let { pluralStringResource(R.plurals.deepidv_attempts_left, it, it) },
-        primary = StatusAction(stringResource(R.string.deepidv_try_again), onRetry),
-        secondary = StatusAction(stringResource(R.string.deepidv_cancel), onCancel),
     )
 }
 
