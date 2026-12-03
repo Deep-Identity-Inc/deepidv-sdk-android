@@ -1,0 +1,158 @@
+package com.deepidv.ui
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Guards every file under `com.deepidv.ui` against hard-coded English: every user-facing string comes from
+ * `R.string`, so it is translated and the host's language reaches it.
+ *
+ * The screens still on their pre-port copy are allow-listed per file with the
+ * exact number of English literals they hold today. The test fails when a file
+ * not on the list gains one, or a listed file's count changes either way: a new
+ * literal fails it, and a removed one means the list must shrink with it.
+ */
+class UiEnglishLiteralsTest {
+
+    /**
+     * Legacy literals, file → count, each with the phase that removes it.
+     * Shrink this as phases land; never grow it.
+     */
+    private val allowList: Map<String, Int> = mapOf(
+        // Phase 3 (workflow and guided flow): screen copy and failure messages.
+        "flow/DeepIDVVerificationFlow.kt" to 2, // picker heading, "Verifying your identity…"
+        "flow/VerificationFlowModel.kt" to 3, // cancel and failure messages
+        "workflow/DeepIDVWorkflowScreen.kt" to 3, // "Preparing…", "Syncing…", "Finishing up…"
+        "workflow/WorkflowCopy.kt" to 2, // generic failure copy (FailureCopy replaces it)
+        "workflow/WorkflowFlowModel.kt" to 6, // cancel and failure messages
+        "workflow/WorkflowStepUiRegistry.kt" to 1, // unsupported-step message
+        "workflow/steps/FaceLivenessStepPlaceholder.kt" to 1, // placeholder message
+        "workflow/steps/IdVerificationStepFlow.kt" to 4, // loading, picker heading, retry copy
+        "workflow/steps/IdVerificationStepModel.kt" to 5, // cancel and failure messages
+
+        // Phase 4 (selfie): overlay guidance and the selfie model's copy.
+        "capture/selfie/SelfieOverlay.kt" to 8, // guidance and permission copy
+        "capture/selfie/SelfieCaptureModel.kt" to 6, // instruction, cancel and failure messages
+
+        // Phase 5 (document): picker, intro, overlays and CaptureChrome.
+        "capture/CaptureChrome.kt" to 1, // "$label captured"
+        "capture/document/CaptureOverlay.kt" to 10, // guidance, processing and permission copy
+        "capture/document/DocumentCaptureModel.kt" to 12, // instructions, side labels, failure messages
+        "document/DocumentCaptureFlow.kt" to 1, // cancel message
+        "document/DocumentScanIntro.kt" to 5, // tips, "Skip", "Continue"
+        "document/DocumentTypePicker.kt" to 6, // document names, heading, "Continue"
+
+        // Phases 4/5 (capture stack): exception messages, not drawn on screen.
+        "capture/FakeCameraController.kt" to 1,
+        "capture/camerax/CameraXController.kt" to 2,
+        "capture/image/ImageProcessor.kt" to 8,
+        "capture/image/JpegStillEncoder.kt" to 1,
+
+        // Permanent: not user-facing.
+        "components/icons/DeepIDVIcons.kt" to 12, // ImageVector debug names
+        "localization/LocalizedDeepIDVContent.kt" to 4, // stripped-locale sentinel (T3), log tag and message
+    )
+
+    private val root = File("src/main/kotlin/com/deepidv/ui")
+
+    @Test
+    fun `no English literals outside the allow-list`() {
+        val found = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .associate { it.relativeTo(root).invariantSeparatorsPath to englishLiterals(it.readText()) }
+            .filterValues { it.isNotEmpty() }
+
+        val counts = found.mapValues { it.value.size }
+        val detail = (counts.keys + allowList.keys).sorted()
+            .filter { counts[it] != allowList[it] }
+            .joinToString("\n") { "$it: allowed ${allowList[it] ?: 0}, found ${found[it].orEmpty()}" }
+        assertEquals(allowList.toSortedMap(), counts.toSortedMap(), detail)
+    }
+
+    @Test
+    fun `the scanner sees plain and interpolated English and skips comments`() {
+        val source = """
+            // "Not this"
+            /* "Nor this" */
+            val a = "Hold steady"
+            val b = "${'$'}label captured"
+            val c = "${'$'}{side.name} side"
+            val d = "id_card"
+            val e = 'x'
+            val f = "${'$'}{if (x) "no" else "yes"} more words"
+        """.trimIndent()
+
+        assertEquals(
+            listOf("Hold steady", "\$ captured", "\$ side", "\$ more words"),
+            englishLiterals(source),
+        )
+        assertTrue(englishLiterals("val tag = \"en\"").isEmpty())
+    }
+
+    /** The English string literals in [source], with each template replaced by `$`. */
+    private fun englishLiterals(source: String): List<String> =
+        stringLiterals(source).filter(::looksEnglish)
+
+    private fun looksEnglish(literal: String): Boolean {
+        val text = literal.replace("$", "")
+        return Regex("""^\s*[A-Z][a-z]+""").containsMatchIn(text) ||
+            Regex("""[A-Za-z]{2,}\s+[A-Za-z]{2,}""").containsMatchIn(text) ||
+            ('$' in literal && Regex("""[A-Za-z]{3,}""").containsMatchIn(text))
+    }
+
+    /**
+     * The string literals in Kotlin [source], comments skipped; each `${...}` or
+     * `$name` template becomes `$`. Enough Kotlin for this module's sources.
+     */
+    private fun stringLiterals(source: String): List<String> {
+        val out = mutableListOf<String>()
+        var i = 0
+        fun readString(): String {
+            val sb = StringBuilder()
+            i++ // opening quote
+            while (i < source.length && source[i] != '"') {
+                val ch = source[i]
+                when {
+                    ch == '\\' -> { sb.append(source.getOrNull(i + 1) ?: ""); i += 2 }
+                    ch == '$' && source.getOrNull(i + 1) == '{' -> {
+                        i++ // the '$'; the loop starts on the '{'
+                        var depth = 0
+                        do {
+                            when (source[i]) {
+                                '{' -> depth++
+                                '}' -> depth--
+                                '"' -> { readString(); continue } // nested string in the template
+                            }
+                            i++
+                        } while (depth > 0 && i < source.length)
+                        sb.append('$')
+                    }
+                    ch == '$' && source.getOrNull(i + 1)?.isJavaIdentifierStart() == true -> {
+                        i++
+                        while (i < source.length && source[i].isJavaIdentifierPart()) i++
+                        sb.append('$')
+                    }
+                    else -> { sb.append(ch); i++ }
+                }
+            }
+            i++ // closing quote
+            return sb.toString()
+        }
+        while (i < source.length) {
+            when {
+                source.startsWith("//", i) -> i = source.indexOf('\n', i).let { if (it < 0) source.length else it }
+                source.startsWith("/*", i) -> i = source.indexOf("*/", i + 2).let { if (it < 0) source.length else it + 2 }
+                source[i] == '\'' -> {
+                    i++
+                    while (i < source.length && source[i] != '\'') i += if (source[i] == '\\') 2 else 1
+                    i++
+                }
+                source[i] == '"' -> out += readString()
+                else -> i++
+            }
+        }
+        return out
+    }
+}
