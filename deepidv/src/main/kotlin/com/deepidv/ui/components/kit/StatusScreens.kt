@@ -4,21 +4,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,8 +17,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -120,62 +109,52 @@ internal fun CameraPermissionScreen(
     val grey = DeepIDVTheme.colors.grey
     val spacing = DeepIDVTheme.spacing
     val title = stringResource(R.string.deepidv_camera_access_is_off)
-    BoxWithConstraints(
-        modifier
-            .fillMaxSize()
-            .background(grey.s900)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .semantics { paneTitle = title },
+    KitScreenScaffold(
+        title = title,
+        background = grey.s900,
+        contentPadding = spacing.xl,
+        modifier = modifier,
+        maxContentWidth = null,
+        verticalArrangement = Arrangement.spacedBy(spacing.md, Alignment.CenterVertically),
     ) {
-        val viewportHeight = maxHeight
-        Column(
+        Box(
             Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = viewportHeight)
-                .padding(spacing.xl),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(spacing.md, Alignment.CenterVertically),
+                .size(CameraDiscSize)
+                .background(Color.White.opacity(CAMERA_DISC_OPACITY), CircleShape)
+                .a11yHidden(),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier
-                    .size(CameraDiscSize)
-                    .background(Color.White.opacity(CAMERA_DISC_OPACITY), CircleShape)
-                    .a11yHidden(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    DeepIDVIcons.PhotoCamera,
-                    contentDescription = null,
-                    modifier = Modifier.size(CameraIconSize),
-                    colorFilter = ColorFilter.tint(Color.White),
-                )
-            }
-            BasicText(
-                title,
-                modifier = Modifier.headingSemantics(),
-                style = DeepIDVTheme.typography.heading(24.sp).copy(
-                    fontWeight = FontWeight.SemiBold,
-                    color = grey.s50,
-                    textAlign = TextAlign.Center,
-                ),
-            )
-            BasicText(
-                stringResource(R.string.deepidv_allow_camera_access_in_settings_to_fmt, purpose),
-                style = DeepIDVTheme.typography.body(16.sp).copy(
-                    color = grey.s400,
-                    textAlign = TextAlign.Center,
-                ),
-            )
-            PrimaryButton(
-                stringResource(R.string.deepidv_open_settings),
-                onOpenSettings,
-                Modifier
-                    .padding(top = spacing.sm)
-                    .widthIn(max = CameraButtonMaxWidth)
-                    .fillMaxWidth(),
+            Image(
+                DeepIDVIcons.PhotoCamera,
+                contentDescription = null,
+                modifier = Modifier.size(CameraIconSize),
+                colorFilter = ColorFilter.tint(Color.White),
             )
         }
+        BasicText(
+            title,
+            modifier = Modifier.headingSemantics(),
+            style = DeepIDVTheme.typography.heading(24.sp).copy(
+                fontWeight = FontWeight.SemiBold,
+                color = grey.s50,
+                textAlign = TextAlign.Center,
+            ),
+        )
+        BasicText(
+            stringResource(R.string.deepidv_allow_camera_access_in_settings_to_fmt, purpose),
+            style = DeepIDVTheme.typography.body(16.sp).copy(
+                color = grey.s400,
+                textAlign = TextAlign.Center,
+            ),
+        )
+        PrimaryButton(
+            stringResource(R.string.deepidv_open_settings),
+            onOpenSettings,
+            Modifier
+                .padding(top = spacing.sm)
+                .widthIn(max = CameraButtonMaxWidth)
+                .fillMaxWidth(),
+        )
     }
 }
 

@@ -5,23 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -43,7 +35,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -110,57 +101,47 @@ internal fun SubmittingScreen(
 ) {
     val palette = DeepIDVTheme.palette
     val spacing = DeepIDVTheme.spacing
-    BoxWithConstraints(
-        modifier
-            .fillMaxSize()
-            .background(palette.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .semantics { paneTitle = title },
+    KitScreenScaffold(
+        title = title,
+        background = palette.background,
+        contentPadding = spacing.lg,
+        modifier = modifier,
+        maxContentWidth = null,
+        verticalArrangement = Arrangement.spacedBy(spacing.xl),
     ) {
-        val viewportHeight = maxHeight
+        Spacer(Modifier.weight(1f))
+        if (document != null) {
+            Photos(document, selfie)
+        } else {
+            WorkingBadge(DeepIDVIcons.Badge)
+        }
         Column(
             Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = viewportHeight)
-                .padding(spacing.lg),
+                .mergedTextBlock()
+                .semantics { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(spacing.xl),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
-            Spacer(Modifier.weight(1f))
-            if (document != null) {
-                Photos(document, selfie)
-            } else {
-                WorkingBadge(DeepIDVIcons.Badge)
-            }
-            Column(
-                Modifier
-                    .mergedTextBlock()
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(spacing.sm),
-            ) {
-                BasicText(
-                    title,
-                    modifier = Modifier.headingSemantics(),
-                    style = DeepIDVTheme.typography.heading(28.sp).copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.text,
-                        textAlign = TextAlign.Center,
-                    ),
-                )
-                BasicText(
-                    message,
-                    style = DeepIDVTheme.typography.body(17.sp).copy(
-                        color = palette.secondaryText,
-                        textAlign = TextAlign.Center,
-                    ),
-                )
-            }
-            DeepIDVProgressBar(null, ProgressTone.ACTIVE, Modifier.width(ProgressWidth), track = palette.cardLine)
-            Spacer(Modifier.weight(1f))
-            SecureNote()
+            BasicText(
+                title,
+                modifier = Modifier.headingSemantics(),
+                style = DeepIDVTheme.typography.heading(28.sp).copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.text,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+            BasicText(
+                message,
+                style = DeepIDVTheme.typography.body(17.sp).copy(
+                    color = palette.secondaryText,
+                    textAlign = TextAlign.Center,
+                ),
+            )
         }
+        DeepIDVProgressBar(null, ProgressTone.ACTIVE, Modifier.width(ProgressWidth), track = palette.cardLine)
+        Spacer(Modifier.weight(1f))
+        SecureNote()
     }
 }
 

@@ -8,23 +8,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,8 +28,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,7 +49,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 
-private val MaxContentWidth = 520.dp
 private val BadgeFrameHeight = 180.dp
 private val BadgeSize = 112.dp
 private val RingStroke = 2.dp
@@ -124,94 +112,78 @@ internal fun CompletionScreen(
         done()
     }
 
-    BoxWithConstraints(
-        modifier
-            .fillMaxSize()
-            .background(palette.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .semantics { paneTitle = title },
+    KitScreenScaffold(
+        title = title,
+        background = palette.background,
+        contentPadding = spacing.lg,
+        modifier = modifier,
+        overlay = { AnnouncementRegion(announcements) },
     ) {
-        val viewportHeight = maxHeight
+        Spacer(Modifier.weight(1f))
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing.lg),
         ) {
-            Column(
-                Modifier
-                    .widthIn(max = MaxContentWidth)
-                    .fillMaxWidth()
-                    .heightIn(min = viewportHeight)
-                    .padding(spacing.lg),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.weight(1f))
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(spacing.lg),
-                ) {
-                    Box(Modifier.height(BadgeFrameHeight), contentAlignment = Alignment.Center) {
-                        Spacer(
-                            Modifier
-                                .size(BadgeSize)
-                                .graphicsLayer {
-                                    val p = ring.value
-                                    val scale = lerp(1f, RING_END_SCALE, p)
-                                    scaleX = scale
-                                    scaleY = scale
-                                    alpha = (1f - p).coerceIn(0f, 1f)
-                                }
-                                .border(RingStroke, colors.primary.opacity(RING_OPACITY), CircleShape)
-                                .a11yHidden(),
-                        )
-                        SymbolBadge(DeepIDVIcons.Send, colors.primary, colors.onPrimary, BadgeSize)
-                    }
-                    Column(
-                        Modifier.mergedTextBlock(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(spacing.sm),
-                    ) {
-                        BasicText(
-                            title,
-                            modifier = Modifier.headingSemantics(),
-                            style = DeepIDVTheme.typography.heading(32.sp).copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.text,
-                                textAlign = TextAlign.Center,
-                            ),
-                        )
-                        BasicText(
-                            message,
-                            style = DeepIDVTheme.typography.body(17.sp).copy(
-                                color = palette.secondaryText,
-                                textAlign = TextAlign.Center,
-                            ),
-                        )
-                    }
-                    SecureNote(Modifier.padding(top = spacing.xs))
-                }
-                Spacer(Modifier.weight(1f))
-                Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                    PrimaryButton(stringResource(R.string.deepidv_done), { done() })
-                    // Drains as the screen closes itself.
-                    Spacer(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = spacing.xl)
-                            .height(CountdownHeight)
-                            .a11yHidden()
-                            .drawBehind {
-                                val radius = CornerRadius(size.height / 2)
-                                drawRoundRect(palette.cardLine, cornerRadius = radius)
-                                drawRoundRect(
-                                    colors.primary.opacity(COUNTDOWN_OPACITY),
-                                    size = Size(size.width * (1f - countdown.value), size.height),
-                                    cornerRadius = radius,
-                                )
-                            },
-                    )
-                }
+            Box(Modifier.height(BadgeFrameHeight), contentAlignment = Alignment.Center) {
+                Spacer(
+                    Modifier
+                        .size(BadgeSize)
+                        .graphicsLayer {
+                            val p = ring.value
+                            val scale = lerp(1f, RING_END_SCALE, p)
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = (1f - p).coerceIn(0f, 1f)
+                        }
+                        .border(RingStroke, colors.primary.opacity(RING_OPACITY), CircleShape)
+                        .a11yHidden(),
+                )
+                SymbolBadge(DeepIDVIcons.Send, colors.primary, colors.onPrimary, BadgeSize)
             }
+            Column(
+                Modifier.mergedTextBlock(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                BasicText(
+                    title,
+                    modifier = Modifier.headingSemantics(),
+                    style = DeepIDVTheme.typography.heading(32.sp).copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.text,
+                        textAlign = TextAlign.Center,
+                    ),
+                )
+                BasicText(
+                    message,
+                    style = DeepIDVTheme.typography.body(17.sp).copy(
+                        color = palette.secondaryText,
+                        textAlign = TextAlign.Center,
+                    ),
+                )
+            }
+            SecureNote(Modifier.padding(top = spacing.xs))
         }
-        AnnouncementRegion(announcements)
+        Spacer(Modifier.weight(1f))
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+            PrimaryButton(stringResource(R.string.deepidv_done), { done() })
+            // Drains as the screen closes itself.
+            Spacer(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.xl)
+                    .height(CountdownHeight)
+                    .a11yHidden()
+                    .drawBehind {
+                        val radius = CornerRadius(size.height / 2)
+                        drawRoundRect(palette.cardLine, cornerRadius = radius)
+                        drawRoundRect(
+                            colors.primary.opacity(COUNTDOWN_OPACITY),
+                            size = Size(size.width * (1f - countdown.value), size.height),
+                            cornerRadius = radius,
+                        )
+                    },
+            )
+        }
     }
 }
