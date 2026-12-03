@@ -164,7 +164,8 @@ internal class MediaCodecClipEncoder private constructor(
             return try {
                 codec = MediaCodec.createByCodecName(name)
                 codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                file = File.createTempFile("deepidv-liveness-", ".mp4")
+                StaleClips.sweepOnce()
+                file = File.createTempFile(StaleClips.PREFIX, StaleClips.SUFFIX)
                 muxer = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
                 muxer.setOrientationHint(orientationHint(rotationDegrees))
                 codec.start()
