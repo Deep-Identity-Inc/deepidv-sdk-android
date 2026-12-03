@@ -12,6 +12,9 @@ import com.deepidv.ui.capture.FakeCameraAuthorizer
 import com.deepidv.ui.capture.FakeCameraController
 import com.deepidv.ui.capture.failingDocumentEncoder
 import com.deepidv.ui.capture.image.DocumentStillEncoding
+import com.deepidv.ui.capture.document.classifier.ClassifierVerdict
+import com.deepidv.ui.capture.document.classifier.DocumentClassifying
+import com.deepidv.ui.capture.document.classifier.FakeClassifier
 import com.deepidv.ui.capture.permission.AlwaysAuthorizedCamera
 import com.deepidv.ui.capture.permission.CameraAuthorizationStatus
 import com.deepidv.ui.capture.permission.CameraAuthorizer
@@ -23,6 +26,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -91,6 +95,7 @@ class DocumentCaptureModelTest {
         authorizer: CameraAuthorizer = AlwaysAuthorizedCamera,
         scanSpy: ScanSpy = ScanSpy(),
         recorder: ResultRecorder,
+        classifier: DocumentClassifying? = null,
     ) = DocumentCaptureModel(
         documentType = type,
         captureMode = captureMode,
@@ -104,6 +109,7 @@ class DocumentCaptureModelTest {
             sideCapturedDisplay = Duration.ZERO,
             doneDisplay = Duration.ZERO,
         ),
+        classifier = classifier,
         timeSource = testScheduler.timeSource,
         clock = { testScheduler.currentTime / 1000.0 },
         scope = this,
@@ -513,6 +519,36 @@ class DocumentCaptureModelTest {
         assertTrue(disposed.holdsCaptures)
         disposed.dispose()
         assertFalse(disposed.holdsCaptures, "dispose")
+
+        // A front the classifier swapped for a kept frame: held as the front for
+        // the back, and let go with it.
+        val kept = FileInput.Bytes(byteArrayOf(0x4B, 0x01))
+        val swapped = model(
+            type = DocumentType.ID_CARD,
+            controller = colourFrames(200),
+            recorder = ResultRecorder(),
+            classifier = FakeClassifier(ClassifierVerdict.Go).apply { replacementPhoto = kept },
+        )
+        swapped.run()
+        advanceTimeBy(3_000.milliseconds)
+        assertEquals(DocumentCaptureModel.Phase.CAPTURING_BACK, swapped.state.value.phase)
+        assertTrue(swapped.holdsCaptures)
+        swapped.cancel()
+        assertFalse(swapped.holdsCaptures, "classifier photo, cancel")
+
+        // And handed over as the front on success, then let go.
+        val swappedScan = ScanSpy()
+        val swappedDone = model(
+            type = DocumentType.PASSPORT,
+            controller = colourFrames(40),
+            scanSpy = swappedScan,
+            recorder = ResultRecorder(),
+            classifier = FakeClassifier(ClassifierVerdict.Go).apply { replacementPhoto = kept },
+        )
+        swappedDone.run()
+        advanceUntilIdle()
+        assertSame(kept, swappedScan.calls.single().front, "the classifier's photo is the one uploaded")
+        assertFalse(swappedDone.holdsCaptures, "classifier photo, success")
     }
 
     @Test

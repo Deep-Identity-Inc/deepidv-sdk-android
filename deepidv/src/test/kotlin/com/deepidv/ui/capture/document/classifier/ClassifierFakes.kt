@@ -94,8 +94,11 @@ internal class FakeClassifier(var verdict: ClassifierVerdict) : DocumentClassify
     /** `manual` of each capture, in order. */
     val captures: MutableList<Boolean> = mutableListOf()
 
-    var stopped: Boolean = false
+    /** How many times [stop] was called. */
+    var stopCount: Int = 0
         private set
+
+    val stopped: Boolean get() = stopCount > 0
 
     override val shownDocument: ShownDocument? get() = shown
 
@@ -111,6 +114,6 @@ internal class FakeClassifier(var verdict: ClassifierVerdict) : DocumentClassify
     }
 
     override fun stop() {
-        stopped = true
+        stopCount += 1
     }
 }

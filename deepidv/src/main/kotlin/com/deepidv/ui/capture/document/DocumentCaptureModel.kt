@@ -7,6 +7,7 @@ import com.deepidv.FileInput
 import com.deepidv.ui.capture.CameraController
 import com.deepidv.ui.capture.CameraFrame
 import com.deepidv.ui.capture.MonotonicSeconds
+import com.deepidv.ui.capture.document.classifier.ClassifierVerdict
 import com.deepidv.ui.capture.document.classifier.DocumentClassifying
 import com.deepidv.ui.capture.document.classifier.ShownDocument
 import com.deepidv.ui.capture.image.DocumentStillEncoding
@@ -68,8 +69,11 @@ internal class DocumentCaptureModel<Output>(
      * when there is a [classifier].
      */
     usesClassifierRules: Boolean = false,
-    /** Told about every front photo, with what the classifier made of it. */
-    @Suppress("unused") private val onFrontCaptured: ((FrontCaptureReport) -> Unit)? = null,
+    /**
+     * Told about every front photo, with what the classifier made of it: once per
+     * front, with an empty report when there is no classifier.
+     */
+    private val onFrontCaptured: ((FrontCaptureReport) -> Unit)? = null,
     /** Measures the hold-still dwell and the manual-shutter deadline. */
     private val timeSource: TimeSource = TimeSource.Monotonic,
     /**
@@ -149,6 +153,12 @@ internal class DocumentCaptureModel<Output>(
     private var cancelled = false
     private var manualRequested = false
     private var frontImage: FileInput? = null
+
+    /** Whether the frame being captured was taken with the shutter button. */
+    private var lastCaptureWasManual = false
+
+    /** Whether the classifier has been told to stop: once, when the capture ends. */
+    private var classifierStopped = false
 
     /** When the document last became steady: the start of the hold-still dwell. */
     private var dwellStart: TimeMark? = null
@@ -240,6 +250,7 @@ internal class DocumentCaptureModel<Output>(
         if (finished) return
         cancelled = true
         cancelManualShutterTimer()
+        stopClassifier()
         controller.stop()
         finish(Result.failure(DeepIDVException.cancelled("Document scanning was cancelled.")))
         // Stop collecting too: the loop may be parked inside a shutter call that
@@ -262,6 +273,7 @@ internal class DocumentCaptureModel<Output>(
         backArmJob = null
         captureJob?.cancel()
         captureJob = null
+        stopClassifier()
         controller.stop()
         dropCaptures()
     }
@@ -334,8 +346,10 @@ internal class DocumentCaptureModel<Output>(
             return
         }
 
-        if (!shouldCapture(frame)) return
-        captureSide(frame)
+        // The classifier looks at card fronts and passport pages: backs skip it.
+        val sideClassifier = if (_state.value.phase == Phase.CAPTURING_BACK) null else classifier
+        if (!shouldCapture(frame, sideClassifier)) return
+        captureSide(frame, sideClassifier)
     }
 
     private suspend fun measure(frame: CameraFrame): CaptureQuality =
@@ -344,12 +358,20 @@ internal class DocumentCaptureModel<Output>(
     /**
      * Whether to capture this frame: an explicit manual request wins; otherwise
      * the analyzer's gates and the hold decide, and the guidance is published.
+     *
+     * With a [classifier] in play (this side's: never a card back), both must
+     * agree: its verdict holds capture back (or blocks it, for a health card)
+     * until it is satisfied, and the on-device gates must then pass on every
+     * frame for the classifier hold. When it is off, the on-device logic runs
+     * exactly as without it.
      */
-    private suspend fun shouldCapture(frame: CameraFrame): Boolean {
+    private suspend fun shouldCapture(frame: CameraFrame, classifier: DocumentClassifying?): Boolean {
         if (manualRequested) {
             manualRequested = false
+            lastCaptureWasManual = true
             return true
         }
+        lastCaptureWasManual = false
         applyWindow(frame)
         val quality = measure(frame)
         if (finished) return false
@@ -367,6 +389,34 @@ internal class DocumentCaptureModel<Output>(
         // With the classifier's rules, blur only shapes which frame becomes the
         // photo; without them, the blur gate stands as before.
         val decision = analyzer.evaluate(quality, checksSharpness = !usesClassifierRules)
+        if (classifier != null) {
+            classifier.observe(
+                frame,
+                quality,
+                framed = analyzer.isFramed(quality),
+                visionReady = decision == CaptureDecision.Capture,
+                now = now,
+            )
+            val named = classifier.shownDocument
+            if (named != _state.value.shownDocument) publish { it.copy(shownDocument = named) }
+            when (val verdict = classifier.verdict(now)) {
+                ClassifierVerdict.Off -> Unit
+                is ClassifierVerdict.Block -> {
+                    resetDwell(guidance = verdict.guidance)
+                    return false
+                }
+                is ClassifierVerdict.Hold -> {
+                    // The on-device hints come first: they're the ones the person can act on.
+                    resetDwell(guidance = (decision as? CaptureDecision.Guide)?.hint ?: verdict.guidance)
+                    return false
+                }
+                ClassifierVerdict.Go -> {
+                    // A passport page has already been good for its steady time.
+                    val hold = if (documentType == DocumentType.PASSPORT) Duration.ZERO else tunables.classifierHoldDuration
+                    return dwell(decision, quality, hold)
+                }
+            }
+        }
 
         // A back or a passport page under the classifier's rules: once steady.
         val steadyOnly = usesClassifierRules && (classifier == null || documentType == DocumentType.PASSPORT)
@@ -393,6 +443,13 @@ internal class DocumentCaptureModel<Output>(
             share = tunables.guideFillShare,
         )
         analyzer.framesTurnedFromScreen = aspect > 0 && (aspect >= 1) != (viewAspect >= 1)
+    }
+
+    /** Starts the hold-still dwell over, showing [guidance]. */
+    private fun resetDwell(guidance: CaptureGuidance) {
+        dwellStart = null
+        sharpnessWaitSince = null
+        publish { it.copy(guidance = guidance, holdProgress = 0f) }
     }
 
     /**
@@ -441,7 +498,7 @@ internal class DocumentCaptureModel<Output>(
         return true
     }
 
-    private suspend fun captureSide(streamed: CameraFrame) {
+    private suspend fun captureSide(streamed: CameraFrame, sideClassifier: DocumentClassifying?) {
         // A failed shutter is not a failed capture: the latest colour frame (or the
         // frame in hand) was good enough to fire on, so it stands in rather than
         // throwing away everything the person just did.
@@ -456,7 +513,7 @@ internal class DocumentCaptureModel<Output>(
 
         // Cutting and re-encoding a full-size photo takes a while: off the UI thread.
         val window = window
-        val photo = try {
+        val encoded = try {
             withContext(analysisContext) { encoder.encode(still, window) }
         } catch (e: CancellationException) {
             throw e
@@ -466,8 +523,18 @@ internal class DocumentCaptureModel<Output>(
         }
         if (finished) return
 
-        publish { it.copy(capturedPhoto = photo) }
         val capturingBack = _state.value.phase == Phase.CAPTURING_BACK
+        var photo = encoded
+        if (!capturingBack) {
+            // The classifier scores the encoded photo (upright, cut to the frame)
+            // and may hand back a sharper kept frame, or the card turned upright.
+            val classified = sideClassifier?.frontCaptured(photo, manual = lastCaptureWasManual, now = clock())
+            if (finished) return
+            if (classified != null) photo = classified.photo
+            onFrontCaptured?.invoke(classified?.report ?: FrontCaptureReport(null, emptyList()))
+        }
+
+        publish { it.copy(capturedPhoto = photo) }
 
         // The front of a two-sided document: confirm it, then move to the back.
         if (!capturingBack && hasBack) {
@@ -628,12 +695,20 @@ internal class DocumentCaptureModel<Output>(
     private fun finish(result: Result<Output>) {
         if (finished) return
         finished = true
+        stopClassifier()
         cancelManualShutterTimer()
         backArmJob?.cancel()
         backArmJob = null
         dropCaptures()
         publish { it.copy(holdProgress = 0f, finished = true) }
         onResult(result)
+    }
+
+    /** Tells the classifier the capture is over, the first time only. */
+    private fun stopClassifier() {
+        if (classifierStopped) return
+        classifierStopped = true
+        classifier?.stop()
     }
 
     /** Lets go of every image of the applicant's document the model still holds. */
