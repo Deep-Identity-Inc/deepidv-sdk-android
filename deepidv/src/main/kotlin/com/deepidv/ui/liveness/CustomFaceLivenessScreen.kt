@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -33,6 +34,9 @@ import com.deepidv.ui.localization.resolve
 import com.deepidv.ui.theme.DeepIDVTheme
 import com.deepidv.ui.workflow.FailureCopy
 import com.deepidv.ui.workflow.WorkflowFailureCopy
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 /**
  * Runs the native custom face-liveness check against a verification session
@@ -78,7 +82,7 @@ fun CustomFaceLivenessScreen(
     // The model outlives the Activity-scoped permission launcher, so it asks
     // through a relay pointed at this composition's authorizer.
     val authorizer = host.retain("custom-liveness-camera") { CameraAuthorizerRelay() }
-    authorizer.target = rememberCameraAuthorizer()
+    BindCameraAuthorizer(authorizer)
     // One result per attempt: Try again reports again.
     val sink = host.retain("custom-liveness-sink") { ResultSink<FaceLivenessResult>(oneResult = false) }
     val model = host.retain("custom-liveness") { scope ->
@@ -100,14 +104,33 @@ fun CustomFaceLivenessScreen(
 /**
  * Forwards to whichever [CameraAuthorizer] the current composition built, so a
  * model retained across a rotation never asks through a dead launcher.
+ *
+ * A request made before any composition has pointed the relay waits for one
+ * rather than reading as a refusal. A request already forwarded when the target
+ * changes keeps waiting on the prompt it raised: the authorizers share their
+ * pending prompt across the rotation (see [rememberCameraAuthorizer]), so the
+ * answer the new launcher receives resolves it.
  */
 internal class CameraAuthorizerRelay : CameraAuthorizer {
-    var target: CameraAuthorizer? = null
+    private val current = MutableStateFlow<CameraAuthorizer?>(null)
+
+    var target: CameraAuthorizer?
+        get() = current.value
+        set(value) {
+            current.value = value
+        }
 
     override fun status(): CameraAuthorizationStatus =
         target?.status() ?: CameraAuthorizationStatus.NOT_DETERMINED
 
-    override suspend fun request(): Boolean = target?.request() ?: false
+    override suspend fun request(): Boolean = current.filterNotNull().first().request()
+}
+
+/** Points [relay] at this composition's authorizer once the composition commits. */
+@Composable
+internal fun BindCameraAuthorizer(relay: CameraAuthorizerRelay) {
+    val authorizer = rememberCameraAuthorizer()
+    SideEffect { relay.target = authorizer }
 }
 
 /**

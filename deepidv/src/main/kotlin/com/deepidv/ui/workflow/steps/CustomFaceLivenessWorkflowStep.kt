@@ -21,10 +21,10 @@ import com.deepidv.InternalDeepIDVApi
 import com.deepidv.R
 import com.deepidv.StepRequirements
 import com.deepidv.WorkflowStepId
-import com.deepidv.ui.capture.permission.rememberCameraAuthorizer
 import com.deepidv.ui.components.icons.DeepIDVIcons
 import com.deepidv.ui.components.kit.StatusBadge
 import com.deepidv.ui.components.kit.StatusScreen
+import com.deepidv.ui.liveness.BindCameraAuthorizer
 import com.deepidv.ui.liveness.CameraAuthorizerRelay
 import com.deepidv.ui.liveness.CustomFaceLivenessFlow
 import com.deepidv.ui.liveness.CustomFaceLivenessModel
@@ -80,7 +80,7 @@ internal object CustomFaceLivenessWorkflowStep : WorkflowStepFlow {
         }
         // The models outlive the Activity-scoped permission launcher, so the
         // attempt asks through a relay pointed at this composition's authorizer.
-        models.authorizer.target = rememberCameraAuthorizer()
+        BindCameraAuthorizer(models.authorizer)
 
         LaunchedEffect(models) { context.registerCancellation { models.cancel() } }
 
