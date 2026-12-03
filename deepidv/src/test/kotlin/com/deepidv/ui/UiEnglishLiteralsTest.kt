@@ -51,8 +51,8 @@ class UiEnglishLiteralsTest {
         "capture/image/JpegStillEncoder.kt" to 1,
 
         // Permanent: not user-facing.
-        "components/icons/DeepIDVIcons.kt" to 12, // ImageVector debug names
-        "localization/LocalizedDeepIDVContent.kt" to 4, // stripped-locale sentinel (T3), log tag and message
+        "components/icons/DeepIDVIcons.kt" to 8, // one-word ImageVector debug names
+        "localization/LocalizedDeepIDVContent.kt" to 3, // stripped-locale sentinel (T3) and the log message
     )
 
     private val root = File("src/main/kotlin/com/deepidv/ui")
@@ -89,6 +89,7 @@ class UiEnglishLiteralsTest {
             englishLiterals(source),
         )
         assertTrue(englishLiterals("val tag = \"en\"").isEmpty())
+        assertTrue(englishLiterals("@SuppressLint(\"AppBundleLocaleChanges\")").isEmpty())
     }
 
     /** The English string literals in [source], with each template replaced by `$`. */
@@ -96,6 +97,8 @@ class UiEnglishLiteralsTest {
         stringLiterals(source).filter(::looksEnglish)
 
     private fun looksEnglish(literal: String): Boolean {
+        // CamelCase identifiers (lint IDs, vector names) are not copy.
+        if (Regex("""^[A-Z][a-z]+(?:[A-Z][a-z]*)+$""").matches(literal)) return false
         val text = literal.replace("$", "")
         return Regex("""^\s*[A-Z][a-z]+""").containsMatchIn(text) ||
             Regex("""[A-Za-z]{2,}\s+[A-Za-z]{2,}""").containsMatchIn(text) ||
