@@ -21,6 +21,8 @@ class ApplicantCopyGuardTest {
         "$ui/workflow/steps/SubmittingStep.kt",
         "$ui/flow/DeepIDVVerificationFlow.kt",
         "$ui/reverify/ReVerifyScreen.kt",
+        "$ui/reverify/ReVerifyPresentation.kt",
+        "$ui/reverify/ReVerifyCopy.kt",
         "$ui/igaming/AntiCheatCheckScreen.kt",
         "$ui/igaming/AntiCheatPresentation.kt",
     ).map { File(main, it) }
@@ -34,7 +36,8 @@ class ApplicantCopyGuardTest {
     fun `screens never show server or developer text`() {
         screens.forEach { file ->
             assertTrue(file.isFile, "${file.path} is missing")
-            val hits = codeLines(file).filter { Regex("""\.message\b""").containsMatchIn(it) }
+            // `ReVerifyCopy.message(error)` is the applicant copy, not the exception's text.
+            val hits = codeLines(file).filter { Regex("""(?<!ReVerifyCopy)\.message\b""").containsMatchIn(it) }
             assertTrue(hits.isEmpty(), "${file.name} reads .message: $hits")
         }
     }

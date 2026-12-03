@@ -37,8 +37,9 @@ private class Harness(
 
 class AntiCheatModelTest {
 
+    // iOS: capturedImageRunsCheckAndEmitsOnce
     @Test
-    fun `capturedImageRunsCheckAndEmitsOnce`() {
+    fun `captured image runs check and emits once`() {
         val scope = TestScope()
         val h = Harness(scope)
 
@@ -56,8 +57,9 @@ class AntiCheatModelTest {
         assertEquals(1, h.checks)
     }
 
+    // iOS: startIsANoOpUnlessIdle
     @Test
-    fun `startIsANoOpUnlessIdle`() {
+    fun `start is a no-op unless idle`() {
         val scope = TestScope()
         val h = Harness(scope)
 
@@ -69,8 +71,9 @@ class AntiCheatModelTest {
         assertEquals(1, h.results.size)
     }
 
+    // iOS: captureFailureEmitsTheError
     @Test
-    fun `captureFailureEmitsTheError`() {
+    fun `capture failure emits the error`() {
         val scope = TestScope()
         val h = Harness(scope)
 
@@ -82,8 +85,9 @@ class AntiCheatModelTest {
         assertEquals(0, h.checks)
     }
 
+    // iOS: checkFailureEmitsTheMappedError
     @Test
-    fun `checkFailureEmitsTheMappedError`() {
+    fun `check failure emits the mapped error`() {
         val scope = TestScope()
         val h = Harness(scope, check = { throw DeepIDVException.notFound("Session not found") })
 
@@ -94,8 +98,9 @@ class AntiCheatModelTest {
         assertEquals(DeepIDVException.Kind.NOT_FOUND, h.failureKind)
     }
 
+    // iOS: retryReArmsForAFreshAttemptThatEmitsAgain
     @Test
-    fun `retryReArmsForAFreshAttemptThatEmitsAgain`() {
+    fun `retry re-arms for a fresh attempt that emits again`() {
         val scope = TestScope()
         val h = Harness(scope)
 
@@ -247,5 +252,63 @@ class AntiCheatModelTest {
 
         assertEquals(DeepIDVException.Kind.NETWORK, h.failureKind)
         assertEquals(boom, h.results.last().exceptionOrNull()?.cause)
+    }
+
+    @Test
+    fun `retry after cancel does nothing`() {
+        val scope = TestScope()
+        val h = Harness(scope)
+
+        h.model.start()
+        h.model.cancel()
+        h.model.retry()
+        h.model.imageCaptured(jpeg())
+        scope.advanceUntilIdle()
+
+        assertEquals(AntiCheatModel.State.Cancelled, h.model.state.value)
+        assertEquals(1, h.results.size)
+        assertEquals(0, h.checks)
+    }
+
+    @Test
+    fun `a capture failure before start reports it`() {
+        val scope = TestScope()
+        val h = Harness(scope)
+
+        h.model.captureFailed(DeepIDVException.cameraPermissionDenied("Camera access is required."))
+
+        assertIs<AntiCheatModel.State.Failed>(h.model.state.value)
+        assertEquals(1, h.results.size)
+        assertEquals(DeepIDVException.Kind.CAMERA_PERMISSION_DENIED, h.failureKind)
+    }
+
+    @Test
+    fun `an image outside the capture is ignored`() {
+        val scope = TestScope()
+        val idle = Harness(scope)
+        idle.model.imageCaptured(jpeg())
+        scope.advanceUntilIdle()
+        assertEquals(AntiCheatModel.State.Idle, idle.model.state.value)
+        assertEquals(0, idle.checks)
+
+        val finished = Harness(scope)
+        finished.model.start()
+        finished.model.imageCaptured(jpeg())
+        scope.advanceUntilIdle()
+        finished.model.imageCaptured(jpeg())
+        scope.advanceUntilIdle()
+        assertEquals(AntiCheatModel.State.Finished(duplicate), finished.model.state.value)
+        assertEquals(1, finished.checks)
+        assertEquals(1, finished.results.size)
+
+        val checking = Harness(scope, check = { CompletableDeferred<AntiCheatResult>().await() })
+        checking.model.start()
+        checking.model.imageCaptured(jpeg())
+        scope.advanceUntilIdle()
+        checking.model.imageCaptured(jpeg())
+        scope.advanceUntilIdle()
+        assertEquals(AntiCheatModel.State.Checking, checking.model.state.value)
+        assertEquals(1, checking.checks)
+        assertEquals(emptyList(), checking.results)
     }
 }

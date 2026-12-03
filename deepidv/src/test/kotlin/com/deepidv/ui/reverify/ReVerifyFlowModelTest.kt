@@ -1,5 +1,7 @@
 package com.deepidv.ui.reverify
 
+import com.deepidv.DeepIDVClient
+import com.deepidv.DeepIDVConfig
 import com.deepidv.DeepIDVException
 import com.deepidv.FaceLivenessResult
 import com.deepidv.ReVerifyAttempts
@@ -25,9 +27,13 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import com.sun.net.httpserver.HttpServer
 import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -66,6 +72,13 @@ private val notPreviouslyVerified = serverCode("not_previously_verified", status
 
 // Matched on kind, so the factories' own codes stand in for iOS's server codes.
 private val insufficientBalance = DeepIDVException.insufficientFunds("Mapped re-verification copy.")
+
+/**
+ * On Android [notFoundWithBody] and [notFoundNoBody] coincide: both are
+ * `DeepIDVException.notFound` (kind NOT_FOUND, code `not_found_error`), the
+ * message aside. iOS tells them apart by code; the rule matches NOT_FOUND on
+ * kind, so both ports still hold.
+ */
 private val notFoundWithBody = DeepIDVException.notFound("Mapped re-verification copy.")
 
 /** A 404 without the re-verification body keeps the HTTP layer's code. */
@@ -78,6 +91,40 @@ private val invalidBody = DeepIDVException.validation("InvalidBody")
 private val serverFailure = DeepIDVException.api("ServerError", status = 500)
 private val networkDown = DeepIDVException.network("The Internet connection appears to be offline.")
 private val timedOut = DeepIDVException.timeout("Request timed out after 60.0s")
+
+/**
+ * The 409 `{"error":"<code>"}` exactly as production hands it to the model: the
+ * real `ReVerificationService` (built by [DeepIDVClient]) calls `upload-url` on a
+ * loopback server answering 409, and its remap keeps kind CONFLICT with the
+ * server code in `code`. Collected outside `runTest`, whose virtual clock would
+ * fire the request timeout while real I/O is pending.
+ */
+private fun production409(serverCode: String): DeepIDVException {
+    val body = """{"error":"$serverCode"}""".encodeToByteArray()
+    val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+    server.createContext("/") { exchange ->
+        exchange.responseHeaders.add("Content-Type", "application/json")
+        exchange.sendResponseHeaders(409, body.size.toLong())
+        exchange.responseBody.use { it.write(body) }
+    }
+    server.start()
+    try {
+        val client = DeepIDVClient(
+            DeepIDVConfig(
+                apiKey = "sk_test",
+                baseUrl = "http://${server.address.hostString}:${server.address.port}",
+                maxRetries = 0,
+            ),
+        )
+        val error = runBlocking {
+            runCatching { client.makeReVerificationService().requestUploadUrls("rv-1", 3, "video/mp4") }
+                .exceptionOrNull()
+        }
+        return assertIs<DeepIDVException>(error)
+    } finally {
+        server.stop(0)
+    }
+}
 
 private fun notEligible(reason: NotEligibleReason) =
     Result.success<ReVerifyResult>(ReVerifyResult.Failed(FailureReason.NotEligible(reason)))
@@ -1065,6 +1112,22 @@ class ReVerifyFlowModelTest {
 
         assertEquals(listOf(Operation.START), fake.cancelledCalls)
         assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CANCELLED), h.results.map { it.failureKind })
+    }
+
+    // Android-only (Task 3 review carry): the fixtures above carry kind API, but
+    // production's 409 keeps kind CONFLICT. The rule must still match the code.
+    @Test fun `the production 409 shape of not started restarts liveness`() = runTest {
+        val notStarted = production409("liveness_not_started")
+        assertEquals(DeepIDVException.Kind.CONFLICT, notStarted.kind)
+        assertEquals("liveness_not_started", notStarted.code)
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.UPLOAD_URL, notStarted)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.UPLOAD_URL)
+
+        assertEquals("lv-2", currentAttempt(h.model)?.session?.livenessSessionId)
+        assertTrue(h.results.isEmpty())
     }
 
     // Android-only (final review I1): a LAZY job keeps its block, and the capture
