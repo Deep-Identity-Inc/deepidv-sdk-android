@@ -31,7 +31,6 @@ class UiEnglishLiteralsTest {
 
         // Phases 4/5 (capture stack): exception messages, not drawn on screen.
         "capture/FakeCameraController.kt" to 1,
-        "capture/camerax/CameraXController.kt" to 2,
         "capture/camerax/FaceCameraXController.kt" to 3,
         "capture/face/FakeFaceCameraController.kt" to 2,
         "capture/image/ImageProcessor.kt" to 10,
@@ -48,6 +47,7 @@ class UiEnglishLiteralsTest {
         "workflow/steps/IdVerificationStepModel.kt" to 5, // cancel and failure messages
         "workflow/steps/CustomFaceLivenessStepModel.kt" to 3, // iOS-verbatim cancel, failure and missing-step messages
         "capture/image/DocumentStillEncoder.kt" to 2, // iOS-verbatim no-image-data and encode-failure messages
+        "capture/camerax/CameraXController.kt" to 6, // start/open/capture failure messages and two Logcat lines
 
         // Permanent: not user-facing.
         "document/DocumentNames.kt" to 94, // English class names that key the generated string resources

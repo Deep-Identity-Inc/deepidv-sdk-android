@@ -10,9 +10,16 @@ internal object PhotoSize {
     const val MAX_PIXELS: Int = 4032 * 3024
 
     /** The (width, height) with the most pixels, up to [MAX_PIXELS]; null when none fits. */
-    fun largest(sizes: List<Pair<Int, Int>>): Pair<Int, Int>? = sizes
-        .filter { (width, height) -> pixels(width, height) in 1..MAX_PIXELS.toLong() }
-        .maxByOrNull { (width, height) -> pixels(width, height) }
+    fun largest(sizes: List<Pair<Int, Int>>): Pair<Int, Int>? = largestFirst(sizes).firstOrNull()
+
+    /**
+     * The sizes of at most [maxPixels], most pixels first (ties keep their
+     * order). The document camera's still filter, so the camera and [largest]
+     * pick the same photo.
+     */
+    fun largestFirst(sizes: List<Pair<Int, Int>>, maxPixels: Int = MAX_PIXELS): List<Pair<Int, Int>> = sizes
+        .filter { (width, height) -> pixels(width, height) in 1..maxPixels.toLong() }
+        .sortedByDescending { (width, height) -> pixels(width, height) }
 
     private fun pixels(width: Int, height: Int): Long =
         if (width <= 0 || height <= 0) 0L else width.toLong() * height

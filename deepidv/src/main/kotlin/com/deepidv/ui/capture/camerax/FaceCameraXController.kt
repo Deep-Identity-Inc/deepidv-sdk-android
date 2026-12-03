@@ -28,13 +28,11 @@ import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
 import com.deepidv.DeepIDVException
 import com.deepidv.ui.capture.CameraFrame
-import com.deepidv.ui.capture.ColorFrame
 import com.deepidv.ui.capture.face.FaceCameraController
 import com.deepidv.ui.capture.face.FaceFrameStream
 import com.deepidv.ui.capture.face.chooseAeFpsRange
 import com.deepidv.ui.capture.image.ImageProcessor
-import com.deepidv.ui.capture.image.YuvPlane
-import com.deepidv.ui.capture.image.yuv420ColorFrame
+import com.deepidv.ui.capture.image.toColorFrame
 import com.deepidv.ui.capture.retiringSingleThread
 import com.deepidv.ui.liveness.clip.ClipEncoderFactory
 import com.deepidv.ui.liveness.clip.LivenessClipRecorder
@@ -335,13 +333,4 @@ internal class FaceCameraXController(
             )
             .build()
     }
-}
-
-/**
- * Copies a YUV_420_888 analysis frame into a fresh NV21 array, in sensor
- * orientation. An odd edge row or column is cropped, since NV21 needs even sides.
- */
-private fun ImageProxy.toColorFrame(): ColorFrame? {
-    val (y, u, v) = planes.map { YuvPlane(it.buffer, it.rowStride, it.pixelStride) }
-    return yuv420ColorFrame(width, height, y, u, v, imageInfo.rotationDegrees, imageInfo.timestamp)
 }

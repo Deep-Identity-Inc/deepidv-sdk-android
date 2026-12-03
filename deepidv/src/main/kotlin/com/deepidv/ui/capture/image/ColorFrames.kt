@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.ImageFormat
 import android.media.Image
 import android.os.Build
+import androidx.camera.core.ImageProxy
 import com.deepidv.ui.capture.ColorFrame
 import java.nio.ByteBuffer
 
@@ -52,6 +53,16 @@ internal fun Image.toColorFrame(rotationDegrees: Int): ColorFrame? {
     if (format != ImageFormat.YUV_420_888) return null
     val (y, u, v) = planes.map { YuvPlane(it.buffer, it.rowStride, it.pixelStride) }
     return yuv420ColorFrame(width, height, y, u, v, rotationDegrees, timestamp)
+}
+
+/**
+ * Copies a YUV_420_888 CameraX analysis frame into an owned [ColorFrame] at
+ * its `rotationDegrees` and sensor timestamp. Once this returns, the proxy may
+ * be closed.
+ */
+internal fun ImageProxy.toColorFrame(): ColorFrame? {
+    val (y, u, v) = planes.map { YuvPlane(it.buffer, it.rowStride, it.pixelStride) }
+    return yuv420ColorFrame(width, height, y, u, v, imageInfo.rotationDegrees, imageInfo.timestamp)
 }
 
 /**
