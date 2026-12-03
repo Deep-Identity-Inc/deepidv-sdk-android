@@ -87,4 +87,11 @@ internal interface DocumentClassifying {
      * is out of play.
      */
     fun serverBox(now: Double): ServerBoxReading = ServerBoxReading.UNUSED
+
+    /**
+     * Where the card back's presence-only calls keep the classifier's box, for
+     * back frames the on-device detector misses; `null` for none. Asked once, at
+     * the flip. The back never classifies: its answers only ever add a box.
+     */
+    fun backBoxes(): ServerBoxSource? = null
 }

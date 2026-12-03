@@ -70,6 +70,19 @@ internal interface ClassifierImaging {
     fun turnedOver(photo: FileInput): FileInput?
 }
 
+/**
+ * What a call sends: the [prepared] image's size, the space the answer's box is
+ * in, where it was cut from [color] (around [box], or the middle) and how it
+ * was turned. Places the answer's box in the frame, and describes the call in
+ * the debug log. Builds no string.
+ */
+internal fun ClassifierImaging.sentImage(prepared: PreparedFrame, color: ColorFrame, box: NormRect?, rotation: Int): SentImage {
+    val (width, height) = imageSize(prepared) ?: (0 to 0)
+    val (uprightWidth, uprightHeight) = StillCrop.uprightSize(color.width, color.height, color.rotationDegrees)
+    val aspect = if (uprightHeight > 0) uprightWidth.toDouble() / uprightHeight else 1.0
+    return SentImage(width, height, ClassifierImages.cropRect(box, aspect), rotation)
+}
+
 /** The sizes, qualities and geometry of the images the classifier sees. */
 internal object ClassifierImages {
     /** Longest side of a frame sent to the classifier. Never upscaled. */

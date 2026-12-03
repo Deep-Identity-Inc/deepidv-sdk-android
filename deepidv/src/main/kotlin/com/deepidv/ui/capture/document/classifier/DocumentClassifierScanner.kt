@@ -74,11 +74,11 @@ internal fun interface DetectSending {
  */
 internal class DocumentClassifierScanner(
     documentType: DocumentType,
-    sessionId: String,
+    private val sessionId: String,
     private val detector: DetectSending,
     private val imaging: ClassifierImaging,
     private val availability: ClassifierAvailability,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val workContext: CoroutineContext = EmptyCoroutineContext,
     private val waitLimit: Double = 4.0,
     private val clock: () -> Double,
@@ -155,8 +155,7 @@ internal class DocumentClassifierScanner(
      * into the frame, for frames the on-device detector misses. Probes never
      * set them; turning the scan over clears them.
      */
-    private var latestBox: ServerBoxAnswer? = null
-    private var previousBox: ServerBoxAnswer? = null
+    private val boxes = ServerBoxTrack()
 
     /**
      * The classifier's box the latest frame was measured on, or `null` when the
@@ -246,7 +245,29 @@ internal class DocumentClassifierScanner(
 
     override fun serverBox(now: Double): ServerBoxReading {
         if (!inPlay) return ServerBoxReading.UNUSED
-        return ServerBoxes.read(latestBox, previousBox, now)
+        return boxes.read(now)
+    }
+
+    /**
+     * The card back's presence-only calls: a [PresenceScanner] over the same
+     * endpoint, image work and clock, as its own scan, or `null` when the
+     * classifier is unavailable to the session. Made at the flip, after this
+     * scanner has stopped: it has its own job, and never touches this scan's
+     * rules, report or the session's [availability].
+     */
+    override fun backBoxes(): ServerBoxSource? {
+        if (availability.state == ClassifierAvailability.State.UNAVAILABLE) return null
+        return PresenceScanner(
+            detector = detector,
+            imaging = imaging,
+            availability = availability,
+            scope = scope,
+            workContext = workContext,
+            clock = clock,
+            scanId = ScanId.make(sessionId),
+            debugEnabled = debugEnabled,
+            debug = debug,
+        )
     }
 
     override fun windowChanged(window: GuideRect) {
@@ -257,8 +278,7 @@ internal class DocumentClassifierScanner(
         stopped = true
         call = null
         probeCall = null
-        latestBox = null
-        previousBox = null
+        boxes.clear()
         job.cancel()
         // No copy of the card outlives the scan; a copy still being made is
         // cancelled above and never lands (`keep` checks `stopped`).
@@ -293,7 +313,7 @@ internal class DocumentClassifierScanner(
                     return@launch
                 }
                 // Where the answer's box is placed in the frame; no string is built here.
-                val sent = withContext(workContext) { sentImage(prepared, color, box, sentRotation) }
+                val sent = withContext(workContext) { imaging.sentImage(prepared, color, box, sentRotation) }
                 val response = detect(DetectRequest(image, scanId, frame = number, method = method))
                 ensureActive()
                 if (!inPlay) return@launch
@@ -329,7 +349,7 @@ internal class DocumentClassifierScanner(
             return
         }
         if (response is DetectResponse.Answer) answered = true
-        recordBox(response, sent, now)
+        boxes.record(response, sent, now)
 
         val outcome = response.outcome
         val step = policy.step(outcome, frameGood, now, wrongWay = wrongWay.holdsCapture)
@@ -346,7 +366,7 @@ internal class DocumentClassifierScanner(
             }
         }
         if (logs) {
-            val boxStatus = ServerBoxes.read(latestBox, previousBox, now).status
+            val boxStatus = boxes.read(now).status
             debug(
                 DetectDiagnostics.describe("#$number", response, sent) + " | " +
                     DetectDiagnostics.used(frameGood, decision, step, policy.state.hold != null, wrongWay.shown, boxStatus),
@@ -356,29 +376,6 @@ internal class DocumentClassifierScanner(
             log("$reason; on-device only for this side")
             failedOver = true
         }
-    }
-
-    /**
-     * Keeps a normal answer's card box, mapped into the frame, as the latest; the
-     * one it replaces is what its steadiness is judged against. An answer with
-     * no card, or a failed call, is kept too, as no box: it breaks the run.
-     */
-    private fun recordBox(response: DetectResponse, sent: SentImage, now: Double) {
-        val box = (response as? DetectResponse.Answer)?.answer?.takeIf { it.present }?.box
-        previousBox = latestBox
-        latestBox = ServerBoxAnswer(box?.let { ServerBoxes.toFrame(it.xyxy, sent) }, box?.score, now)
-    }
-
-    /**
-     * What a call sends: the image's size, the space the answer's box is in,
-     * where it was cut from and how it was turned. Places the box in the frame,
-     * and describes the call in the debug log.
-     */
-    private fun sentImage(prepared: PreparedFrame, color: ColorFrame, box: NormRect?, rotation: Int): SentImage {
-        val (width, height) = imaging.imageSize(prepared) ?: (0 to 0)
-        val (uprightWidth, uprightHeight) = StillCrop.uprightSize(color.width, color.height, color.rotationDegrees)
-        val aspect = if (uprightHeight > 0) uprightWidth.toDouble() / uprightHeight else 1.0
-        return SentImage(width, height, ClassifierImages.cropRect(box, aspect), rotation)
     }
 
     /** Sends the same frame turned the other way, to catch a card held upside down. */
@@ -416,8 +413,7 @@ internal class DocumentClassifierScanner(
             log("card is upside down; turning frames and photo by $turned")
             rotation = turned
             // Boxes from before the turn were measured the other way up.
-            latestBox = null
-            previousBox = null
+            boxes.clear()
             wrongWay = WrongWayDetector()
             policy = ClassifierScanPolicy(picked, health)
             lastStep = null

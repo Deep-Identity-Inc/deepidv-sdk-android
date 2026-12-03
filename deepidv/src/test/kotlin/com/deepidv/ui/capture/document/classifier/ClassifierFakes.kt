@@ -129,6 +129,18 @@ internal class FakeClassifier(var verdict: ClassifierVerdict) : DocumentClassify
         qualities += quality
     }
 
+    /** What [backBoxes] hands the card back, when set. */
+    var backSource: ServerBoxSource? = null
+
+    /** How many times the model asked for the back's presence calls. */
+    var backBoxesAsked: Int = 0
+        private set
+
+    override fun backBoxes(): ServerBoxSource? {
+        backBoxesAsked += 1
+        return backSource
+    }
+
     override fun serverBox(now: Double): ServerBoxReading {
         serverBoxAsks += 1
         return serverBoxReading

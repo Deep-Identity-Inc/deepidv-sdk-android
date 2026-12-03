@@ -1,5 +1,8 @@
 package com.deepidv.ui.capture.document.classifier
 
+import com.deepidv.classifier.DetectResponse
+import com.deepidv.ui.capture.CameraFrame
+import com.deepidv.ui.capture.document.CaptureQuality
 import com.deepidv.ui.capture.document.NormRect
 import com.deepidv.ui.capture.image.StillCrop
 import kotlin.math.max
@@ -147,4 +150,50 @@ internal object ServerBoxes {
         val dy = a.centerY - b.centerY
         return sqrt(dx * dx + dy * dy)
     }
+}
+
+/**
+ * The latest normal answer's card box and the one before it, which
+ * [ServerBoxes.read] judges: kept by each side's calls (the front's
+ * [DocumentClassifierScanner], the back's [PresenceScanner]).
+ */
+internal class ServerBoxTrack {
+    private var latest: ServerBoxAnswer? = null
+    private var previous: ServerBoxAnswer? = null
+
+    /**
+     * Keeps [response]'s card box, mapped into the frame through [sent], as the
+     * latest; the one it replaces is what its steadiness is judged against. An
+     * answer with no card, or a failed call, is kept too, as no box: it breaks
+     * the run.
+     */
+    fun record(response: DetectResponse, sent: SentImage, now: Double) {
+        val box = (response as? DetectResponse.Answer)?.answer?.takeIf { it.present }?.box
+        previous = latest
+        latest = ServerBoxAnswer(box?.let { ServerBoxes.toFrame(it.xyxy, sent) }, box?.score, now)
+    }
+
+    /** [ServerBoxes.read] on the kept pair at [now]. */
+    fun read(now: Double): ServerBoxReading = ServerBoxes.read(latest, previous, now)
+
+    fun clear() {
+        latest = null
+        previous = null
+    }
+}
+
+/**
+ * Where a side's calls keep the classifier's card box, for frames the on-device
+ * detector misses. The card back's is a [PresenceScanner]. Confined to the
+ * capture model's scope; never throws but cancellation.
+ */
+internal interface ServerBoxSource {
+    /** Offered every frame of the side; may send it (only the box of the answer is kept). */
+    fun observe(frame: CameraFrame, quality: CaptureQuality, now: Double)
+
+    /** The box for a frame at [now], as [DocumentClassifying.serverBox]. */
+    fun serverBox(now: Double): ServerBoxReading
+
+    /** The side is over: no more calls, and no box. */
+    fun stop()
 }

@@ -104,6 +104,14 @@ internal object DetectDiagnostics {
         append(" serverBox=").append(serverBox.diagnosticName)
     }
 
+    /** How a card back's call was used: for its box alone, never its class. */
+    fun presenceOnly(serverBox: ServerBoxStatus): String = buildString {
+        append("used:")
+        append(" side=back")
+        append(" presence-only")
+        append(" serverBox=").append(serverBox.diagnosticName)
+    }
+
     private fun reason(reason: DetectFailure.Reason): String = when (reason) {
         DetectFailure.Reason.Unavailable -> "unavailable"
         DetectFailure.Reason.Failed -> "failed"

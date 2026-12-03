@@ -10,6 +10,7 @@ import com.deepidv.ui.capture.MonotonicSeconds
 import com.deepidv.ui.capture.document.classifier.ClassifierVerdict
 import com.deepidv.ui.capture.document.classifier.DocumentClassifying
 import com.deepidv.ui.capture.document.classifier.ServerBoxReading
+import com.deepidv.ui.capture.document.classifier.ServerBoxSource
 import com.deepidv.ui.capture.document.classifier.ServerBoxStatus
 import com.deepidv.ui.capture.document.classifier.ShownDocument
 import com.deepidv.ui.capture.image.DocumentStillEncoding
@@ -166,6 +167,13 @@ internal class DocumentCaptureModel<Output>(
 
     /** Whether the classifier has been told to stop: once, when the capture ends. */
     private var classifierStopped = false
+
+    /**
+     * The card back's presence-only calls to the classifier, from the flip on:
+     * a box for back frames the detector misses, and nothing else. `null`
+     * without a classifier, on the front, or when the classifier has none.
+     */
+    private var backBoxes: ServerBoxSource? = null
 
     /** When the document last became steady: the start of the hold-still dwell. */
     private var dwellStart: TimeMark? = null
@@ -356,9 +364,11 @@ internal class DocumentCaptureModel<Output>(
             return
         }
 
-        // The classifier looks at card fronts and passport pages: backs skip it.
-        val sideClassifier = if (_state.value.phase == Phase.CAPTURING_BACK) null else classifier
-        if (!shouldCapture(frame, sideClassifier)) return
+        // The classifier looks at card fronts and passport pages: backs skip it,
+        // and only ask it where the card is.
+        val onBack = _state.value.phase == Phase.CAPTURING_BACK
+        val sideClassifier = if (onBack) null else classifier
+        if (!shouldCapture(frame, sideClassifier, if (onBack) backBoxes else null)) return
         captureSide(frame, sideClassifier)
     }
 
@@ -393,8 +403,16 @@ internal class DocumentCaptureModel<Output>(
      * until it is satisfied, and the on-device gates must then pass on every
      * frame for the classifier hold. When it is off, the on-device logic runs
      * exactly as without it.
+     *
+     * On a card back, [backBoxes] (the presence-only calls) is offered every
+     * frame and only ever supplies a box for a frame the detector misses: the
+     * back's rules are otherwise exactly as without it.
      */
-    private suspend fun shouldCapture(frame: CameraFrame, classifier: DocumentClassifying?): Boolean {
+    private suspend fun shouldCapture(
+        frame: CameraFrame,
+        classifier: DocumentClassifying?,
+        backBoxes: ServerBoxSource? = null,
+    ): Boolean {
         if (manualRequested) {
             manualRequested = false
             lastCaptureWasManual = true
@@ -405,9 +423,10 @@ internal class DocumentCaptureModel<Output>(
         diagnostics?.begin(clock())
         // Asked here, not by the evaluator: the classifier is confined to this
         // scope and the measuring runs off it. No classifier, no box.
-        val serverBox = classifier?.serverBox(clock())
+        val serverBox = classifier?.serverBox(clock()) ?: backBoxes?.serverBox(clock())
         val quality = measure(frame, serverBox?.box)
         if (finished) return false
+        backBoxes?.observe(frame, quality, clock())
 
         // With the classifier's rules, blur only shapes which frame becomes the
         // photo; without them, the blur gate stands as before.
@@ -635,6 +654,7 @@ internal class DocumentCaptureModel<Output>(
                     holdProgress = 0f,
                 )
             }
+            backBoxes = backBoxesFor(classifier)
             startManualShutterTimer()
             startBackArmTimer()
             return
@@ -792,6 +812,20 @@ internal class DocumentCaptureModel<Output>(
         if (classifierStopped) return
         classifierStopped = true
         classifier?.stop()
+        backBoxes?.stop()
+        backBoxes = null
+    }
+
+    /**
+     * The back's presence-only calls, from [classifier]; `null` when it has
+     * none, or when asking throws: the back then runs exactly as without them.
+     */
+    private fun backBoxesFor(classifier: DocumentClassifying?): ServerBoxSource? = try {
+        if (classifierStopped) null else classifier?.backBoxes()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** Lets go of every image of the applicant's document the model still holds. */
