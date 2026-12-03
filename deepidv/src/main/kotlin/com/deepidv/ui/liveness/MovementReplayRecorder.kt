@@ -1,15 +1,14 @@
 package com.deepidv.ui.liveness
 
 import android.graphics.Bitmap
-import android.graphics.ImageFormat
 import android.media.Image
 import android.os.SystemClock
 import com.deepidv.DeepIDVClient
 import com.deepidv.ui.capture.ColorFrame
-import com.deepidv.ui.capture.image.Nv21
+import com.deepidv.ui.capture.image.toColorFrame
+import com.deepidv.ui.capture.retiringSingleThread
 import com.deepidv.ui.liveness.clip.LivenessClipRecorder
 import com.deepidv.ui.liveness.clip.MediaCodecClipEncoder
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.asCoroutineDispatcher
 
@@ -29,8 +28,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
  * best-effort: a frame that cannot be read is skipped, and a device without a
  * usable encoder gives a null clip rather than an error.
  *
- * Create one per attempt with [DeepIDVClient.makeMovementReplayRecorder], and
- * always call [finish], which also frees the recorder's background thread.
+ * Create one per attempt with [DeepIDVClient.makeMovementReplayRecorder] and
+ * call [finish] once the attempt's frames are in.
  */
 class MovementReplayRecorder internal constructor(
     private val recorder: LivenessClipRecorder,
@@ -43,13 +42,13 @@ class MovementReplayRecorder internal constructor(
      * Feeds one camera frame in `ImageFormat.YUV_420_888`: call this for every
      * frame you receive, alongside `faceProbe`. Other formats are ignored.
      *
-     * The frame is copied before this returns, so the caller may close [image]
-     * (or its CameraX `ImageProxy`) right after. [rotationDegrees] is the
+     * The frame is copied on the calling thread before this returns, so call it
+     * from the camera's analysis executor, not the main thread, and close
+     * [image] (or its CameraX `ImageProxy`) right after. [rotationDegrees] is the
      * clockwise turn that makes the image upright (CameraX's
      * `imageInfo.rotationDegrees`); the clip is turned upright on playback.
      */
     fun append(image: Image, rotationDegrees: Int = 0) {
-        if (image.format != ImageFormat.YUV_420_888) return
         val frame = try {
             image.toColorFrame(rotationDegrees)
         } catch (e: Exception) {
@@ -61,13 +60,15 @@ class MovementReplayRecorder internal constructor(
 
     /**
      * Feeds one frame as a [Bitmap], already upright. An odd edge row or column
-     * is cropped. The pixels are copied before this returns.
+     * is cropped, and a `HARDWARE` bitmap is copied to software first. The
+     * pixels are copied on the calling thread before this returns, so keep it
+     * off the main thread too.
      */
     fun append(bitmap: Bitmap) {
         val frame = try {
             bitmap.toColorFrame()
         } catch (e: Exception) {
-            // A recycled or hardware bitmap whose pixels cannot be read: skip this frame.
+            // A recycled bitmap, or one that cannot be copied: skip this frame.
             return
         } ?: return
         appendFrame(frame)
@@ -80,10 +81,13 @@ class MovementReplayRecorder internal constructor(
      * the recorder's own background thread. Frames appended afterwards are
      * ignored, and a second call returns null.
      */
-    suspend fun finish(): ByteArray? = try {
-        recorder.finish()
-    } finally {
-        if (finished.compareAndSet(false, true)) onFinished()
+    suspend fun finish(): ByteArray? {
+        if (!finished.compareAndSet(false, true)) return null
+        return try {
+            recorder.finish()
+        } finally {
+            onFinished()
+        }
     }
 
     /** Queues [frame], restamped with the host clock. */
@@ -106,49 +110,13 @@ class MovementReplayRecorder internal constructor(
  * bytes to [DeepIDVClient.checkMovementLiveness] as `clip`. The SDK owns the
  * encoding; you own one `append` per frame.
  *
- * Each recorder encodes on a background thread of its own, freed by
- * [MovementReplayRecorder.finish].
+ * Each recorder encodes on a background thread of its own that exits after a
+ * few idle seconds, so an abandoned recorder holds no thread.
  */
-fun DeepIDVClient.makeMovementReplayRecorder(): MovementReplayRecorder {
-    val executor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "deepidv-replay-recorder").apply { isDaemon = true }
-    }
-    val dispatcher = executor.asCoroutineDispatcher()
-    return MovementReplayRecorder(
-        recorder = LivenessClipRecorder(MediaCodecClipEncoder.Factory, dispatcher),
-        // Shutting down lets the release the recorder already queued still run.
-        onFinished = dispatcher::close,
+fun DeepIDVClient.makeMovementReplayRecorder(): MovementReplayRecorder =
+    MovementReplayRecorder(
+        recorder = LivenessClipRecorder(
+            MediaCodecClipEncoder.Factory,
+            retiringSingleThread().asCoroutineDispatcher(),
+        ),
     )
-}
-
-/** Copies a YUV_420_888 image into NV21, cropping an odd edge; null when too small. */
-private fun Image.toColorFrame(rotationDegrees: Int): ColorFrame? {
-    val evenWidth = width and 1.inv()
-    val evenHeight = height and 1.inv()
-    if (evenWidth == 0 || evenHeight == 0) return null
-    val (y, u, v) = planes
-    val nv21 = Nv21.fromYuv420(
-        width = evenWidth,
-        height = evenHeight,
-        y = y.buffer,
-        yRowStride = y.rowStride,
-        yPixelStride = y.pixelStride,
-        u = u.buffer,
-        uRowStride = u.rowStride,
-        uPixelStride = u.pixelStride,
-        v = v.buffer,
-        vRowStride = v.rowStride,
-        vPixelStride = v.pixelStride,
-    )
-    return ColorFrame(evenWidth, evenHeight, rotationDegrees, nv21, timestampNanos = 0L)
-}
-
-/** Converts an upright bitmap to NV21 at rotation 0, cropping an odd edge; null when too small. */
-private fun Bitmap.toColorFrame(): ColorFrame? {
-    val evenWidth = width and 1.inv()
-    val evenHeight = height and 1.inv()
-    if (evenWidth == 0 || evenHeight == 0) return null
-    val pixels = IntArray(evenWidth * evenHeight)
-    getPixels(pixels, 0, evenWidth, 0, 0, evenWidth, evenHeight)
-    return ColorFrame(evenWidth, evenHeight, 0, Nv21.fromArgb(pixels, evenWidth, evenHeight), timestampNanos = 0L)
-}

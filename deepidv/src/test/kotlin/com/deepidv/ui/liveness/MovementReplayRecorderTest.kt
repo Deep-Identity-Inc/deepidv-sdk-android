@@ -81,6 +81,20 @@ class MovementReplayRecorderTest {
     }
 
     @Test
+    fun `a second finish neither finishes the clip again nor reports done again`() = runTest {
+        var finished = 0
+        val factory = FakeClipEncoderFactory()
+        val recorder = replayRecorder(factory, onFinished = { finished++ })
+        recorder.appendFrame(frame())
+
+        assertNotNull(recorder.finish())
+        assertNull(recorder.finish())
+
+        assertEquals(1, factory.encoder!!.finishCount)
+        assertEquals(1, finished)
+    }
+
+    @Test
     fun `frames after finish are ignored`() = runTest {
         val factory = FakeClipEncoderFactory()
         val recorder = replayRecorder(factory)

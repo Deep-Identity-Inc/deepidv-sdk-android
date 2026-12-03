@@ -33,16 +33,15 @@ import com.deepidv.ui.capture.face.FaceCameraController
 import com.deepidv.ui.capture.face.FaceFrameStream
 import com.deepidv.ui.capture.face.chooseAeFpsRange
 import com.deepidv.ui.capture.image.ImageProcessor
-import com.deepidv.ui.capture.image.Nv21
+import com.deepidv.ui.capture.image.YuvPlane
+import com.deepidv.ui.capture.image.yuv420ColorFrame
+import com.deepidv.ui.capture.retiringSingleThread
 import com.deepidv.ui.liveness.clip.ClipEncoderFactory
 import com.deepidv.ui.liveness.clip.LivenessClipRecorder
 import com.deepidv.ui.liveness.clip.MediaCodecClipEncoder
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -325,12 +324,6 @@ internal class FaceCameraXController(
         val FOUR_THREE: AspectRatioStrategy = AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
         val FPS_RANGE: CaptureRequest.Key<Range<Int>> = CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE
 
-        /** A single worker thread that exits after a few idle seconds, so it never needs shutting down. */
-        fun retiringSingleThread(): ThreadPoolExecutor =
-            ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()).apply {
-                allowCoreThreadTimeOut(true)
-            }
-
         fun selector(target: Size): ResolutionSelector = ResolutionSelector.Builder()
             .setAspectRatioStrategy(FOUR_THREE)
             .setResolutionStrategy(
@@ -344,28 +337,7 @@ internal class FaceCameraXController(
  * Copies a YUV_420_888 analysis frame into a fresh NV21 array, in sensor
  * orientation. An odd edge row or column is cropped, since NV21 needs even sides.
  */
-private fun ImageProxy.toColorFrame(): ColorFrame {
-    val evenWidth = width and 1.inv()
-    val evenHeight = height and 1.inv()
-    val (y, u, v) = planes
-    val nv21 = Nv21.fromYuv420(
-        width = evenWidth,
-        height = evenHeight,
-        y = y.buffer,
-        yRowStride = y.rowStride,
-        yPixelStride = y.pixelStride,
-        u = u.buffer,
-        uRowStride = u.rowStride,
-        uPixelStride = u.pixelStride,
-        v = v.buffer,
-        vRowStride = v.rowStride,
-        vPixelStride = v.pixelStride,
-    )
-    return ColorFrame(
-        width = evenWidth,
-        height = evenHeight,
-        rotationDegrees = imageInfo.rotationDegrees,
-        nv21 = nv21,
-        timestampNanos = imageInfo.timestamp,
-    )
+private fun ImageProxy.toColorFrame(): ColorFrame? {
+    val (y, u, v) = planes.map { YuvPlane(it.buffer, it.rowStride, it.pixelStride) }
+    return yuv420ColorFrame(width, height, y, u, v, imageInfo.rotationDegrees, imageInfo.timestamp)
 }
