@@ -6,7 +6,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-private fun failure(
+private fun failedResponse(
     status: Int,
     reason: DetectFailure.Reason = DetectFailure.Reason.Failed,
 ): DetectResponse = DetectResponse.Failure(DetectFailure(status, reason))
@@ -26,7 +26,7 @@ class DetectPacingTest {
     fun `a rate limit backs off one, two, four seconds`() {
         val pacing = DetectPacing()
         val waits = (0 until 4).map {
-            pacing.record(failure(429, DetectFailure.Reason.RateLimited(null)))
+            pacing.record(failedResponse(429, DetectFailure.Reason.RateLimited(null)))
             pacing.wait(afterCallTaking = Duration.ZERO)
         }
         assertEquals(listOf(1.seconds, 2.seconds, 4.seconds, 4.seconds), waits)
@@ -38,9 +38,9 @@ class DetectPacingTest {
     @Test
     fun `a rate limit honours Retry-After up to the cap`() {
         val pacing = DetectPacing()
-        pacing.record(failure(429, DetectFailure.Reason.RateLimited(3.seconds)))
+        pacing.record(failedResponse(429, DetectFailure.Reason.RateLimited(3.seconds)))
         assertEquals(3.seconds, pacing.backoff)
-        pacing.record(failure(429, DetectFailure.Reason.RateLimited(60.seconds)))
+        pacing.record(failedResponse(429, DetectFailure.Reason.RateLimited(60.seconds)))
         assertEquals(4.seconds, pacing.backoff)
     }
 
@@ -49,7 +49,7 @@ class DetectPacingTest {
     fun `a network error or gateway failure waits two seconds`() {
         listOf(0, 502, 503, 504).forEach { status ->
             val pacing = DetectPacing()
-            pacing.record(failure(status))
+            pacing.record(failedResponse(status))
             assertEquals(2.seconds, pacing.wait(afterCallTaking = 300.milliseconds), "status $status")
         }
     }
@@ -58,7 +58,7 @@ class DetectPacingTest {
     @Test
     fun `other failures keep the normal pace`() {
         val pacing = DetectPacing()
-        pacing.record(failure(400))
+        pacing.record(failedResponse(400))
         assertEquals(300.milliseconds, pacing.wait(afterCallTaking = 200.milliseconds))
     }
 }
