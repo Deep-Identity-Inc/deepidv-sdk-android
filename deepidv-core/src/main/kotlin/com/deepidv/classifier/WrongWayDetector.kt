@@ -81,7 +81,7 @@ class WrongWayDetector {
     fun probeDue(now: Double): Boolean {
         if (pending != null) return true
         val since = stuckSince ?: return false
-        if (now - since < STUCK_DELAY - EPSILON) return false
+        if (!(now - since >= STUCK_DELAY - EPSILON)) return false
         val last = lastProbeAt ?: return true
         return now - last >= PROBE_INTERVAL - EPSILON
     }
@@ -158,7 +158,7 @@ class WrongWayDetector {
      * [SAME_CLASS_MARGIN] over those that name its class.
      */
     private fun beatsRecent(reading: Reading): Boolean {
-        if (reading.confidence <= recentMean) return false
+        if (!(reading.confidence > recentMean)) return false
         val same = recent.filter { it.id != null && it.id == reading.id }
         if (same.isEmpty()) return true
         val mean = same.sumOf { it.confidence } / same.size

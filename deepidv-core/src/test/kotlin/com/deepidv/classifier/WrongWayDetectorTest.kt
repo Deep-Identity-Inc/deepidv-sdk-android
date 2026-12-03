@@ -72,7 +72,7 @@ class WrongWayDetectorTest {
                 }
                 t += every
             }
-            assertEquals(listOf(1.0, 2.0, 3.0, 4.0, 5.0), at)
+            assertEquals(listOf(1.0, 2.0, 3.0, 4.0, 5.0), at, "every=$every")
         }
     }
 
@@ -191,8 +191,8 @@ class WrongWayDetectorTest {
     fun `only a known document flips the scan`() {
         for (id in listOf("no_id", "xx_unknown_dl")) {
             val s = probed(probed(stuck(8), frame(0.9, top = id)), frame(0.9, top = id))
-            assertFalse(s.flip)
-            assertNull(s.pending)
+            assertFalse(s.flip, "id=$id")
+            assertNull(s.pending, "id=$id")
         }
     }
 
@@ -284,5 +284,25 @@ class WrongWayDetectorTest {
         }
         assertEquals(7.266, flippedAt)
         assertTrue(flippedAt!! < 4.017 + ClassifierScanPolicy.UNTYPED_CAPTURE_DELAY)
+    }
+
+    @Test
+    fun `a NaN confidence frame in the recent window never lets a probe flip`() {
+        val s = stuck(6)
+        s.recordFrame(frame(Double.NaN), now = 3.0)
+        assertTrue(s.recentMean.isNaN())
+        val probe = frame(0.9, id = "ca_ab_dl", top = "ca_ab_dl")
+        assertFalse(s.probeBeats(probe))
+        assertFalse(probed(probed(s, probe, at = 4.0), probe, at = 5.0).flip)
+    }
+
+    @Test
+    fun `a copy is independent of the original`() {
+        val original = stuck(8)
+        val copy = original.copy()
+        copy.recordProbe(frame(0.6), now = 4.0)
+        assertTrue(copy.shown)
+        assertFalse(original.shown)
+        assertNull(original.lastProbeAt)
     }
 }
