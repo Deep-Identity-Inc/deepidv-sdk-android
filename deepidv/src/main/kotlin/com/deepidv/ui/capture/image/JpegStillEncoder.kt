@@ -16,6 +16,7 @@ internal class JpegStillEncoder : StillEncoder {
 
     override fun encode(frame: CameraFrame): FileInput = when {
         frame.jpeg != null -> FileInput.Bytes(frame.jpeg)
+        frame.color != null -> FileInput.Bytes(ImageProcessor.encodeNv21(frame.color))
         frame.luma != null -> FileInput.Bytes(ImageProcessor.encodeGreyscale(frame.luma))
         else -> throw DeepIDVException.captureFailed("The captured frame held no image data.")
     }

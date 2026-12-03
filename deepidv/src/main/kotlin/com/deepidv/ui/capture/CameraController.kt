@@ -28,6 +28,21 @@ internal class LumaPlane(
 }
 
 /**
+ * A colour camera frame as NV21, in sensor orientation.
+ *
+ * [rotationDegrees] is the clockwise turn that makes the image upright; pixels
+ * are never rotated per frame. [nv21] is owned by the frame and never mutated
+ * after construction.
+ */
+internal class ColorFrame(
+    val width: Int,
+    val height: Int,
+    val rotationDegrees: Int,
+    val nv21: ByteArray,
+    val timestampNanos: Long,
+)
+
+/**
  * One frame handed to an evaluator.
  *
  * Exactly one payload is populated. A live analysis frame carries [luma]; a
@@ -45,6 +60,8 @@ internal class CameraFrame(
     val syntheticQuality: CaptureQuality? = null,
     /** A face reading supplied directly, bypassing pixel analysis. */
     val syntheticFace: FaceQuality? = null,
+    /** The colour NV21 frame, when the camera supplies one. */
+    val color: ColorFrame? = null,
 )
 
 /**
