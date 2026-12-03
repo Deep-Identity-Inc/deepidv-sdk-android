@@ -115,6 +115,11 @@ internal class ReVerifyFlowModel(
     private val email = email.trim()
 
     private var job: Job? = null
+
+    /** Whether the model still references a job; tests check it is dropped at finish. */
+    internal val hasJobForTest: Boolean
+        get() = job != null
+
     private var hasStarted = false
     private var hasFinished = false
     private var reVerificationId: String? = null
@@ -318,9 +323,14 @@ internal class ReVerifyFlowModel(
      * [handle] can launch the next job right there. Storing after `launch`
      * returned would overwrite that live job with this finished one, and
      * [cancel] would miss it.
+     *
+     * A LAZY job keeps its block, and the capture the block closes over, for as
+     * long as the job is referenced, so a job that has ended is never kept: it
+     * drops itself unless a newer job has replaced it, and [finish] drops any.
      */
     private fun launch(work: suspend () -> Unit) {
         val next = scope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
             try {
                 // A job cancelled before it first ran must not set a phase over Outcome.
                 checkActive()
@@ -334,6 +344,8 @@ internal class ReVerifyFlowModel(
                 // e.g. a raw IOException from a PUT transport failure.
                 if (!isActive || hasFinished) return@launch
                 handle(unexpected(e), inFlight)
+            } finally {
+                if (job === self) job = null
             }
         }
         job = next
@@ -391,10 +403,14 @@ internal class ReVerifyFlowModel(
         _phase.value = ReVerifyPhase.Failed(error)
     }
 
-    /** Once: latches, drops every capture reference, publishes Outcome and reports. */
+    /**
+     * Once: latches, drops every capture reference (the resume points and the
+     * job, whose block holds the capture), publishes Outcome and reports.
+     */
     private fun finish(result: Result<ReVerifyResult>) {
         if (hasFinished) return
         hasFinished = true
+        job = null
         resumePoint = null
         inFlight = ResumePoint.Create
         _phase.value = ReVerifyPhase.Outcome(result)

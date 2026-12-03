@@ -1066,4 +1066,47 @@ class ReVerifyFlowModelTest {
         assertEquals(listOf(Operation.START), fake.cancelledCalls)
         assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CANCELLED), h.results.map { it.failureKind })
     }
+
+    // Android-only (final review I1): a LAZY job keeps its block, and the capture
+    // that block captured, until the job itself is dropped, so the model must not
+    // hold a job once the run has finished.
+    @Test fun `no job is held after the outcome`() = runTest {
+        val h = harness(FakeReVerificationService())
+
+        drive(h.model, ReVerifyRoute.COMPLETE)
+
+        assertIs<ReVerifyPhase.Outcome>(h.model.phase.value)
+        assertFalse(h.model.hasJobForTest)
+    }
+
+    // Android-only (final review I1).
+    @Test fun `no job is held after a failure is dismissed`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(Operation.UPLOAD, networkDown)
+        val h = harness(fake)
+        drive(h.model, ReVerifyRoute.COMPLETE)
+        assertEquals(ReVerifyPhase.Failed(networkDown), h.model.phase.value)
+
+        h.model.dismissFailure()
+        advanceUntilIdle()
+
+        assertIs<ReVerifyPhase.Outcome>(h.model.phase.value)
+        assertFalse(h.model.hasJobForTest)
+    }
+
+    // Android-only (final review I1).
+    @Test fun `no job is held after a cancel mid-upload`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.hang(Operation.UPLOAD)
+        val h = harness(fake)
+        drive(h.model, ReVerifyRoute.COMPLETE)
+        assertEquals(ReVerifyPhase.Uploading, h.model.phase.value)
+        assertTrue(h.model.hasJobForTest)
+
+        h.model.cancel()
+        advanceUntilIdle()
+
+        assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CANCELLED), h.results.map { it.failureKind })
+        assertFalse(h.model.hasJobForTest)
+    }
 }
