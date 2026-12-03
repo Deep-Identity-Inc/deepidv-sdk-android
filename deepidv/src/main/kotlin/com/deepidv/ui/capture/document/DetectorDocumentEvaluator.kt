@@ -18,7 +18,8 @@ internal class DetectorDocumentEvaluator(
 
     override fun quality(frame: CameraFrame, type: DocumentType): CaptureQuality {
         val plane = frame.luma ?: return NOT_DETECTED
-        val detection = detector.detect(plane) ?: return NOT_DETECTED
+        val detection = detector.detect(plane, DocumentCaptureAnalyzer.aspectTargets(type))
+            ?: return NOT_DETECTED
         val box = detection.box
 
         val widthPx = box.width * plane.width

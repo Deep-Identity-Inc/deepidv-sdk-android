@@ -64,6 +64,43 @@ internal object SyntheticLuma {
         return LumaPlane(width, height, width, bytes)
     }
 
+    /** Fills [rect] (normalised, clipped) of a plane from [card] with [value], in place. */
+    fun paint(plane: LumaPlane, rect: NormRect, value: Int) {
+        val (left, top, right, bottom) = pixels(plane, rect)
+        for (y in top until bottom) {
+            for (x in left until right) plane.bytes[y * plane.rowStride + x] = value.toByte()
+        }
+    }
+
+    /** Draws [rect]'s outline, [thickness] px wide just inside it, with [value], in place. */
+    fun outline(plane: LumaPlane, rect: NormRect, value: Int, thickness: Int = 2) {
+        val (left, top, right, bottom) = pixels(plane, rect)
+        for (y in top until bottom) {
+            for (x in left until right) {
+                val onBorder = x < left + thickness || x >= right - thickness ||
+                    y < top + thickness || y >= bottom - thickness
+                if (onBorder) plane.bytes[y * plane.rowStride + x] = value.toByte()
+            }
+        }
+    }
+
+    /** The same pixels as [plane], in rows [padding] bytes longer than the width (filled with 255). */
+    fun padded(plane: LumaPlane, padding: Int): LumaPlane {
+        val stride = plane.width + padding
+        val bytes = ByteArray(stride * plane.height) { 255.toByte() }
+        for (y in 0 until plane.height) {
+            System.arraycopy(plane.bytes, y * plane.rowStride, bytes, y * stride, plane.width)
+        }
+        return LumaPlane(plane.width, plane.height, stride, bytes)
+    }
+
+    private fun pixels(plane: LumaPlane, rect: NormRect): List<Int> = listOf(
+        (rect.left * plane.width).roundToInt().coerceIn(0, plane.width),
+        (rect.top * plane.height).roundToInt().coerceIn(0, plane.height),
+        (rect.right * plane.width).roundToInt().coerceIn(0, plane.width),
+        (rect.bottom * plane.height).roundToInt().coerceIn(0, plane.height),
+    )
+
     /** A separable box blur of [radius], clamping at the borders. */
     private fun boxBlur(source: IntArray, width: Int, height: Int, radius: Int): IntArray {
         val across = IntArray(source.size)

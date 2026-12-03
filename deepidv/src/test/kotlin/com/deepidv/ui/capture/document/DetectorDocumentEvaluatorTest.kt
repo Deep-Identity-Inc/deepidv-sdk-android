@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class DetectorDocumentEvaluatorTest {
 
     private fun evaluator(detection: DocumentDetection?) =
-        DetectorDocumentEvaluator(detector = { detection })
+        DetectorDocumentEvaluator(detector = { _, _ -> detection })
 
     private fun quality(evaluator: DetectorDocumentEvaluator, plane: LumaPlane) =
         evaluator.quality(CameraFrame(index = 0, luma = plane), DocumentType.ID_CARD)
@@ -70,6 +70,16 @@ class DetectorDocumentEvaluatorTest {
         assertEquals(0.0, quality(evaluator, clean).glareRatio)
         val glare = quality(evaluator, glaring).glareRatio
         assertTrue(abs(glare - 0.25) <= 0.05, "glare $glare")
+    }
+
+    @Test
+    fun `the detector is told the shapes the picked type may have`() {
+        var seen: List<Double>? = null
+        val evaluator = DetectorDocumentEvaluator(detector = { _, aspects -> seen = aspects; null })
+
+        evaluator.quality(CameraFrame(index = 0, luma = SyntheticLuma.card(card = CARD)), DocumentType.PASSPORT)
+
+        assertEquals(DocumentCaptureAnalyzer.aspectTargets(DocumentType.PASSPORT), seen)
     }
 
     @Test

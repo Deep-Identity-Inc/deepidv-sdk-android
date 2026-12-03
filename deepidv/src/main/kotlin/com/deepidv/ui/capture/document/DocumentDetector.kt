@@ -15,7 +15,12 @@ internal data class DocumentDetection(
 /**
  * Finds the document in an upright luma plane — Android's stand-in for iOS's
  * Vision rectangle detection. `null` when there is no document to be found.
+ *
+ * [expectedAspects] are the long/short ratios the document may have (the
+ * analyzer's `aspectTargets` for the picked type). When several rectangles are
+ * found about equally well — a card on a sheet of paper, inside a drawn frame —
+ * the one closest to them is the document. Empty means no preference.
  */
 internal fun interface DocumentDetector {
-    fun detect(plane: LumaPlane): DocumentDetection?
+    fun detect(plane: LumaPlane, expectedAspects: List<Double>): DocumentDetection?
 }

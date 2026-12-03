@@ -23,7 +23,16 @@ import kotlin.math.min
  *    sides, in a ±1 px band) whose gradient runs across that side, at least
  *    [edgeThreshold] strong and with the side's sign; the score is the weakest
  *    side's coverage;
- * 6. returns the best (ties to the larger), or `null` under [minConfidence].
+ * 6. among the rectangles scoring at least [minConfidence] and within
+ *    [TIE_WINDOW] of the best score, keeps those whose aspect is closest to the
+ *    expected ones (within [ASPECT_WINDOW] of the closest) and returns the
+ *    smallest — the innermost; `null` when none clears [minConfidence].
+ *
+ * Innermost because on clean edges every closed rectangle scores about 1: a card
+ * lying on a sheet of paper, a placemat or inside a printed frame makes two
+ * near-perfect rectangles, and the card is the inner one. The span and aspect
+ * filters still apply, so a card's own printed photo box (too small, too square
+ * for a card) cannot win.
  *
  * The sign is what tells an edge from texture: a real side is dark-to-light (or
  * light-to-dark) the whole way along, while noise strong enough to pass the
@@ -35,9 +44,11 @@ import kotlin.math.min
  * scores low until it is straightened, which the jitter and aspect gates want
  * anyway.
  *
- * Tuned on the synthetic fixtures in `GradientProjectionDetectorTest`; the
- * final values are the defaults below. [edgeThreshold] is on the Sobel scale
- * (a step of `s` grey levels reads as `4s`) and [minConfidence] is a coverage.
+ * The defaults were tuned on the synthetic fixtures in
+ * `GradientProjectionDetectorTest` only and must be re-tuned on device (phase
+ * gate, Task 23): real lenses, low light and textured surfaces are not modelled.
+ * [edgeThreshold] is on the Sobel scale (a step of `s` grey levels reads as
+ * `4s`) and [minConfidence] is a coverage.
  * The starting values (48 and 0.5) let `±60` per-pixel noise through at
  * 0.63–0.67; at **[edgeThreshold] = 100** that noise scores 0.49–0.53 (seeds 1–5)
  * while a 30-level card edge under `±8` noise scores 0.96–0.98, and
@@ -65,15 +76,28 @@ internal class GradientProjectionDetector(
     private var rows = IntArray(0)
     private var smoothColumns = IntArray(0)
     private var smoothRows = IntArray(0)
+
+    init {
+        require(maxSide > 0)
+        require(peaks >= 2)
+    }
+
     private val columnPeaks = IntArray(peaks)
     private val rowPeaks = IntArray(peaks)
     private val columnEdges = DoubleArray(peaks)
     private val rowEdges = DoubleArray(peaks)
 
+    // Every rectangle the peaks can make, at most C(peaks, 2)² of them.
+    private val maxCandidates = (peaks * (peaks - 1) / 2).let { it * it }
+    private val candidateScores = DoubleArray(maxCandidates)
+    private val candidateAspects = DoubleArray(maxCandidates)
+    private val candidateAreas = DoubleArray(maxCandidates)
+    private val candidateSides = IntArray(maxCandidates * 4)
+
     @Synchronized
-    override fun detect(plane: LumaPlane): DocumentDetection? {
+    override fun detect(plane: LumaPlane, expectedAspects: List<Double>): DocumentDetection? {
         if (plane.width < MIN_SIDE || plane.height < MIN_SIDE) return null
-        val factor = (max(plane.width, plane.height) + maxSide - 1) / max(1, maxSide)
+        val factor = (max(plane.width, plane.height) + maxSide - 1) / maxSide
         val w = plane.width / factor
         val h = plane.height / factor
         if (w < MIN_SIDE || h < MIN_SIDE) return null
@@ -87,11 +111,7 @@ internal class GradientProjectionDetector(
         if (columnCount < 2 || rowCount < 2) return null
 
         var bestScore = 0.0
-        var bestArea = 0.0
-        var bestLeft = -1
-        var bestRight = -1
-        var bestTop = -1
-        var bestBottom = -1
+        var candidates = 0
         for (l in 0 until columnCount - 1) {
             for (r in l + 1 until columnCount) {
                 val width = columnEdges[r] - columnEdges[l]
@@ -103,9 +123,8 @@ internal class GradientProjectionDetector(
                         val aspect = max(width, height) / min(width, height)
                         if (aspect !in aspectRange) continue
 
-                        val area = width * height
-                        // A side below the best so far cannot win, even on a tie.
-                        val floor = bestScore
+                        // A rectangle out of the tie window of the best so far cannot win.
+                        val floor = max(minConfidence, bestScore - TIE_WINDOW)
                         var score = verticalCoverage(columnPeaks[l], rowPeaks[t], rowPeaks[b], w)
                         if (score < floor) continue
                         score = min(score, verticalCoverage(columnPeaks[r], rowPeaks[t], rowPeaks[b], w))
@@ -115,24 +134,26 @@ internal class GradientProjectionDetector(
                         score = min(score, horizontalCoverage(rowPeaks[b], columnPeaks[l], columnPeaks[r], w, h))
                         if (score < floor) continue
 
-                        if (score > bestScore || (score == bestScore && area > bestArea)) {
-                            bestScore = score
-                            bestArea = area
-                            bestLeft = l
-                            bestRight = r
-                            bestTop = t
-                            bestBottom = b
-                        }
+                        if (score > bestScore) bestScore = score
+                        candidateScores[candidates] = score
+                        candidateAspects[candidates] = aspect
+                        candidateAreas[candidates] = width * height
+                        candidateSides[candidates * 4] = l
+                        candidateSides[candidates * 4 + 1] = r
+                        candidateSides[candidates * 4 + 2] = t
+                        candidateSides[candidates * 4 + 3] = b
+                        candidates++
                     }
                 }
             }
         }
-        if (bestLeft < 0 || bestScore < minConfidence) return null
+        val chosen = choose(candidates, bestScore, expectedAspects)
+        if (chosen < 0) return null
 
-        val left = columnEdges[bestLeft] * factor
-        val right = columnEdges[bestRight] * factor
-        val top = rowEdges[bestTop] * factor
-        val bottom = rowEdges[bestBottom] * factor
+        val left = columnEdges[candidateSides[chosen * 4]] * factor
+        val right = columnEdges[candidateSides[chosen * 4 + 1]] * factor
+        val top = rowEdges[candidateSides[chosen * 4 + 2]] * factor
+        val bottom = rowEdges[candidateSides[chosen * 4 + 3]] * factor
         return DocumentDetection(
             box = NormRect(
                 left = (left / plane.width).coerceIn(0.0, 1.0),
@@ -141,8 +162,35 @@ internal class GradientProjectionDetector(
                 bottom = (bottom / plane.height).coerceIn(0.0, 1.0),
             ),
             isPortrait = bottom - top > (right - left) * portraitMargin,
-            confidence = bestScore,
+            confidence = candidateScores[chosen],
         )
+    }
+
+    /**
+     * The candidate to report (step 6), or -1: within [TIE_WINDOW] of [bestScore]
+     * and at least [minConfidence], then the aspect closest to [expectedAspects]
+     * (within [ASPECT_WINDOW]), then the smallest area.
+     */
+    private fun choose(candidates: Int, bestScore: Double, expectedAspects: List<Double>): Int {
+        val floor = max(minConfidence, bestScore - TIE_WINDOW)
+        var closest = Double.POSITIVE_INFINITY
+        for (c in 0 until candidates) {
+            if (candidateScores[c] < floor) continue
+            closest = min(closest, aspectDistance(candidateAspects[c], expectedAspects))
+        }
+        var chosen = -1
+        for (c in 0 until candidates) {
+            if (candidateScores[c] < floor) continue
+            if (aspectDistance(candidateAspects[c], expectedAspects) > closest + ASPECT_WINDOW) continue
+            if (chosen < 0 || candidateAreas[c] < candidateAreas[chosen]) chosen = c
+        }
+        return chosen
+    }
+
+    private fun aspectDistance(aspect: Double, expectedAspects: List<Double>): Double {
+        var distance = if (expectedAspects.isEmpty()) 0.0 else Double.POSITIVE_INFINITY
+        for (i in expectedAspects.indices) distance = min(distance, abs(aspect - expectedAspects[i]))
+        return distance
     }
 
     /** Grows the scratch buffers to fit a [w]×[h] working plane; never shrinks them. */
@@ -346,5 +394,11 @@ internal class GradientProjectionDetector(
 
         /** Samples this close to a corner belong to the crossing side, so are skipped. */
         const val CORNER_GAP = 2
+
+        /** Scores this close to the best are the same quality of rectangle. */
+        const val TIE_WINDOW = 0.05
+
+        /** Aspect distances this close to the closest are the same fit. */
+        const val ASPECT_WINDOW = 0.05
     }
 }
