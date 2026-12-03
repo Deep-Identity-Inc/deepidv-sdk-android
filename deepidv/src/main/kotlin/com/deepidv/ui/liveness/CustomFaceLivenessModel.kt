@@ -124,9 +124,18 @@ internal class CustomFaceLivenessModel(
         }
     }
 
-    /** The screen finished capturing: upload, then fetch the verdict. Only from [State.Capturing]. */
+    /**
+     * The screen finished capturing: upload, then fetch the verdict. Only from
+     * [State.Capturing]. No frames is a retryable capture failure, never an
+     * empty upload the server would reject for good (Android Decision 6b; the
+     * capture controller already refuses this, so it is defence in depth).
+     */
     fun submit(frames: List<ByteArray>, timeline: ByteArray, clip: ByteArray?) {
         if (inert || _state.value !is State.Capturing) return
+        if (frames.isEmpty()) {
+            captureFailed(DeepIDVException.captureFailed(CustomLivenessCaptureController.NO_FRAMES))
+            return
+        }
         _state.value = State.Uploading
         launchAttempt {
             // The clip goes up as video/mp4, and is asked for only when there is one.

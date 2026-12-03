@@ -137,6 +137,45 @@ class FlowHostTest {
         assertEquals(listOf(1, 2, 3, 4), got)
     }
 
+    @Test fun `a per-attempt sink still reports the cancel on leaving after an earlier attempt reported`() = runTest {
+        val store = StepModelStore(backgroundScope)
+        val sink = ResultSink<Int>(oneResult = false)
+        val received = mutableListOf<Int>()
+        sink.attach { received += it.getOrThrow() }
+        sink.deliver(Result.success(1)) // the first attempt's verdict
+        disposeFlow(
+            isChangingConfigurations = false,
+            cancel = { sink.deliver(Result.success(2)) }, // the second attempt's CANCELLED
+            stepModels = store,
+            sink = sink,
+            hasOwner = true,
+        )
+        sink.deliver(Result.success(3)) // nothing reaches the detached callback
+        assertEquals(listOf(1, 2), received)
+    }
+
+    @Test fun `a per-attempt sink buffers across a rotation and hands every result to the new callback in order`() = runTest {
+        val store = StepModelStore(backgroundScope)
+        val sink = ResultSink<Int>(oneResult = false)
+        val before = mutableListOf<Int>()
+        sink.attach { before += it.getOrThrow() }
+        var cancels = 0
+        disposeFlow(
+            isChangingConfigurations = true,
+            cancel = { cancels++ },
+            stepModels = store,
+            sink = sink,
+            hasOwner = true,
+        )
+        sink.deliver(Result.success(1))
+        sink.deliver(Result.success(2))
+        val after = mutableListOf<Int>()
+        sink.attach { after += it.getOrThrow() }
+        assertEquals(0, cancels)
+        assertEquals(emptyList(), before)
+        assertEquals(listOf(1, 2), after)
+    }
+
     @Test fun `leaving for good cancels the run, then drops its step models, then detaches`() = runTest {
         val store = StepModelStore(backgroundScope)
         val sink = ResultSink<Int>()

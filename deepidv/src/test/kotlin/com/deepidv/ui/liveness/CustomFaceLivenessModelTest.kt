@@ -131,6 +131,24 @@ class CustomFaceLivenessModelTest {
         assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CAPTURE_FAILED), reports.kinds())
     }
 
+    @Test fun `a submit with no frames is a capture failure and never asks for upload urls`() = runTest {
+        // iOS: no equivalent (Android Decision 6b, defence in depth behind the controller's NO_FRAMES)
+        val service = StubCustomFaceLivenessService(lightScript)
+        val reports = Reports()
+        val model = capturing(service, reports)
+        model.submit(emptyList(), timeline, byteArrayOf(9))
+        advanceUntilIdle()
+        assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CAPTURE_FAILED), reports.kinds())
+        val state = assertIs<CustomFaceLivenessModel.State.Failed>(model.state.value)
+        assertEquals(DeepIDVException.Kind.CAPTURE_FAILED, state.error.kind)
+        assertNull(service.requestedFrameCount)
+        assertNull(service.uploaded)
+        // Still retryable.
+        model.retry()
+        advanceUntilIdle()
+        assertIs<CustomFaceLivenessModel.State.Capturing>(model.state.value)
+    }
+
     @Test fun `a clip is announced as mp4`() = runTest {
         val service = StubCustomFaceLivenessService(lightScript)
         val model = capturing(service, Reports())
