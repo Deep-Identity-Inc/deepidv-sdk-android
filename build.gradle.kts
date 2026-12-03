@@ -123,22 +123,23 @@ subprojects {
         }
 
         // The remote repository exists only when its URL is supplied, e.g. in
-        // ~/.gradle/gradle.properties. Nothing here names a real host.
+        // ~/.gradle/gradle.properties. Nothing here names a real host. Gradle
+        // reads its credentials, `deepidvUsername` and `deepidvPassword`, only
+        // when a task publishes to it.
         val remoteUrl = providers.gradleProperty("deepidvMavenUrl").orNull
         if (remoteUrl != null) {
             publishing.repositories.maven {
                 name = "deepidv"
                 url = uri(remoteUrl)
-                credentials {
-                    username = providers.gradleProperty("deepidvMavenUsername").orNull
-                    password = providers.gradleProperty("deepidvMavenPassword").orNull
-                }
+                credentials(PasswordCredentials::class)
             }
         }
     }
 
     pluginManager.withPlugin("signing") {
         // Signing is required, and happens, only when a key is supplied.
+        // `useInMemoryPgpKeys` takes plain strings, so the key is read while
+        // the build is configured; there is no lazy overload.
         val signingKey = providers.gradleProperty("signingInMemoryKey").orNull
         if (signingKey != null) {
             extensions.configure<SigningExtension> {

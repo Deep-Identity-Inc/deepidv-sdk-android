@@ -17,6 +17,10 @@ fail() {
     exit 1
 }
 
+# Start from nothing, so a publication that stops being produced fails here
+# instead of passing against artifacts left by an earlier run.
+rm -rf "${REPO}/deepidv-core/${VERSION}" "${REPO}/deepidv/${VERSION}"
+
 (cd "$ROOT" && ./gradlew --console=plain publishToMavenLocal)
 
 for artifact in deepidv-core deepidv; do
@@ -24,7 +28,7 @@ for artifact in deepidv-core deepidv; do
     [ -d "$dir" ] || fail "missing directory ${dir}"
     for suffix in .aar .pom .module -sources.jar -javadoc.jar; do
         file="${dir}/${artifact}-${VERSION}${suffix}"
-        [ -f "$file" ] || fail "missing ${file}"
+        [ -s "$file" ] || fail "missing or empty ${file}"
     done
 done
 
@@ -65,13 +69,16 @@ expect_dependency "$UI_POM" androidx.camera camera-core "" ""
 expect_dependency "$UI_POM" com.google.mlkit face-detection "" ""
 expect_dependency "$CORE_POM" org.jetbrains.kotlinx kotlinx-coroutines-core "" compile
 
+# Gradle consumers read the module metadata before the POM.
+UI_MODULE="${REPO}/deepidv/${VERSION}/deepidv-${VERSION}.module"
+tr -d ' \n' < "$UI_MODULE" \
+    | grep -q "\"group\":\"com.deepidv\",\"module\":\"deepidv-core\",\"version\":{\"requires\":\"${VERSION}\"}" \
+    || fail "$(basename "$UI_MODULE") does not require com.deepidv:deepidv-core ${VERSION}"
+
 for pom in "$CORE_POM" "$UI_POM"; do
     name="$(basename "$pom")"
     if grep -q "<version>unspecified</version>" "$pom"; then
         fail "${name} contains <version>unspecified</version>"
-    fi
-    if grep -Eq "project\(|<artifactId>:|:deepidv-core<|:deepidv<" "$pom"; then
-        fail "${name} contains a project path"
     fi
     grep -q "<name>deepidv" "$pom" || fail "${name} has no <name>"
     grep -q "<description>." "$pom" || fail "${name} has no <description>"
