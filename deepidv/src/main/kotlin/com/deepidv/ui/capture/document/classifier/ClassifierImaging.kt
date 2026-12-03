@@ -20,6 +20,10 @@ internal class PreparedFrame(val jpeg: ByteArray)
 /**
  * The image work behind the classifier. Synchronous: callers run all of it on
  * their background work context.
+ *
+ * Never throws: an image that can't be read, cut or encoded is `null`. The
+ * scanner still survives an implementation that breaks this (it switches the
+ * classifier off for the side), but the photo is then left as the still.
  */
 internal interface ClassifierImaging {
     /**

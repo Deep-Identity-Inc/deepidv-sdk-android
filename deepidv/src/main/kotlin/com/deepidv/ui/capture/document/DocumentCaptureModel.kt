@@ -528,7 +528,15 @@ internal class DocumentCaptureModel<Output>(
         if (!capturingBack) {
             // The classifier scores the encoded photo (upright, cut to the frame)
             // and may hand back a sharper kept frame, or the card turned upright.
-            val classified = sideClassifier?.frontCaptured(photo, manual = lastCaptureWasManual, now = clock())
+            // It must never cost the person the photo: if it throws, the encoded
+            // still goes on with an empty report (iOS's `??` fallback).
+            val classified = try {
+                sideClassifier?.frontCaptured(photo, manual = lastCaptureWasManual, now = clock())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (finished) return
             if (classified != null) photo = classified.photo
             onFrontCaptured?.invoke(classified?.report ?: FrontCaptureReport(null, emptyList()))

@@ -46,6 +46,12 @@ internal data class ShownDocument(
  * Every call but [frontCaptured] is synchronous and cheap: the network and image
  * work happen inside the implementation, off the capture model's thread.
  * Confined to the capture model's scope, like the model.
+ *
+ * Never throws anything but [kotlinx.coroutines.CancellationException], from
+ * its calls or from the work it starts in the model's scope: a classifier that
+ * fails switches itself off ([ClassifierVerdict.Off]) and capture carries on
+ * with the on-device checks. The model still guards [frontCaptured], keeping
+ * the still with an empty report if it throws.
  */
 internal interface DocumentClassifying {
     /**

@@ -31,6 +31,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -61,9 +62,9 @@ internal fun interface DetectSending {
  * recent frames are kept as candidates for the photo.
  *
  * It can only ever hold capture back for a while, never block it: it switches
- * itself off for the side after three failed calls in a row, or when the
- * on-device checks have passed for [waitLimit] seconds with no answer at all, and
- * for the session when the classifier isn't available to it.
+ * itself off for the side after three failed calls in a row, when the on-device
+ * checks have passed for [waitLimit] seconds with no answer at all, or when its
+ * own work throws, and for the session when the classifier isn't available to it.
  *
  * Confined to [scope] (Main in production), like the capture model, which passes
  * its own [clock] readings as `now`. Image work runs in [workContext]. Its calls
@@ -88,7 +89,16 @@ internal class DocumentClassifierScanner(
     private val method: String? = picked?.wireValue
 
     private val job = SupervisorJob(scope.coroutineContext[Job])
-    private val work = CoroutineScope(scope.coroutineContext + job)
+
+    /**
+     * Where the calls, probes and frame copies run. Anything one of them throws
+     * besides cancellation (image work or a rule with a bug) lands in the
+     * handler, never in the host app: the classifier is switched off for the
+     * side and capture carries on with the on-device checks.
+     */
+    private val work = CoroutineScope(
+        scope.coroutineContext + job + CoroutineExceptionHandler { _, error -> failOver(error) },
+    )
 
     private var policy = ClassifierScanPolicy(picked, health)
     private var wrongWay = WrongWayDetector()
@@ -322,6 +332,13 @@ internal class DocumentClassifierScanner(
             lastStep = null
             confirmed = null
         }
+    }
+
+    /** Switches the classifier off for the side after [error] escaped its work. */
+    private fun failOver(error: Throwable) {
+        if (failedOver) return
+        log("classifier work failed (${error.javaClass.simpleName}); on-device only for this side")
+        failedOver = true
     }
 
     /** The classifier's answer; a call that throws anything but cancellation counts as a failed call. */

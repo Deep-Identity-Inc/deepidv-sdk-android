@@ -11,8 +11,10 @@ import com.deepidv.classifier.DetectResponse
 import com.deepidv.classifier.DocumentClassKind
 import com.deepidv.classifier.FrameDiagnostic
 import com.deepidv.ui.capture.CameraFrame
+import com.deepidv.ui.capture.ColorFrame
 import com.deepidv.ui.capture.document.CaptureGuidance
 import com.deepidv.ui.capture.document.CaptureQuality
+import com.deepidv.ui.capture.document.GuideRect
 import com.deepidv.ui.capture.document.NormRect
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,9 +23,11 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 
 // Port of DocumentClassifierScannerTests.swift (all but everyClassifierGuidanceHasCopy,
 // Task 10, and theClassifierCropGrowsTheBoxAndFallsBackToTheMiddle, Task 14), driven
@@ -48,7 +52,7 @@ class DocumentClassifierScannerTest {
     private fun TestScope.makeScanner(
         detector: DetectSending,
         type: DocumentType = DocumentType.DRIVERS_LICENSE,
-        imaging: FakeImaging = FakeImaging(),
+        imaging: ClassifierImaging = FakeImaging(),
         availability: ClassifierAvailability = ClassifierAvailability(),
     ): DocumentClassifierScanner = DocumentClassifierScanner(
         documentType = type,
@@ -372,6 +376,60 @@ class DocumentClassifierScannerTest {
         val front = scanner.frontCaptured(still, manual = false, now = now - 0.25)
         assertEquals(bytes(still), bytes(front.photo), "no frame was kept to stand in for the still")
     }
+
+    // MARK: Failures never escape (final review I1)
+
+    @Test
+    fun `a detector that keeps throwing switches the side off`() = scan {
+        // A throw counts as a network error: calls 2 s apart, at 0, 2 and 4 s. The
+        // card is never steady, so the wait limit plays no part.
+        val detector = ThrowingDetector()
+        val scanner = makeScanner(detector)
+        run(scanner, frames = 10, framed = true, visionReady = false)
+        assertEquals(ClassifierVerdict.Off, scanner.verdict(now))
+        run(scanner, frames = 6, framed = true, visionReady = false)
+        assertEquals(3, detector.calls)
+    }
+
+    @Test
+    fun `image work that throws while preparing a call switches the classifier off`() = scan {
+        val scanner = makeScanner(ScriptedDetector(card("ca_on_dl", 0.8)), imaging = ThrowingImaging(prepare = true))
+        run(scanner, frames = 2)
+        assertEquals(ClassifierVerdict.Off, scanner.verdict(now))
+        assertNull(scanner.frontCaptured(still, manual = false, now = now).report.classification)
+    }
+
+    @Test
+    fun `image work that throws while keeping a frame switches the classifier off`() = scan {
+        val scanner = makeScanner(ScriptedDetector(card("ca_on_dl", 0.8)), imaging = ThrowingImaging(keep = true))
+        run(scanner, frames = 2)
+        assertEquals(ClassifierVerdict.Off, scanner.verdict(now))
+    }
+
+    @Test
+    fun `image work that throws while turning a probe switches the classifier off`() = scan {
+        // Frames don't confirm, so a probe is due.
+        val detector = ScriptedDetector(card("us_tx_dl", 0.3))
+        val scanner = makeScanner(detector, imaging = ThrowingImaging(turn = true))
+        run(scanner, frames = 6)
+        assertEquals(ClassifierVerdict.Off, scanner.verdict(now))
+        assertTrue(detector.requests.none { it.frame == null }, "no probe was sent")
+    }
+
+    @Test
+    fun `an answer that lands after stop is not applied`() = scan {
+        val availability = ClassifierAvailability()
+        val detector = StubbornDetector(card("ca_on_dl", 0.8), delayMs = 300)
+        val scanner = makeScanner(detector, availability = availability)
+        scanner.observe(colourFrame(0, good), good, framed = true, visionReady = true, now = now)
+        delay(100)
+        scanner.stop()
+        delay(1_000)
+        assertEquals(1, detector.answered, "the call ran to the end")
+        assertEquals(ClassifierAvailability.State.UNKNOWN, availability.state)
+        assertEquals(ClassifierVerdict.Off, scanner.verdict(now))
+        assertNull(scanner.shownDocument)
+    }
 }
 
 // MARK: Doubles and fixtures
@@ -395,6 +453,47 @@ private class SilentDetector : DetectSending {
         delay(1.hours)
         return DetectResponse.Failure(DetectFailure(0, DetectFailure.Reason.Failed))
     }
+}
+
+/** Throws on every call, as a detect client with a bug would. */
+private class ThrowingDetector : DetectSending {
+    var calls = 0
+        private set
+
+    override suspend fun detect(request: DetectRequest): DetectResponse {
+        calls += 1
+        throw IllegalStateException("detect failed")
+    }
+}
+
+/** Answers with [response] after [delayMs], ignoring cancellation. */
+private class StubbornDetector(private val response: DetectResponse, private val delayMs: Long) : DetectSending {
+    var answered = 0
+        private set
+
+    override suspend fun detect(request: DetectRequest): DetectResponse = withContext(NonCancellable) {
+        delay(delayMs)
+        answered += 1
+        response
+    }
+}
+
+/** [FakeImaging] that throws from the chosen image work, breaking the codec's promise. */
+private class ThrowingImaging(
+    private val prepare: Boolean = false,
+    private val keep: Boolean = false,
+    private val turn: Boolean = false,
+) : ClassifierImaging by FakeImaging() {
+    private val inner = FakeImaging()
+
+    override fun prepare(frame: ColorFrame, box: NormRect?): PreparedFrame =
+        if (prepare) throw IllegalStateException("prepare failed") else inner.prepare(frame, box)
+
+    override fun keptFrame(frame: ColorFrame, window: GuideRect?): FileInput =
+        if (keep) throw IllegalStateException("keep failed") else inner.keptFrame(frame, window)
+
+    override fun detectImage(frame: PreparedFrame, rotation: Int): String =
+        if (turn && rotation != 0) throw IllegalStateException("turn failed") else inner.detectImage(frame, rotation)
 }
 
 private val good = CaptureQuality(

@@ -85,6 +85,9 @@ internal fun colourFrame(index: Int, quality: CaptureQuality): CameraFrame = Cam
 internal class FakeClassifier(var verdict: ClassifierVerdict) : DocumentClassifying {
     /** Returned in place of the photo, when set. */
     var replacementPhoto: FileInput? = null
+
+    /** Thrown from [frontCaptured], when set, as a classifier with a bug would. */
+    var captureError: Throwable? = null
     var classification: TierCaptureClassification? = null
     var shown: ShownDocument? = null
 
@@ -110,6 +113,7 @@ internal class FakeClassifier(var verdict: ClassifierVerdict) : DocumentClassify
 
     override suspend fun frontCaptured(photo: FileInput, manual: Boolean, now: Double): ClassifiedFront {
         captures.add(manual)
+        captureError?.let { throw it }
         return ClassifiedFront(replacementPhoto ?: photo, FrontCaptureReport(classification, emptyList()))
     }
 

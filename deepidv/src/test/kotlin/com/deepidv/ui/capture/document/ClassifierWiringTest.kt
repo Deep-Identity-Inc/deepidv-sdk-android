@@ -213,6 +213,31 @@ class ClassifierWiringTest {
         assertTrue(classifier.stopped)
     }
 
+    // Final review I1: a classifier that throws never costs the person the photo
+    // (iOS's `?? FrontCaptureReport(photo: input, …)`).
+    @Test
+    fun `a classifier that throws over the photo leaves the still and the capture carries on`() = runTest {
+        val spy = WiringSpy()
+        val classifier = FakeClassifier(ClassifierVerdict.Go)
+        classifier.replacementPhoto = FileInput.Bytes(byteArrayOf(0x4B, 0x01))
+        classifier.captureError = IllegalStateException("classifier bug")
+        val model = capture(
+            type = DocumentType.ID_CARD,
+            captureMode = CaptureMode.FRONT_AND_BACK,
+            controller = FakeCameraController.ofQualities(listOf(good, good, noDocument, good, good)),
+            classifier = classifier,
+            spy = spy,
+        )
+        model.run()
+        advanceUntilIdle()
+        assertNull(spy.failure)
+        val completed = assertNotNull(spy.completed.singleOrNull())
+        // The fake camera's still is its last frame.
+        assertEquals(listOf(0xFF, 0xD8, 0xFF, 0x04).map { it.toByte() }, bytes(completed.first), "the encoded still")
+        assertNotNull(completed.second, "the back was captured too")
+        assertEquals(listOf(FrontCaptureReport(null, emptyList())), spy.reports)
+    }
+
     @Test
     fun `with the classifier in play blur does not hold capture back`() = runTest {
         val spy = WiringSpy()
