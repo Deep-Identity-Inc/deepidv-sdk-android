@@ -1,5 +1,6 @@
 package com.deepidv.ui.localization
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
@@ -44,6 +45,7 @@ internal fun LocalizedDeepIDVContent(language: DeepIDVLanguage?, content: @Compo
     val deviceTags = (0 until baseConfig.locales.size()).map { baseConfig.locales[it].toLanguageTag() }
     val effective = DeepIDVLocalization.effective(language, LocalDeepIDVLanguage.current, deviceTags)
 
+    @SuppressLint("AppBundleLocaleChanges") // host must disable language splits; see README › Languages
     val config = remember(baseConfig, effective) {
         Configuration(baseConfig).apply {
             setLocales(LocaleList(Locale.forLanguageTag(effective.tag)))
