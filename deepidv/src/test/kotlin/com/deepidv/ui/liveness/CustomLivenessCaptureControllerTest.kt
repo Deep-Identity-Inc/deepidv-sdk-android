@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 /**
@@ -206,6 +208,28 @@ class CustomLivenessCaptureControllerTest {
         assertEquals(CustomLivenessCaptureController.NO_FRAMES, error.message)
         assertTrue(camera.stopped)
         assertEquals(listOf(true, false), camera.lockHistory)
+        assertEquals(0, camera.stopRecordingCount)
+    }
+
+    @Test
+    fun `cancelling mid-light stops the camera, releases the lock and never finalises the clip`() = runTest {
+        // iOS: no equivalent (Review Focus 1-2: the lock and the camera are released on cancel)
+        val camera = FakeFaceCameraController.ofFaces(centred())
+        val controller = controller(camera, lightScript)
+        val run = launch { controller.run() }
+        // Centred at 1 s; the first colour is up and its still is pending.
+        advanceTimeBy(lightScript.steps.first().atMs.toLong() + 1_100L)
+        runCurrent()
+        assertEquals(listOf(true), camera.lockHistory)
+        assertTrue(controller.state.value.activeColor != null)
+
+        run.cancel()
+        run.join()
+
+        assertTrue(camera.stopped)
+        assertEquals(listOf(true, false), camera.lockHistory)
+        assertEquals(1, camera.startRecordingCount)
+        assertEquals(0, camera.stopRecordingCount)
     }
 
     @Test
@@ -219,6 +243,7 @@ class CustomLivenessCaptureControllerTest {
         assertEquals(CustomLivenessCaptureController.NO_FACE, error.message)
         assertTrue(camera.stopped)
         assertEquals(0, camera.startRecordingCount)
+        assertEquals(0, camera.stopRecordingCount)
         // Frame 400 is the first to arrive past 20 s (at 20.05 s).
         assertEquals(20_050L, testScheduler.currentTime)
     }
@@ -233,6 +258,7 @@ class CustomLivenessCaptureControllerTest {
         assertEquals(DeepIDVException.Kind.CAPTURE_FAILED, error.kind)
         assertEquals(CustomLivenessCaptureController.NO_FACE, error.message)
         assertTrue(camera.stopped)
+        assertEquals(0, camera.stopRecordingCount)
     }
 
     @Test
@@ -245,6 +271,7 @@ class CustomLivenessCaptureControllerTest {
         assertEquals(DeepIDVException.Kind.CAPTURE_FAILED, error.kind)
         assertEquals(CustomLivenessCaptureController.TIMED_OUT, error.message)
         assertTrue(camera.stopped)
+        assertEquals(0, camera.stopRecordingCount)
     }
 
     @Test
@@ -257,6 +284,7 @@ class CustomLivenessCaptureControllerTest {
         assertEquals(DeepIDVException.Kind.CAPTURE_FAILED, error.kind)
         assertEquals(CustomLivenessCaptureController.STREAM_ENDED, error.message)
         assertTrue(camera.stopped)
+        assertEquals(0, camera.stopRecordingCount)
     }
 
     @Test
@@ -282,6 +310,7 @@ class CustomLivenessCaptureControllerTest {
 
         assertEquals(DeepIDVException.Kind.CAPTURE_FAILED, error.kind)
         assertEquals("Unable to start the camera.", error.message)
+        assertEquals(0, camera.stopRecordingCount)
     }
 
     @Test
