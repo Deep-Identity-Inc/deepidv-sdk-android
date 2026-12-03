@@ -78,6 +78,11 @@ dependencies {
     // Run state survives configuration changes.
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
+    // Face framing for the selfie, liveness and faceProbe. The bundled model
+    // ships inside the APK: it works offline and without Google Play services
+    // (spec §2.3). Never swap in the unbundled play-services-mlkit artifact.
+    implementation(libs.mlkit.face.detection)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
