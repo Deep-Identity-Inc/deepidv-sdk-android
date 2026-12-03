@@ -26,7 +26,8 @@ import kotlinx.coroutines.withContext
 /**
  * The card back's calls to the classifier, in a presence-only mode: the same
  * detect endpoint, crop and pacing as the front's [DocumentClassifierScanner],
- * but only the answer's card box is kept ([ServerBoxTrack]), for back frames the
+ * but only the answer's card box is kept ([ServerBoxTrack]: a box scored at
+ * least [ServerBoxes.MIN_SCORE] counts even on a `present=no` answer), for back frames the
  * on-device detector misses. A thin scanner of its own rather than a mode of the
  * front's, so the back can never reach the front's scan rules, upside-down
  * probes, kept frames or report.
@@ -61,7 +62,8 @@ internal class PresenceScanner(
     private val work = CoroutineScope(scope.coroutineContext + job + CoroutineExceptionHandler { _, _ -> off = true })
 
     private val pacing = DetectPacing()
-    private val boxes = ServerBoxTrack()
+    /** Any confident box counts, whatever the answer's `present` says ([ServerBoxTrack.requirePresent]). */
+    private val boxes = ServerBoxTrack(requirePresent = false)
     private var call: Job? = null
     private var nextCallAt = 0.0
     private var frameNumber = 0

@@ -148,6 +148,19 @@ class BackServerBoxTest {
     }
 
     @Test
+    fun `a back answered present=yes and present=no with the same steady box is captured`() = runTest {
+        // As on the device: every third answer says present=no but boxes the card the same, at 0.96.
+        val server = ScriptedDetector { request, index ->
+            val answer = (found(decode(request)) as DetectResponse.Answer).answer
+            DetectResponse.Answer(answer.copy(present = index % 3 != 1, box = answer.box?.copy(score = 0.96)))
+        }
+        val spy = capture(presence(server), backFound = false)
+
+        assertNotNull(spy.completed.singleOrNull()?.second, "the back was captured")
+        assertTrue(server.requests.size >= 3)
+    }
+
+    @Test
     fun `without the server a back the detector never finds is not auto-captured`() = runTest {
         // The control for the test above: today's behaviour.
         val spy = Spy()

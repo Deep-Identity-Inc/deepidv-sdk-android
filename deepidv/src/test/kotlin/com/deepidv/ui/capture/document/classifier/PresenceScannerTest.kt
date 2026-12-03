@@ -265,6 +265,61 @@ class PresenceScannerTest {
         }
     }
 
+    private fun absentWithBox(score: Double): DetectResponse =
+        DetectResponse.Answer(DetectAnswer(present = false, box = DetectAnswer.Box(XYXY, score)))
+
+    @Test
+    fun `on the back a confident box counts whatever present says`() = scan {
+        // The device log: licence backs often come back present=no with a steady 0.96 box.
+        val lines = mutableListOf<String>()
+        val scanner = presence(ScriptedDetector(boxed(XYXY, 0.96), absentWithBox(0.96)), lines = lines)
+        run(scanner, frames = 1)
+        run(scanner, frames = 1, step = 0.0)
+
+        assertEquals(ServerBoxStatus.USED, scanner.serverBox(now).status)
+        assertTrue(lines.last().contains("present=no"), lines.last())
+        assertTrue(lines.last().endsWith(" serverBox=used"), lines.last())
+    }
+
+    @Test
+    fun `on the back a present=no box under 0_90 is not used`() = scan {
+        val scanner = presence(ScriptedDetector(absentWithBox(0.86)))
+        run(scanner, frames = 1)
+        run(scanner, frames = 1, step = 0.0)
+        assertEquals(ServerBoxStatus.LOW_SCORE, scanner.serverBox(now).status)
+    }
+
+    @Test
+    fun `on the back present=no without a box is not used`() = scan {
+        val scanner = presence(ScriptedDetector(boxed(XYXY, 0.96), DetectResponse.Answer(DetectAnswer(present = false))))
+        run(scanner, frames = 1)
+        run(scanner, frames = 1, step = 0.0)
+        assertEquals(ServerBoxStatus.UNUSED, scanner.serverBox(now).status)
+    }
+
+    @Test
+    fun `on the front present=no still means no box however confident`() = scan {
+        val front = DocumentClassifierScanner(
+            documentType = DocumentType.DRIVERS_LICENSE,
+            sessionId = "sess-test-1",
+            detector = ScriptedDetector(boxed(XYXY, 0.97), absentWithBox(0.97)),
+            imaging = FakeImaging().apply { size = 1000 to 600 },
+            availability = ClassifierAvailability(),
+            scope = this,
+            clock = { testScheduler.currentTime / 1000.0 },
+        )
+        try {
+            for (i in 0 until 2) {
+                front.observe(colourFrame(i, missed), missed, framed = false, visionReady = false, now = now)
+                front.settle()
+                if (i == 0) delay(500)
+            }
+            assertEquals(ServerBoxStatus.UNUSED, front.serverBox(now).status)
+        } finally {
+            front.stop()
+        }
+    }
+
     private fun TestScope.frontScanner(detector: DetectSending) = DocumentClassifierScanner(
         documentType = DocumentType.DRIVERS_LICENSE,
         sessionId = "sess-test-1",

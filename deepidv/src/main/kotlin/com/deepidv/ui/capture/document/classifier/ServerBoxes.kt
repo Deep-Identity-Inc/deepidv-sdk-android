@@ -157,7 +157,16 @@ internal object ServerBoxes {
  * [ServerBoxes.read] judges: kept by each side's calls (the front's
  * [DocumentClassifierScanner], the back's [PresenceScanner]).
  */
-internal class ServerBoxTrack {
+internal class ServerBoxTrack(
+    /**
+     * Whether a box counts only on an answer that says a card is present: the
+     * front's rule. The back's presence calls pass `false`: licence backs often
+     * come back `present=no` with the same confident, steady box as the
+     * `present=yes` answers around them, so there the box's score
+     * ([ServerBoxes.MIN_SCORE]) decides alone.
+     */
+    private val requirePresent: Boolean = true,
+) {
     private var latest: ServerBoxAnswer? = null
     private var previous: ServerBoxAnswer? = null
 
@@ -168,7 +177,7 @@ internal class ServerBoxTrack {
      * the run.
      */
     fun record(response: DetectResponse, sent: SentImage, now: Double) {
-        val box = (response as? DetectResponse.Answer)?.answer?.takeIf { it.present }?.box
+        val box = (response as? DetectResponse.Answer)?.answer?.takeIf { it.present || !requirePresent }?.box
         previous = latest
         latest = ServerBoxAnswer(box?.let { ServerBoxes.toFrame(it.xyxy, sent) }, box?.score, now)
     }
