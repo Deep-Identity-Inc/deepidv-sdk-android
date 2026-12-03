@@ -19,10 +19,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 
 class WorkflowFlowModelTest {
 
@@ -772,6 +774,34 @@ class WorkflowFlowModelTest {
         advanceUntilIdle()
         assertEquals(1, assertIs<WorkflowFlowModel.Phase.RunningStep>(model.phase.value).index)
         assertEquals(0, recorder.count)
+    }
+
+    @Test
+    fun `cancelling during a try-again read reports cancelled once and never applies the read`() = runTest {
+        val recorder = RunRecorder()
+        val read = CompletableDeferred<WorkflowExecutionState>()
+        val model = model(
+            recorder,
+            // The read answers even once cancelled, so it is the model's own
+            // guard, not the cancellation, that keeps it from being applied.
+            fetchState = { withContext(NonCancellable) { read.await() } },
+        )
+        model.start()
+        advanceUntilIdle()
+        model.stepFailed(DeepIDVException.network("offline"))
+        model.retryAfterStepError()
+        advanceUntilIdle()
+        assertEquals(WorkflowFlowModel.Phase.Resyncing, model.phase.value)
+
+        model.cancel()
+        read.complete(midRunState(attemptsRemaining = 1))
+        advanceUntilIdle()
+
+        assertEquals(WorkflowFlowModel.Phase.Finished, model.phase.value)
+        assertEquals(1, recorder.count)
+        assertEquals(DeepIDVException.Kind.CANCELLED, recorder.error().kind)
+        // The read's attempt budget never reached the model.
+        assertNull(model.attemptsRemaining)
     }
 
     // MARK: one-shot semantics
