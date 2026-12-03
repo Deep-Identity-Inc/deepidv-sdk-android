@@ -52,6 +52,7 @@ class UiEnglishLiteralsTest {
         // Permanent: not user-facing.
         "document/DocumentNames.kt" to 94, // English class names that key the generated string resources
         "components/icons/DeepIDVIcons.kt" to 8, // one-word ImageVector debug names
+        "capture/document/classifier/DocumentClassifierScanner.kt" to 4, // iOS-verbatim Logcat lines (fallback, upside down)
         "localization/LocalizedDeepIDVContent.kt" to 3, // stripped-locale sentinel (T3) and the log message
     )
 
