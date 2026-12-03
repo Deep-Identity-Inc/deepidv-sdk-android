@@ -6,6 +6,8 @@ import com.deepidv.DocumentType
 import com.deepidv.FileInput
 import com.deepidv.R
 import com.deepidv.ui.capture.CameraController
+import com.deepidv.ui.capture.CameraFrame
+import com.deepidv.ui.capture.ColorFrame
 import com.deepidv.ui.capture.FakeCameraAuthorizer
 import com.deepidv.ui.capture.FakeCameraController
 import com.deepidv.ui.capture.failingDocumentEncoder
@@ -439,6 +441,78 @@ class DocumentCaptureModelTest {
         assertEquals(DeepIDVException.Kind.CAMERA_PERMISSION_DENIED, recorder.error().kind)
         assertTrue(model.state.value.permissionDenied)
         assertFalse(controller.started)
+    }
+
+    @Test
+    fun `a finished capture holds none of the applicant's images`() = runTest {
+        // Frames that carry colour, so the model keeps a fallback frame as it goes.
+        fun colourFrames(count: Int) = FakeCameraController(
+            List(count) {
+                CameraFrame(
+                    index = it,
+                    syntheticQuality = good(),
+                    color = ColorFrame(width = 2, height = 2, rotationDegrees = 0, nv21 = ByteArray(6), timestampNanos = 0),
+                )
+            },
+        )
+
+        // Success: the images are held up to the hand-over, and not after it.
+        lateinit var succeeded: DocumentCaptureModel<String>
+        var heldAtHandOver = false
+        val scanSpy = ScanSpy()
+        succeeded = DocumentCaptureModel(
+            documentType = DocumentType.ID_CARD,
+            controller = qualities(List(4) { good() }, listOf(searching()), List(4) { good() }),
+            evaluator = SyntheticDocumentEvaluator(),
+            encoder = stubDocumentEncoder,
+            tunables = DocumentCaptureTunables(
+                stabilityFrameCount = 4,
+                holdStillDuration = Duration.ZERO,
+                sideCapturedDisplay = Duration.ZERO,
+                doneDisplay = Duration.ZERO,
+            ),
+            timeSource = testScheduler.timeSource,
+            clock = { testScheduler.currentTime / 1000.0 },
+            scope = this,
+            complete = { front, back, type ->
+                heldAtHandOver = succeeded.holdsCaptures
+                scanSpy.scan(front, back, type)
+            },
+            onResult = {},
+        )
+        succeeded.run()
+        advanceUntilIdle()
+        assertEquals(1, scanSpy.calls.size)
+        assertTrue(heldAtHandOver, "the probe sees the images while they are in use")
+        assertFalse(succeeded.holdsCaptures, "success")
+        assertNull(succeeded.state.value.capturedPhoto)
+
+        // Cancel during the back, with the front and a colour frame held.
+        val cancelled = model(type = DocumentType.ID_CARD, controller = colourFrames(200), recorder = ResultRecorder())
+        cancelled.run()
+        advanceTimeBy(1_000.milliseconds)
+        assertTrue(cancelled.holdsCaptures)
+        cancelled.cancel()
+        assertFalse(cancelled.holdsCaptures, "cancel")
+
+        // An encode that fails, after colour frames have gone by.
+        val failed = model(
+            type = DocumentType.PASSPORT,
+            controller = colourFrames(4),
+            encoder = failingDocumentEncoder,
+            recorder = ResultRecorder(),
+        )
+        failed.run()
+        advanceUntilIdle()
+        assertFalse(failed.holdsCaptures, "encode failure")
+
+        // The screen going away mid-capture.
+        val disposed = model(type = DocumentType.ID_CARD, controller = colourFrames(200), recorder = ResultRecorder())
+        disposed.run()
+        advanceTimeBy(1_000.milliseconds)
+        assertTrue(disposed.holdsCaptures)
+        disposed.dispose()
+        assertFalse(disposed.holdsCaptures, "dispose")
     }
 
     @Test

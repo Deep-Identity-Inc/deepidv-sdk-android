@@ -182,6 +182,13 @@ internal class DocumentCaptureModel<Output>(
      */
     private var lastColourFrame: CameraFrame? = null
 
+    /**
+     * Whether any of the applicant's images is still held: never once the result
+     * is reported or the screen has gone.
+     */
+    internal val holdsCaptures: Boolean
+        get() = frontImage != null || lastColourFrame != null || _state.value.capturedPhoto != null
+
     /** The document has a back to capture after the front. */
     val hasBack: Boolean get() = captureMode == CaptureMode.FRONT_AND_BACK
 
@@ -256,6 +263,7 @@ internal class DocumentCaptureModel<Output>(
         captureJob?.cancel()
         captureJob = null
         controller.stop()
+        dropCaptures()
     }
 
     // Stage
@@ -623,7 +631,16 @@ internal class DocumentCaptureModel<Output>(
         cancelManualShutterTimer()
         backArmJob?.cancel()
         backArmJob = null
+        dropCaptures()
         publish { it.copy(holdProgress = 0f, finished = true) }
         onResult(result)
+    }
+
+    /** Lets go of every image of the applicant's document the model still holds. */
+    private fun dropCaptures() {
+        frontImage = null
+        lastColourFrame = null
+        recentSharpness.clear()
+        if (_state.value.capturedPhoto != null) publish { it.copy(capturedPhoto = null) }
     }
 }

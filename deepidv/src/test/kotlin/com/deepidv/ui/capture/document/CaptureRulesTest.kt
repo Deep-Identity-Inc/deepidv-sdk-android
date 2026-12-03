@@ -275,7 +275,7 @@ class CaptureRulesTest {
     }
 
     @Test
-    fun `a manual press during the flip is ignored until the back is armed`() = runTest {
+    fun `a manual press during the flip is held until the back is armed`() = runTest {
         // The card never leaves the frame, so the back arms only when the flip's
         // grace period runs out.
         val encoder = EncoderSpy { testScheduler.currentTime }
