@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -124,13 +125,29 @@ internal class CameraAuthorizerRelay : CameraAuthorizer {
         target?.status() ?: CameraAuthorizationStatus.NOT_DETERMINED
 
     override suspend fun request(): Boolean = current.filterNotNull().first().request()
+
+    /**
+     * Unpoints the relay from [authorizer] when it is still the target, so a
+     * retained relay never keeps a left composition's Activity reachable. A
+     * request made meanwhile waits for the next target, as before any was set.
+     */
+    fun release(authorizer: CameraAuthorizer) {
+        if (current.value === authorizer) current.value = null
+    }
 }
 
-/** Points [relay] at this composition's authorizer once the composition commits. */
+/**
+ * Points [relay] at this composition's authorizer once the composition commits,
+ * and releases it when the composition leaves: the authorizer holds the
+ * Activity, which must not outlive it through the retained relay.
+ */
 @Composable
 internal fun BindCameraAuthorizer(relay: CameraAuthorizerRelay) {
     val authorizer = rememberCameraAuthorizer()
     SideEffect { relay.target = authorizer }
+    DisposableEffect(relay, authorizer) {
+        onDispose { relay.release(authorizer) }
+    }
 }
 
 /**
