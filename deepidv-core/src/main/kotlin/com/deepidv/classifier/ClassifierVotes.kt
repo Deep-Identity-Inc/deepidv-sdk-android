@@ -164,7 +164,7 @@ object ClassifierVotes {
         val counts = LinkedHashMap<String, Pair<Int, Double>>()
         for (entry in votes) {
             val id = entry.id ?: continue
-            if (entry.confidence < (floor ?: floor(id))) continue
+            if (!(entry.confidence >= (floor ?: floor(id)))) continue
             // The latest frame's confidence.
             counts[id] = ((counts[id]?.first ?: 0) + 1) to entry.confidence
         }

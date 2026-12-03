@@ -245,4 +245,10 @@ class ClassifierVotesTest {
         assertEquals(DetectAnswer.Candidate("ca_on_dl", 0.3), out[0].top)
         assertNull(out[0].doc)
     }
+
+    @Test
+    fun `a NaN confidence never votes`() {
+        val nan = List(3) { VoteEntry("a", Double.NaN) }
+        assertNull(ClassifierVotes.tally(nan) { true })
+    }
 }

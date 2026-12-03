@@ -136,9 +136,9 @@ class ClassifierScanPolicyTest {
         for (decision in listOf(noID, quality)) {
             val start = step(Policy.State(), classified("ca_on_dl"), context())
             val cancelled = step(start.state, decision, context(now = 0.6, votes = licenceVotes))
-            assertNull(cancelled.state.hold)
-            assertNull(cancelled.capture)
-            assertNull(Policy.holdDue(cancelled.state, HOLD))
+            assertNull(cancelled.state.hold, "$decision")
+            assertNull(cancelled.capture, "$decision")
+            assertNull(Policy.holdDue(cancelled.state, HOLD), "$decision")
         }
     }
 
@@ -547,13 +547,13 @@ class ClassifierHealthCardTest {
         for (type in strictTypes) {
             val scan = Scan(type)
             scan.run(times(20, apiHealth))
-            assertEquals(Policy.Shown.IDENTIFYING, scan.steps[0].shown)
+            assertEquals(Policy.Shown.IDENTIFYING, scan.steps[0].shown, "$type")
             for (s in scan.steps.drop(1)) {
-                assertEquals(Policy.Shown.HEALTH_CARD, s.shown)
-                assertNull(s.capture)
-                assertNull(s.mismatch)
-                assertNull(s.state.hold)
-                assertEquals(Policy.ShownDoc("ca_on_hc", TypeSource.API, TypeStrength.STRONG), s.state.doc)
+                assertEquals(Policy.Shown.HEALTH_CARD, s.shown, "$type")
+                assertNull(s.capture, "$type")
+                assertNull(s.mismatch, "$type")
+                assertNull(s.state.hold, "$type")
+                assertEquals(Policy.ShownDoc("ca_on_hc", TypeSource.API, TypeStrength.STRONG), s.state.doc, "$type")
             }
         }
     }
@@ -579,9 +579,9 @@ class ClassifierHealthCardTest {
         for (type in strictTypes) {
             val scan = Scan(type)
             scan.run(times(12, strongHealth))
-            assertEquals(Policy.Shown.HEALTH_CARD, scan.last.shown)
-            assertEquals(Policy.ShownDoc("ca_on_hc", TypeSource.VOTE, TypeStrength.STRONG), scan.last.state.doc)
-            assertTrue(scan.steps.all { it.capture == null })
+            assertEquals(Policy.Shown.HEALTH_CARD, scan.last.shown, "$type")
+            assertEquals(Policy.ShownDoc("ca_on_hc", TypeSource.VOTE, TypeStrength.STRONG), scan.last.state.doc, "$type")
+            assertTrue(scan.steps.all { it.capture == null }, "$type")
         }
     }
 
@@ -591,10 +591,10 @@ class ClassifierHealthCardTest {
             val scan = Scan(type)
             scan.run(times(12, weakHealth))
             assertTrue(12 * 0.5 > UNTYPED)
-            assertTrue(scan.steps.all { it.capture == null })
-            assertEquals(Policy.Shown.IDENTIFYING, scan.last.shown)
-            assertNull(scan.last.chip)
-            assertEquals(Policy.ShownDoc("ca_on_hc", TypeSource.VOTE, TypeStrength.WEAK), scan.last.state.doc)
+            assertTrue(scan.steps.all { it.capture == null }, "$type")
+            assertEquals(Policy.Shown.IDENTIFYING, scan.last.shown, "$type")
+            assertNull(scan.last.chip, "$type")
+            assertEquals(Policy.ShownDoc("ca_on_hc", TypeSource.VOTE, TypeStrength.WEAK), scan.last.state.doc, "$type")
         }
     }
 
@@ -603,8 +603,8 @@ class ClassifierHealthCardTest {
         for (type in strictTypes) {
             val scan = Scan(type)
             scan.run(times(18, faintHealth))
-            assertTrue(scan.steps.all { it.capture == null && it.state.hold == null })
-            assertTrue(scan.steps.all { it.shown == Policy.Shown.IDENTIFYING })
+            assertTrue(scan.steps.all { it.capture == null && it.state.hold == null }, "$type")
+            assertTrue(scan.steps.all { it.shown == Policy.Shown.IDENTIFYING }, "$type")
         }
     }
 
@@ -613,12 +613,12 @@ class ClassifierHealthCardTest {
         for (type in strictTypes) {
             val scan = Scan(type)
             scan.run(times(10, faintHealth))
-            assertTrue(scan.steps.all { it.capture == null })
+            assertTrue(scan.steps.all { it.capture == null }, "$type")
             scan.run(times(6, faintLicence), start = 5.0)
-            assertNull(scan.steps[0].state.hold, "the health card still leads 4 of 5")
-            assertEquals(Policy.CaptureReason.UNTYPED, scan.steps[2].state.hold?.reason, "the licence now leads 3 of 5")
-            assertTrue(scan.steps.take(5).all { it.capture == null })
-            assertEquals(Policy.CaptureReason.UNTYPED, scan.steps[5].capture)
+            assertNull(scan.steps[0].state.hold, "$type: the health card still leads 4 of 5")
+            assertEquals(Policy.CaptureReason.UNTYPED, scan.steps[2].state.hold?.reason, "$type: the licence now leads 3 of 5")
+            assertTrue(scan.steps.take(5).all { it.capture == null }, "$type")
+            assertEquals(Policy.CaptureReason.UNTYPED, scan.steps[5].capture, "$type")
         }
     }
 
@@ -682,7 +682,7 @@ class ClassifierHealthCardTest {
             val scan = Scan(null)
             scan.policy = Policy(picked = DocumentGroup.MILITARY, health = HealthPolicy.API_ONLY)
             scan.run(times(14, answer))
-            assertTrue(scan.steps.any { it.capture == Policy.CaptureReason.UNTYPED })
+            assertTrue(scan.steps.any { it.capture == Policy.CaptureReason.UNTYPED }, "$answer")
         }
     }
 

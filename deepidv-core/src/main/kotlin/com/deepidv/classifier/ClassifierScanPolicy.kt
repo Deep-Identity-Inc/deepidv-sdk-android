@@ -153,8 +153,6 @@ class ClassifierScanPolicy(
      * check; [wrongWay] whether the upside-down check is holding capture.
      */
     fun step(outcome: DetectOutcome, frameGood: Boolean, now: Double, wrongWay: Boolean = false): Step {
-        val picked = picked
-        val health = health
         val decision = ClassifierVotes.decide(outcome, frameGood, memo) { voteAllows(it, health, picked) }
         val context = Context(picked, health, now, memo.votes.toList(), wrongWay)
         val step = step(state, decision, outcome, context)
