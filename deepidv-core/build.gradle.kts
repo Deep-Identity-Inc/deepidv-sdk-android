@@ -17,6 +17,12 @@ android {
         minSdk = 24
         // Shipped in the AAR and applied to the host's R8 run; see the file.
         consumerProguardFiles("consumer-rules.pro")
+        // Stated, not left to the AGP default (which tracks compileSdk). 37 is
+        // the highest any runtime dependency asks for: okhttp-android 5.5.0
+        // ships minCompileSdk=37 (androidx.startup 34, androidx.tracing none).
+        aarMetadata {
+            minCompileSdk = 37
+        }
     }
 
     compileOptions {

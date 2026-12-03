@@ -88,4 +88,12 @@ for pom in "$CORE_POM" "$UI_POM"; do
     grep -q "<url>${PROJECT_URL}</url>" "$pom" || fail "${name} has no <url>${PROJECT_URL}</url>"
 done
 
+# The host compileSdk each AAR demands; the README's Requirements state it.
+for artifact in deepidv-core deepidv; do
+    aar="${REPO}/${artifact}/${VERSION}/${artifact}-${VERSION}.aar"
+    unzip -p "$aar" META-INF/com/android/build/gradle/aar-metadata.properties \
+        | grep -qx "minCompileSdk=37" \
+        || fail "$(basename "$aar") does not declare minCompileSdk=37"
+done
+
 echo "publication OK"
