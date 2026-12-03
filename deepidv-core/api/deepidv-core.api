@@ -1,0 +1,1164 @@
+public final class com/deepidv/AntiCheatResult {
+	public fun <init> (Lcom/deepidv/AntiCheatResult$Verdict;Lcom/deepidv/AntiCheatResult$Action;)V
+	public final fun component1 ()Lcom/deepidv/AntiCheatResult$Verdict;
+	public final fun component2 ()Lcom/deepidv/AntiCheatResult$Action;
+	public final fun copy (Lcom/deepidv/AntiCheatResult$Verdict;Lcom/deepidv/AntiCheatResult$Action;)Lcom/deepidv/AntiCheatResult;
+	public static synthetic fun copy$default (Lcom/deepidv/AntiCheatResult;Lcom/deepidv/AntiCheatResult$Verdict;Lcom/deepidv/AntiCheatResult$Action;ILjava/lang/Object;)Lcom/deepidv/AntiCheatResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Lcom/deepidv/AntiCheatResult$Action;
+	public final fun getVerdict ()Lcom/deepidv/AntiCheatResult$Verdict;
+	public fun hashCode ()I
+	public final fun isBlocked ()Z
+	public final fun isDuplicate ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/deepidv/AntiCheatResult$Action {
+}
+
+public final class com/deepidv/AntiCheatResult$Action$Allow : com/deepidv/AntiCheatResult$Action {
+	public static final field INSTANCE Lcom/deepidv/AntiCheatResult$Action$Allow;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/AntiCheatResult$Action$Block : com/deepidv/AntiCheatResult$Action {
+	public static final field INSTANCE Lcom/deepidv/AntiCheatResult$Action$Block;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/AntiCheatResult$Action$Flag : com/deepidv/AntiCheatResult$Action {
+	public static final field INSTANCE Lcom/deepidv/AntiCheatResult$Action$Flag;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/AntiCheatResult$Action$ManualReview : com/deepidv/AntiCheatResult$Action {
+	public static final field INSTANCE Lcom/deepidv/AntiCheatResult$Action$ManualReview;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/AntiCheatResult$Action$Unknown : com/deepidv/AntiCheatResult$Action {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/deepidv/AntiCheatResult$Action$Unknown;
+	public static synthetic fun copy$default (Lcom/deepidv/AntiCheatResult$Action$Unknown;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/AntiCheatResult$Action$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRaw ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/deepidv/AntiCheatResult$Verdict {
+}
+
+public final class com/deepidv/AntiCheatResult$Verdict$Duplicate : com/deepidv/AntiCheatResult$Verdict {
+	public static final field INSTANCE Lcom/deepidv/AntiCheatResult$Verdict$Duplicate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/AntiCheatResult$Verdict$SelfExclusion : com/deepidv/AntiCheatResult$Verdict {
+	public static final field INSTANCE Lcom/deepidv/AntiCheatResult$Verdict$SelfExclusion;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/AntiCheatResult$Verdict$Unavailable : com/deepidv/AntiCheatResult$Verdict {
+	public static final field INSTANCE Lcom/deepidv/AntiCheatResult$Verdict$Unavailable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/AntiCheatResult$Verdict$Unique : com/deepidv/AntiCheatResult$Verdict {
+	public static final field INSTANCE Lcom/deepidv/AntiCheatResult$Verdict$Unique;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/AntiCheatResult$Verdict$Unknown : com/deepidv/AntiCheatResult$Verdict {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/deepidv/AntiCheatResult$Verdict$Unknown;
+	public static synthetic fun copy$default (Lcom/deepidv/AntiCheatResult$Verdict$Unknown;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/AntiCheatResult$Verdict$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRaw ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/ApiErrorCode {
+	public static final field Companion Lcom/deepidv/ApiErrorCode$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/deepidv/ApiErrorCode;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/deepidv/ApiErrorCode$Companion {
+	public final fun getEXECUTION_STATE_NOT_FOUND-vfasiQo ()Ljava/lang/String;
+	public final fun getFORBIDDEN-vfasiQo ()Ljava/lang/String;
+	public final fun getID_CAPTURE_CLASSIFIER_UNAVAILABLE-vfasiQo ()Ljava/lang/String;
+	public final fun getID_CAPTURE_NOT_ENABLED-vfasiQo ()Ljava/lang/String;
+	public final fun getID_CAPTURE_RATE_LIMITED-vfasiQo ()Ljava/lang/String;
+	public final fun getINSUFFICIENT_FUNDS-vfasiQo ()Ljava/lang/String;
+	public final fun getINTERNAL_ERROR-vfasiQo ()Ljava/lang/String;
+	public final fun getINVALID_MEDIA-vfasiQo ()Ljava/lang/String;
+	public final fun getINVALID_UPLOAD_KEY-vfasiQo ()Ljava/lang/String;
+	public final fun getLIVENESS_NOT_STARTED-vfasiQo ()Ljava/lang/String;
+	public final fun getLIVENESS_RESULT_NOT_READY-vfasiQo ()Ljava/lang/String;
+	public final fun getLIVENESS_UPLOAD_INCOMPLETE-vfasiQo ()Ljava/lang/String;
+	public final fun getNAMES_REQUIRED_FOR_STEP-vfasiQo ()Ljava/lang/String;
+	public final fun getNAMES_REQUIRED_NO_ID_STEP-vfasiQo ()Ljava/lang/String;
+	public final fun getNO_ACTIVE_STEP-vfasiQo ()Ljava/lang/String;
+	public final fun getORGANIZATION_NOT_FOUND-vfasiQo ()Ljava/lang/String;
+	public final fun getPHONE_REQUIRED-vfasiQo ()Ljava/lang/String;
+	public final fun getPHONE_VERIFICATION_UNAVAILABLE-vfasiQo ()Ljava/lang/String;
+	public final fun getSESSION_ALREADY_STARTED-vfasiQo ()Ljava/lang/String;
+	public final fun getSESSION_NOT_FOUND-vfasiQo ()Ljava/lang/String;
+	public final fun getSESSION_TERMINAL-vfasiQo ()Ljava/lang/String;
+	public final fun getSTEP_CONFLICT-vfasiQo ()Ljava/lang/String;
+	public final fun getSTEP_NOT_CONFIGURED-vfasiQo ()Ljava/lang/String;
+	public final fun getSTEP_NOT_FOUND-vfasiQo ()Ljava/lang/String;
+	public final fun getSTEP_NOT_READY-vfasiQo ()Ljava/lang/String;
+	public final fun getSTEP_NOT_RUNNABLE-vfasiQo ()Ljava/lang/String;
+	public final fun getSTEP_NOT_SUBMITTABLE-vfasiQo ()Ljava/lang/String;
+	public final fun getSTEP_OUT_OF_ORDER-vfasiQo ()Ljava/lang/String;
+	public final fun getUNSUPPORTED_WORKFLOW_STEPS-vfasiQo ()Ljava/lang/String;
+	public final fun getUPLOAD_SLOT_NOT_REQUIRED-vfasiQo ()Ljava/lang/String;
+	public final fun getVALIDATION_ERROR-vfasiQo ()Ljava/lang/String;
+	public final fun getWORKFLOW_INACTIVE-vfasiQo ()Ljava/lang/String;
+	public final fun getWORKFLOW_NOT_FOUND-vfasiQo ()Ljava/lang/String;
+}
+
+public final class com/deepidv/CaptureMode : java/lang/Enum {
+	public static final field FRONT_AND_BACK Lcom/deepidv/CaptureMode;
+	public static final field FRONT_ONLY Lcom/deepidv/CaptureMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/CaptureMode;
+	public static fun values ()[Lcom/deepidv/CaptureMode;
+}
+
+public final class com/deepidv/ChallengeScript {
+	public fun <init> (Lcom/deepidv/ChallengeType;ILjava/util/List;)V
+	public final fun component1 ()Lcom/deepidv/ChallengeType;
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Lcom/deepidv/ChallengeType;ILjava/util/List;)Lcom/deepidv/ChallengeScript;
+	public static synthetic fun copy$default (Lcom/deepidv/ChallengeScript;Lcom/deepidv/ChallengeType;ILjava/util/List;ILjava/lang/Object;)Lcom/deepidv/ChallengeScript;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChallengeType ()Lcom/deepidv/ChallengeType;
+	public final fun getDurationMs ()I
+	public final fun getSteps ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/ChallengeStep {
+	public fun <init> (Ljava/lang/String;ILjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;ILjava/lang/String;)Lcom/deepidv/ChallengeStep;
+	public static synthetic fun copy$default (Lcom/deepidv/ChallengeStep;Ljava/lang/String;ILjava/lang/String;ILjava/lang/Object;)Lcom/deepidv/ChallengeStep;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAtMs ()I
+	public final fun getColor ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/ChallengeType : java/lang/Enum {
+	public static final field FACE_MOVEMENT Lcom/deepidv/ChallengeType;
+	public static final field FACE_MOVEMENT_AND_LIGHT Lcom/deepidv/ChallengeType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWireValue ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/ChallengeType;
+	public static fun values ()[Lcom/deepidv/ChallengeType;
+}
+
+public final class com/deepidv/ConflictInfo {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/Integer;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;)Lcom/deepidv/ConflictInfo;
+	public static synthetic fun copy$default (Lcom/deepidv/ConflictInfo;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/ConflictInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCurrentStep ()Ljava/lang/Integer;
+	public final fun getFailureReason ()Ljava/lang/String;
+	public final fun getStepId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/CustomLivenessSession {
+	public fun <init> (Ljava/lang/String;Lcom/deepidv/ChallengeScript;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/deepidv/ChallengeScript;
+	public final fun copy (Ljava/lang/String;Lcom/deepidv/ChallengeScript;)Lcom/deepidv/CustomLivenessSession;
+	public static synthetic fun copy$default (Lcom/deepidv/CustomLivenessSession;Ljava/lang/String;Lcom/deepidv/ChallengeScript;ILjava/lang/Object;)Lcom/deepidv/CustomLivenessSession;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLivenessSessionId ()Ljava/lang/String;
+	public final fun getScript ()Lcom/deepidv/ChallengeScript;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/DeepIDVClient {
+	public fun <init> (Lcom/deepidv/DeepIDVConfig;)V
+	public fun <init> (Ljava/lang/String;)V
+	public final fun checkAntiCheat (Ljava/lang/String;Lcom/deepidv/FileInput;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun checkAntiCheat$default (Lcom/deepidv/DeepIDVClient;Ljava/lang/String;Lcom/deepidv/FileInput;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun checkIPJurisdiction (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun checkMovementLiveness (Ljava/lang/String;Ljava/util/List;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun checkMovementLiveness$default (Lcom/deepidv/DeepIDVClient;Ljava/lang/String;Ljava/util/List;[BLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun checkVPN (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun createWorkflowSession (Ljava/lang/String;Lcom/deepidv/WorkflowUser;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun createWorkflowSession$default (Lcom/deepidv/DeepIDVClient;Ljava/lang/String;Lcom/deepidv/WorkflowUser;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun fetchWorkflowState (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getConfig ()Lcom/deepidv/DeepIDVConfig;
+	public final fun resumeWorkflowSession (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun scanDocument (Lcom/deepidv/FileInput;Lcom/deepidv/FileInput;Lcom/deepidv/DocumentType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun scanDocument$default (Lcom/deepidv/DeepIDVClient;Lcom/deepidv/FileInput;Lcom/deepidv/FileInput;Lcom/deepidv/DocumentType;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun startWorkflowSession (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun verifyIdentity (Lcom/deepidv/FileInput;Lcom/deepidv/FileInput;Lcom/deepidv/FileInput;Lcom/deepidv/DocumentType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun verifyIdentity$default (Lcom/deepidv/DeepIDVClient;Lcom/deepidv/FileInput;Lcom/deepidv/FileInput;Lcom/deepidv/FileInput;Lcom/deepidv/DocumentType;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/deepidv/DeepIDVConfig {
+	public static final field Companion Lcom/deepidv/DeepIDVConfig$Companion;
+	public static final field DEFAULT_BASE_URL Ljava/lang/String;
+	public static final field DEFAULT_MAX_RETRIES I
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;JIJJLcom/deepidv/DocumentCamera;ZZZLcom/deepidv/DeepIDVLanguage;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;JIJJLcom/deepidv/DocumentCamera;ZZZLcom/deepidv/DeepIDVLanguage;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Z
+	public final fun component11 ()Lcom/deepidv/DeepIDVLanguage;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3-UwyO8pc ()J
+	public final fun component4 ()I
+	public final fun component5-UwyO8pc ()J
+	public final fun component6-UwyO8pc ()J
+	public final fun component7 ()Lcom/deepidv/DocumentCamera;
+	public final fun component8 ()Z
+	public final fun component9 ()Z
+	public final fun copy-VEocQtk (Ljava/lang/String;Ljava/lang/String;JIJJLcom/deepidv/DocumentCamera;ZZZLcom/deepidv/DeepIDVLanguage;)Lcom/deepidv/DeepIDVConfig;
+	public static synthetic fun copy-VEocQtk$default (Lcom/deepidv/DeepIDVConfig;Ljava/lang/String;Ljava/lang/String;JIJJLcom/deepidv/DocumentCamera;ZZZLcom/deepidv/DeepIDVLanguage;ILjava/lang/Object;)Lcom/deepidv/DeepIDVConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApiKey ()Ljava/lang/String;
+	public final fun getBaseUrl ()Ljava/lang/String;
+	public final fun getDocumentCamera ()Lcom/deepidv/DocumentCamera;
+	public final fun getInitialRetryDelay-UwyO8pc ()J
+	public final fun getLanguage ()Lcom/deepidv/DeepIDVLanguage;
+	public final fun getMaxRetries ()I
+	public final fun getShowsCompletionScreen ()Z
+	public final fun getShowsDocumentCaptureIntro ()Z
+	public final fun getTimeout-UwyO8pc ()J
+	public final fun getUploadTimeout-UwyO8pc ()J
+	public final fun getUsesDocumentClassifier ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/DeepIDVConfig$Companion {
+	public final fun getDEFAULT_INITIAL_RETRY_DELAY-UwyO8pc ()J
+	public final fun getDEFAULT_TIMEOUT-UwyO8pc ()J
+	public final fun getDEFAULT_UPLOAD_TIMEOUT-UwyO8pc ()J
+}
+
+public final class com/deepidv/DeepIDVException : java/lang/Exception {
+	public static final field Companion Lcom/deepidv/DeepIDVException$Companion;
+	public synthetic fun <init> (Lcom/deepidv/DeepIDVException$Kind;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/RawResponse;Lkotlin/time/Duration;Lcom/deepidv/ConflictInfo;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getApiCode-9eLFUKg ()Ljava/lang/String;
+	public final fun getCode ()Ljava/lang/String;
+	public final fun getConflict ()Lcom/deepidv/ConflictInfo;
+	public final fun getKind ()Lcom/deepidv/DeepIDVException$Kind;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getRawResponse ()Lcom/deepidv/RawResponse;
+	public final fun getRetryAfter-FghU774 ()Lkotlin/time/Duration;
+	public final fun getStatus ()Ljava/lang/Integer;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/DeepIDVException$Companion {
+	public final fun antiCheatBlocked (Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public final fun api-9FyyOXg (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/Throwable;Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public static synthetic fun api-9FyyOXg$default (Lcom/deepidv/DeepIDVException$Companion;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/Throwable;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/DeepIDVException;
+	public final fun authentication-dGNsxoY (Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public static synthetic fun authentication-dGNsxoY$default (Lcom/deepidv/DeepIDVException$Companion;Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/DeepIDVException;
+	public final fun authorization-qht0nEE (Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public static synthetic fun authorization-qht0nEE$default (Lcom/deepidv/DeepIDVException$Companion;Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/DeepIDVException;
+	public final fun cameraPermissionDenied (Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public final fun cancelled (Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public final fun captureFailed (Ljava/lang/String;Ljava/lang/Throwable;)Lcom/deepidv/DeepIDVException;
+	public static synthetic fun captureFailed$default (Lcom/deepidv/DeepIDVException$Companion;Ljava/lang/String;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/deepidv/DeepIDVException;
+	public final fun conflict-dGNsxoY (Ljava/lang/String;Lcom/deepidv/ConflictInfo;Lcom/deepidv/RawResponse;Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public static synthetic fun conflict-dGNsxoY$default (Lcom/deepidv/DeepIDVException$Companion;Ljava/lang/String;Lcom/deepidv/ConflictInfo;Lcom/deepidv/RawResponse;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/DeepIDVException;
+	public final fun insufficientFunds-qht0nEE (Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public static synthetic fun insufficientFunds-qht0nEE$default (Lcom/deepidv/DeepIDVException$Companion;Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/DeepIDVException;
+	public final fun network (Ljava/lang/String;Ljava/lang/Throwable;)Lcom/deepidv/DeepIDVException;
+	public static synthetic fun network$default (Lcom/deepidv/DeepIDVException$Companion;Ljava/lang/String;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/deepidv/DeepIDVException;
+	public final fun notFound-qht0nEE (Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public static synthetic fun notFound-qht0nEE$default (Lcom/deepidv/DeepIDVException$Companion;Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/DeepIDVException;
+	public final fun rateLimit-fn9_MmU (Ljava/lang/String;Lkotlin/time/Duration;Lcom/deepidv/RawResponse;Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public static synthetic fun rateLimit-fn9_MmU$default (Lcom/deepidv/DeepIDVException$Companion;Ljava/lang/String;Lkotlin/time/Duration;Lcom/deepidv/RawResponse;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/DeepIDVException;
+	public final fun serviceUnavailable-qht0nEE (Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public static synthetic fun serviceUnavailable-qht0nEE$default (Lcom/deepidv/DeepIDVException$Companion;Ljava/lang/String;Lcom/deepidv/RawResponse;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/DeepIDVException;
+	public final fun timeout (Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public final fun validation-y7D1yTA (Ljava/lang/String;Ljava/lang/Integer;Lcom/deepidv/RawResponse;Ljava/lang/Throwable;Ljava/lang/String;)Lcom/deepidv/DeepIDVException;
+	public static synthetic fun validation-y7D1yTA$default (Lcom/deepidv/DeepIDVException$Companion;Ljava/lang/String;Ljava/lang/Integer;Lcom/deepidv/RawResponse;Ljava/lang/Throwable;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/DeepIDVException;
+}
+
+public final class com/deepidv/DeepIDVException$Kind : java/lang/Enum {
+	public static final field ANTI_CHEAT_BLOCKED Lcom/deepidv/DeepIDVException$Kind;
+	public static final field API Lcom/deepidv/DeepIDVException$Kind;
+	public static final field AUTHENTICATION Lcom/deepidv/DeepIDVException$Kind;
+	public static final field AUTHORIZATION Lcom/deepidv/DeepIDVException$Kind;
+	public static final field CAMERA_PERMISSION_DENIED Lcom/deepidv/DeepIDVException$Kind;
+	public static final field CANCELLED Lcom/deepidv/DeepIDVException$Kind;
+	public static final field CAPTURE_FAILED Lcom/deepidv/DeepIDVException$Kind;
+	public static final field CONFLICT Lcom/deepidv/DeepIDVException$Kind;
+	public static final field INSUFFICIENT_FUNDS Lcom/deepidv/DeepIDVException$Kind;
+	public static final field NETWORK Lcom/deepidv/DeepIDVException$Kind;
+	public static final field NOT_FOUND Lcom/deepidv/DeepIDVException$Kind;
+	public static final field RATE_LIMIT Lcom/deepidv/DeepIDVException$Kind;
+	public static final field SERVICE_UNAVAILABLE Lcom/deepidv/DeepIDVException$Kind;
+	public static final field TIMEOUT Lcom/deepidv/DeepIDVException$Kind;
+	public static final field VALIDATION Lcom/deepidv/DeepIDVException$Kind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/DeepIDVException$Kind;
+	public static fun values ()[Lcom/deepidv/DeepIDVException$Kind;
+}
+
+public final class com/deepidv/DeepIDVLanguage : java/lang/Enum {
+	public static final field ENGLISH Lcom/deepidv/DeepIDVLanguage;
+	public static final field FRENCH Lcom/deepidv/DeepIDVLanguage;
+	public static final field SPANISH Lcom/deepidv/DeepIDVLanguage;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getTag ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/DeepIDVLanguage;
+	public static fun values ()[Lcom/deepidv/DeepIDVLanguage;
+}
+
+public final class com/deepidv/DeepIDVVerificationResult {
+	public fun <init> (Lcom/deepidv/IdentityVerifyResult;Lcom/deepidv/AntiCheatResult;)V
+	public synthetic fun <init> (Lcom/deepidv/IdentityVerifyResult;Lcom/deepidv/AntiCheatResult;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/deepidv/IdentityVerifyResult;
+	public final fun component2 ()Lcom/deepidv/AntiCheatResult;
+	public final fun copy (Lcom/deepidv/IdentityVerifyResult;Lcom/deepidv/AntiCheatResult;)Lcom/deepidv/DeepIDVVerificationResult;
+	public static synthetic fun copy$default (Lcom/deepidv/DeepIDVVerificationResult;Lcom/deepidv/IdentityVerifyResult;Lcom/deepidv/AntiCheatResult;ILjava/lang/Object;)Lcom/deepidv/DeepIDVVerificationResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAntiCheat ()Lcom/deepidv/AntiCheatResult;
+	public final fun getIdentity ()Lcom/deepidv/IdentityVerifyResult;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/DeviceFingerprint {
+	public static final field INSTANCE Lcom/deepidv/DeviceFingerprint;
+	public final fun current (Landroid/content/Context;)Ljava/lang/String;
+}
+
+public final class com/deepidv/DocumentCamera : java/lang/Enum {
+	public static final field BACK Lcom/deepidv/DocumentCamera;
+	public static final field FRONT Lcom/deepidv/DocumentCamera;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/DocumentCamera;
+	public static fun values ()[Lcom/deepidv/DocumentCamera;
+}
+
+public final class com/deepidv/DocumentScanResult {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;DLjava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/String;
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component12 ()Ljava/lang/String;
+	public final fun component13 ()Ljava/util/Map;
+	public final fun component14 ()D
+	public final fun component15 ()Ljava/lang/String;
+	public final fun component16 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;DLjava/lang/String;Ljava/lang/String;)Lcom/deepidv/DocumentScanResult;
+	public static synthetic fun copy$default (Lcom/deepidv/DocumentScanResult;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;DLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/DocumentScanResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Ljava/lang/String;
+	public final fun getBackImageKey ()Ljava/lang/String;
+	public final fun getConfidence ()D
+	public final fun getDateOfBirth ()Ljava/lang/String;
+	public final fun getDocumentNumber ()Ljava/lang/String;
+	public final fun getDocumentType ()Ljava/lang/String;
+	public final fun getExpirationDate ()Ljava/lang/String;
+	public final fun getFirstName ()Ljava/lang/String;
+	public final fun getFrontImageKey ()Ljava/lang/String;
+	public final fun getFullName ()Ljava/lang/String;
+	public final fun getGender ()Ljava/lang/String;
+	public final fun getIssuingCountry ()Ljava/lang/String;
+	public final fun getLastName ()Ljava/lang/String;
+	public final fun getMrzData ()Ljava/lang/String;
+	public final fun getNationality ()Ljava/lang/String;
+	public final fun getRawFields ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/DocumentType : java/lang/Enum {
+	public static final field AUTO Lcom/deepidv/DocumentType;
+	public static final field Companion Lcom/deepidv/DocumentType$Companion;
+	public static final field DRIVERS_LICENSE Lcom/deepidv/DocumentType;
+	public static final field ID_CARD Lcom/deepidv/DocumentType;
+	public static final field PASSPORT Lcom/deepidv/DocumentType;
+	public final fun getCaptureMode ()Lcom/deepidv/CaptureMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/DocumentType;
+	public static fun values ()[Lcom/deepidv/DocumentType;
+}
+
+public final class com/deepidv/DocumentType$Companion {
+	public final fun getPickable ()Ljava/util/List;
+}
+
+public final class com/deepidv/FaceLivenessResult {
+	public fun <init> (Lcom/deepidv/FaceLivenessResult$Status;Ljava/lang/Double;Z)V
+	public final fun component1 ()Lcom/deepidv/FaceLivenessResult$Status;
+	public final fun component2 ()Ljava/lang/Double;
+	public final fun component3 ()Z
+	public final fun copy (Lcom/deepidv/FaceLivenessResult$Status;Ljava/lang/Double;Z)Lcom/deepidv/FaceLivenessResult;
+	public static synthetic fun copy$default (Lcom/deepidv/FaceLivenessResult;Lcom/deepidv/FaceLivenessResult$Status;Ljava/lang/Double;ZILjava/lang/Object;)Lcom/deepidv/FaceLivenessResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConfidence ()Ljava/lang/Double;
+	public final fun getPassed ()Z
+	public final fun getStatus ()Lcom/deepidv/FaceLivenessResult$Status;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/FaceLivenessResult$Status : java/lang/Enum {
+	public static final field FAILED Lcom/deepidv/FaceLivenessResult$Status;
+	public static final field IN_PROGRESS Lcom/deepidv/FaceLivenessResult$Status;
+	public static final field SUCCEEDED Lcom/deepidv/FaceLivenessResult$Status;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/FaceLivenessResult$Status;
+	public static fun values ()[Lcom/deepidv/FaceLivenessResult$Status;
+}
+
+public abstract class com/deepidv/FileInput {
+}
+
+public final class com/deepidv/FileInput$Base64 : com/deepidv/FileInput {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getEncoded ()Ljava/lang/String;
+}
+
+public final class com/deepidv/FileInput$Bytes : com/deepidv/FileInput {
+	public fun <init> ([B)V
+	public final fun getBytes ()[B
+}
+
+public final class com/deepidv/FileInput$ContentUri : com/deepidv/FileInput {
+	public fun <init> (Landroid/net/Uri;Landroid/content/ContentResolver;)V
+	public final fun getContentResolver ()Landroid/content/ContentResolver;
+	public final fun getUri ()Landroid/net/Uri;
+}
+
+public final class com/deepidv/FileInput$File : com/deepidv/FileInput {
+	public fun <init> (Ljava/io/File;)V
+	public final fun getFile ()Ljava/io/File;
+}
+
+public final class com/deepidv/IPCheckResult {
+	public fun <init> (Lcom/deepidv/IPCheckResult$Verdict;Ljava/lang/String;Ljava/util/Map;Lcom/deepidv/IPCheckResult$Escalation;)V
+	public final fun component1 ()Lcom/deepidv/IPCheckResult$Verdict;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Lcom/deepidv/IPCheckResult$Escalation;
+	public final fun copy (Lcom/deepidv/IPCheckResult$Verdict;Ljava/lang/String;Ljava/util/Map;Lcom/deepidv/IPCheckResult$Escalation;)Lcom/deepidv/IPCheckResult;
+	public static synthetic fun copy$default (Lcom/deepidv/IPCheckResult;Lcom/deepidv/IPCheckResult$Verdict;Ljava/lang/String;Ljava/util/Map;Lcom/deepidv/IPCheckResult$Escalation;ILjava/lang/Object;)Lcom/deepidv/IPCheckResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Ljava/lang/String;
+	public final fun getEscalation ()Lcom/deepidv/IPCheckResult$Escalation;
+	public final fun getEvidence ()Ljava/util/Map;
+	public final fun getVerdict ()Lcom/deepidv/IPCheckResult$Verdict;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/IPCheckResult$Escalation {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/deepidv/IPCheckResult$Escalation;
+	public static synthetic fun copy$default (Lcom/deepidv/IPCheckResult$Escalation;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/IPCheckResult$Escalation;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDecision ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/deepidv/IPCheckResult$Verdict {
+}
+
+public final class com/deepidv/IPCheckResult$Verdict$Clear : com/deepidv/IPCheckResult$Verdict {
+	public static final field INSTANCE Lcom/deepidv/IPCheckResult$Verdict$Clear;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/IPCheckResult$Verdict$Hit : com/deepidv/IPCheckResult$Verdict {
+	public static final field INSTANCE Lcom/deepidv/IPCheckResult$Verdict$Hit;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/IPCheckResult$Verdict$Unavailable : com/deepidv/IPCheckResult$Verdict {
+	public static final field INSTANCE Lcom/deepidv/IPCheckResult$Verdict$Unavailable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/IPCheckResult$Verdict$Unknown : com/deepidv/IPCheckResult$Verdict {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/deepidv/IPCheckResult$Verdict$Unknown;
+	public static synthetic fun copy$default (Lcom/deepidv/IPCheckResult$Verdict$Unknown;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/IPCheckResult$Verdict$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRaw ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/IdentityVerifyResult {
+	public fun <init> (ZLcom/deepidv/IdentityVerifyResult$Document;Lcom/deepidv/IdentityVerifyResult$FaceDetection;Lcom/deepidv/IdentityVerifyResult$FaceMatch;DLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Lcom/deepidv/IdentityVerifyResult$Document;
+	public final fun component3 ()Lcom/deepidv/IdentityVerifyResult$FaceDetection;
+	public final fun component4 ()Lcom/deepidv/IdentityVerifyResult$FaceMatch;
+	public final fun component5 ()D
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy (ZLcom/deepidv/IdentityVerifyResult$Document;Lcom/deepidv/IdentityVerifyResult$FaceDetection;Lcom/deepidv/IdentityVerifyResult$FaceMatch;DLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/deepidv/IdentityVerifyResult;
+	public static synthetic fun copy$default (Lcom/deepidv/IdentityVerifyResult;ZLcom/deepidv/IdentityVerifyResult$Document;Lcom/deepidv/IdentityVerifyResult$FaceDetection;Lcom/deepidv/IdentityVerifyResult$FaceMatch;DLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/IdentityVerifyResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDocument ()Lcom/deepidv/IdentityVerifyResult$Document;
+	public final fun getDocumentBackKey ()Ljava/lang/String;
+	public final fun getDocumentFrontKey ()Ljava/lang/String;
+	public final fun getFaceDetection ()Lcom/deepidv/IdentityVerifyResult$FaceDetection;
+	public final fun getFaceMatch ()Lcom/deepidv/IdentityVerifyResult$FaceMatch;
+	public final fun getOverallConfidence ()D
+	public final fun getSelfieKey ()Ljava/lang/String;
+	public final fun getVerified ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/IdentityVerifyResult$Document {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;D)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/String;
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component12 ()D
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;D)Lcom/deepidv/IdentityVerifyResult$Document;
+	public static synthetic fun copy$default (Lcom/deepidv/IdentityVerifyResult$Document;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DILjava/lang/Object;)Lcom/deepidv/IdentityVerifyResult$Document;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Ljava/lang/String;
+	public final fun getConfidence ()D
+	public final fun getDateOfBirth ()Ljava/lang/String;
+	public final fun getDocumentNumber ()Ljava/lang/String;
+	public final fun getDocumentType ()Ljava/lang/String;
+	public final fun getExpirationDate ()Ljava/lang/String;
+	public final fun getFirstName ()Ljava/lang/String;
+	public final fun getFullName ()Ljava/lang/String;
+	public final fun getGender ()Ljava/lang/String;
+	public final fun getIssuingCountry ()Ljava/lang/String;
+	public final fun getLastName ()Ljava/lang/String;
+	public final fun getNationality ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/IdentityVerifyResult$FaceDetection {
+	public fun <init> (ZD)V
+	public final fun component1 ()Z
+	public final fun component2 ()D
+	public final fun copy (ZD)Lcom/deepidv/IdentityVerifyResult$FaceDetection;
+	public static synthetic fun copy$default (Lcom/deepidv/IdentityVerifyResult$FaceDetection;ZDILjava/lang/Object;)Lcom/deepidv/IdentityVerifyResult$FaceDetection;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConfidence ()D
+	public final fun getFaceDetected ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/IdentityVerifyResult$FaceMatch {
+	public fun <init> (ZDD)V
+	public final fun component1 ()Z
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun copy (ZDD)Lcom/deepidv/IdentityVerifyResult$FaceMatch;
+	public static synthetic fun copy$default (Lcom/deepidv/IdentityVerifyResult$FaceMatch;ZDDILjava/lang/Object;)Lcom/deepidv/IdentityVerifyResult$FaceMatch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConfidence ()D
+	public final fun getThreshold ()D
+	public fun hashCode ()I
+	public final fun isMatch ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface annotation class com/deepidv/InternalDeepIDVApi : java/lang/annotation/Annotation {
+}
+
+public final class com/deepidv/LivenessUploadUrls {
+	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/deepidv/LivenessUploadUrls;
+	public static synthetic fun copy$default (Lcom/deepidv/LivenessUploadUrls;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/LivenessUploadUrls;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClipKey ()Ljava/lang/String;
+	public final fun getClipUploadUrl ()Ljava/lang/String;
+	public final fun getFrameKeys ()Ljava/util/List;
+	public final fun getFrameUploadUrls ()Ljava/util/List;
+	public final fun getTimelineKey ()Ljava/lang/String;
+	public final fun getTimelineUploadUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/RawResponse {
+	public fun <init> (ILjava/util/Map;[B)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/util/Map;
+	public final fun component3 ()[B
+	public final fun copy (ILjava/util/Map;[B)Lcom/deepidv/RawResponse;
+	public static synthetic fun copy$default (Lcom/deepidv/RawResponse;ILjava/util/Map;[BILjava/lang/Object;)Lcom/deepidv/RawResponse;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBody ()[B
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getStatus ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/deepidv/ReVerifyResult {
+}
+
+public final class com/deepidv/ReVerifyResult$Failed : com/deepidv/ReVerifyResult {
+	public fun <init> (Lcom/deepidv/ReVerifyResult$FailureReason;)V
+	public final fun component1 ()Lcom/deepidv/ReVerifyResult$FailureReason;
+	public final fun copy (Lcom/deepidv/ReVerifyResult$FailureReason;)Lcom/deepidv/ReVerifyResult$Failed;
+	public static synthetic fun copy$default (Lcom/deepidv/ReVerifyResult$Failed;Lcom/deepidv/ReVerifyResult$FailureReason;ILjava/lang/Object;)Lcom/deepidv/ReVerifyResult$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Lcom/deepidv/ReVerifyResult$FailureReason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/deepidv/ReVerifyResult$FailureReason {
+}
+
+public final class com/deepidv/ReVerifyResult$FailureReason$AttemptsExhausted : com/deepidv/ReVerifyResult$FailureReason {
+	public static final field INSTANCE Lcom/deepidv/ReVerifyResult$FailureReason$AttemptsExhausted;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/ReVerifyResult$FailureReason$Expired : com/deepidv/ReVerifyResult$FailureReason {
+	public static final field INSTANCE Lcom/deepidv/ReVerifyResult$FailureReason$Expired;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/ReVerifyResult$FailureReason$NotEligible : com/deepidv/ReVerifyResult$FailureReason {
+	public fun <init> (Lcom/deepidv/ReVerifyResult$NotEligibleReason;)V
+	public final fun component1 ()Lcom/deepidv/ReVerifyResult$NotEligibleReason;
+	public final fun copy (Lcom/deepidv/ReVerifyResult$NotEligibleReason;)Lcom/deepidv/ReVerifyResult$FailureReason$NotEligible;
+	public static synthetic fun copy$default (Lcom/deepidv/ReVerifyResult$FailureReason$NotEligible;Lcom/deepidv/ReVerifyResult$NotEligibleReason;ILjava/lang/Object;)Lcom/deepidv/ReVerifyResult$FailureReason$NotEligible;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Lcom/deepidv/ReVerifyResult$NotEligibleReason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/ReVerifyResult$FailureReason$NotReVerified : com/deepidv/ReVerifyResult$FailureReason {
+	public static final field INSTANCE Lcom/deepidv/ReVerifyResult$FailureReason$NotReVerified;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/ReVerifyResult$NotEligibleReason : java/lang/Enum {
+	public static final field DISABLED Lcom/deepidv/ReVerifyResult$NotEligibleReason;
+	public static final field INSUFFICIENT_BALANCE Lcom/deepidv/ReVerifyResult$NotEligibleReason;
+	public static final field NOT_AUTHORIZED Lcom/deepidv/ReVerifyResult$NotEligibleReason;
+	public static final field NOT_FOUND Lcom/deepidv/ReVerifyResult$NotEligibleReason;
+	public static final field NOT_PREVIOUSLY_VERIFIED Lcom/deepidv/ReVerifyResult$NotEligibleReason;
+	public static final field USER_NOT_FOUND Lcom/deepidv/ReVerifyResult$NotEligibleReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/ReVerifyResult$NotEligibleReason;
+	public static fun values ()[Lcom/deepidv/ReVerifyResult$NotEligibleReason;
+}
+
+public final class com/deepidv/ReVerifyResult$Verified : com/deepidv/ReVerifyResult {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/deepidv/ReVerifyResult$Verified;
+	public static synthetic fun copy$default (Lcom/deepidv/ReVerifyResult$Verified;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/ReVerifyResult$Verified;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOriginalSessionId ()Ljava/lang/String;
+	public final fun getReVerificationId ()Ljava/lang/String;
+	public final fun getUserId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/SessionProgress : java/lang/Enum {
+	public static final field COMPLETED Lcom/deepidv/SessionProgress;
+	public static final field PENDING Lcom/deepidv/SessionProgress;
+	public static final field STARTED Lcom/deepidv/SessionProgress;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/SessionProgress;
+	public static fun values ()[Lcom/deepidv/SessionProgress;
+}
+
+public final class com/deepidv/SessionStatus {
+	public static final field Companion Lcom/deepidv/SessionStatus$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/deepidv/SessionStatus;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/deepidv/SessionStatus$Companion {
+	public final fun getCOMPLETED-BRpUMgw ()Ljava/lang/String;
+	public final fun getEXPIRED-BRpUMgw ()Ljava/lang/String;
+	public final fun getFAILED-BRpUMgw ()Ljava/lang/String;
+	public final fun getPENDING-BRpUMgw ()Ljava/lang/String;
+	public final fun getREJECTED-BRpUMgw ()Ljava/lang/String;
+	public final fun getSTARTED-BRpUMgw ()Ljava/lang/String;
+	public final fun getSUBMITTED-BRpUMgw ()Ljava/lang/String;
+	public final fun getVERIFIED-BRpUMgw ()Ljava/lang/String;
+}
+
+public abstract interface class com/deepidv/StepRequirements {
+}
+
+public final class com/deepidv/StepRequirements$FaceLiveness : com/deepidv/StepRequirements {
+	public fun <init> (Ljava/lang/String;I)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun copy (Ljava/lang/String;I)Lcom/deepidv/StepRequirements$FaceLiveness;
+	public static synthetic fun copy$default (Lcom/deepidv/StepRequirements$FaceLiveness;Ljava/lang/String;IILjava/lang/Object;)Lcom/deepidv/StepRequirements$FaceLiveness;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChallengeType ()Ljava/lang/String;
+	public final fun getConfidenceThreshold ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/StepRequirements$IdVerification : com/deepidv/StepRequirements {
+	public fun <init> (Lcom/deepidv/StepRequirements$IdVerification$Document;Lcom/deepidv/StepRequirements$IdVerification$Face;)V
+	public final fun component1 ()Lcom/deepidv/StepRequirements$IdVerification$Document;
+	public final fun component2 ()Lcom/deepidv/StepRequirements$IdVerification$Face;
+	public final fun copy (Lcom/deepidv/StepRequirements$IdVerification$Document;Lcom/deepidv/StepRequirements$IdVerification$Face;)Lcom/deepidv/StepRequirements$IdVerification;
+	public static synthetic fun copy$default (Lcom/deepidv/StepRequirements$IdVerification;Lcom/deepidv/StepRequirements$IdVerification$Document;Lcom/deepidv/StepRequirements$IdVerification$Face;ILjava/lang/Object;)Lcom/deepidv/StepRequirements$IdVerification;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDocument ()Lcom/deepidv/StepRequirements$IdVerification$Document;
+	public final fun getFace ()Lcom/deepidv/StepRequirements$IdVerification$Face;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/StepRequirements$IdVerification$Document {
+	public fun <init> (ZLjava/util/List;ZZLjava/util/List;Ljava/util/List;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/util/List;
+	public final fun copy (ZLjava/util/List;ZZLjava/util/List;Ljava/util/List;)Lcom/deepidv/StepRequirements$IdVerification$Document;
+	public static synthetic fun copy$default (Lcom/deepidv/StepRequirements$IdVerification$Document;ZLjava/util/List;ZZLjava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcom/deepidv/StepRequirements$IdVerification$Document;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFrontOnlyDocumentTypes ()Ljava/util/List;
+	public final fun getRequireFrontOnly ()Z
+	public final fun getRequireSecondaryId ()Z
+	public final fun getRequireTertiaryId ()Z
+	public final fun getValidIdTypes ()Ljava/util/List;
+	public final fun getValidStates ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/StepRequirements$IdVerification$Face {
+	public fun <init> (Z)V
+	public final fun component1 ()Z
+	public final fun copy (Z)Lcom/deepidv/StepRequirements$IdVerification$Face;
+	public static synthetic fun copy$default (Lcom/deepidv/StepRequirements$IdVerification$Face;ZILjava/lang/Object;)Lcom/deepidv/StepRequirements$IdVerification$Face;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFaceFrontPhotoOnly ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/StepRequirements$Unsupported : com/deepidv/StepRequirements {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-NINzDuI ()Ljava/lang/String;
+	public final fun copy-h0Ddm-o (Ljava/lang/String;)Lcom/deepidv/StepRequirements$Unsupported;
+	public static synthetic fun copy-h0Ddm-o$default (Lcom/deepidv/StepRequirements$Unsupported;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/StepRequirements$Unsupported;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStepId-NINzDuI ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowDocumentSlot : java/lang/Enum {
+	public static final field PRIMARY Lcom/deepidv/WorkflowDocumentSlot;
+	public static final field SECONDARY Lcom/deepidv/WorkflowDocumentSlot;
+	public static final field TERTIARY Lcom/deepidv/WorkflowDocumentSlot;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/WorkflowDocumentSlot;
+	public static fun values ()[Lcom/deepidv/WorkflowDocumentSlot;
+}
+
+public final class com/deepidv/WorkflowExecutionState {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/SessionProgress;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Lcom/deepidv/WorkflowSessionFailure;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/SessionProgress;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Lcom/deepidv/WorkflowSessionFailure;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2-BRpUMgw ()Ljava/lang/String;
+	public final fun component3 ()Lcom/deepidv/SessionProgress;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/lang/Integer;
+	public final fun component6 ()Ljava/lang/Integer;
+	public final fun component7 ()Lcom/deepidv/WorkflowSessionFailure;
+	public final fun copy-Osu2WFA (Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/SessionProgress;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Lcom/deepidv/WorkflowSessionFailure;)Lcom/deepidv/WorkflowExecutionState;
+	public static synthetic fun copy-Osu2WFA$default (Lcom/deepidv/WorkflowExecutionState;Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/SessionProgress;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Lcom/deepidv/WorkflowSessionFailure;ILjava/lang/Object;)Lcom/deepidv/WorkflowExecutionState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttemptsRemaining ()Ljava/lang/Integer;
+	public final fun getCurrentStep ()Ljava/lang/Integer;
+	public final fun getSessionFailure ()Lcom/deepidv/WorkflowSessionFailure;
+	public final fun getSessionId ()Ljava/lang/String;
+	public final fun getSessionProgress ()Lcom/deepidv/SessionProgress;
+	public final fun getStatus-BRpUMgw ()Ljava/lang/String;
+	public final fun getSteps ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowFailure {
+	public synthetic fun <init> (Ljava/lang/String;Lcom/deepidv/WorkflowFailure$Category;Lcom/deepidv/WorkflowFailure$UserAction;ZLcom/deepidv/WorkflowDocumentSlot;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/deepidv/WorkflowFailure$Category;Lcom/deepidv/WorkflowFailure$UserAction;ZLcom/deepidv/WorkflowDocumentSlot;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-A8-HsaM ()Ljava/lang/String;
+	public final fun component2 ()Lcom/deepidv/WorkflowFailure$Category;
+	public final fun component3 ()Lcom/deepidv/WorkflowFailure$UserAction;
+	public final fun component4 ()Z
+	public final fun component5 ()Lcom/deepidv/WorkflowDocumentSlot;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy-L8eYUyI (Ljava/lang/String;Lcom/deepidv/WorkflowFailure$Category;Lcom/deepidv/WorkflowFailure$UserAction;ZLcom/deepidv/WorkflowDocumentSlot;Ljava/lang/String;)Lcom/deepidv/WorkflowFailure;
+	public static synthetic fun copy-L8eYUyI$default (Lcom/deepidv/WorkflowFailure;Ljava/lang/String;Lcom/deepidv/WorkflowFailure$Category;Lcom/deepidv/WorkflowFailure$UserAction;ZLcom/deepidv/WorkflowDocumentSlot;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/WorkflowFailure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCategory ()Lcom/deepidv/WorkflowFailure$Category;
+	public final fun getCode-A8-HsaM ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getSlot ()Lcom/deepidv/WorkflowDocumentSlot;
+	public final fun getUserAction ()Lcom/deepidv/WorkflowFailure$UserAction;
+	public fun hashCode ()I
+	public final fun isRetryable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowFailure$Category : java/lang/Enum {
+	public static final field DOCUMENT Lcom/deepidv/WorkflowFailure$Category;
+	public static final field FACE_MATCH Lcom/deepidv/WorkflowFailure$Category;
+	public static final field LIVENESS Lcom/deepidv/WorkflowFailure$Category;
+	public static final field OTHER Lcom/deepidv/WorkflowFailure$Category;
+	public static final field SELFIE Lcom/deepidv/WorkflowFailure$Category;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/WorkflowFailure$Category;
+	public static fun values ()[Lcom/deepidv/WorkflowFailure$Category;
+}
+
+public final class com/deepidv/WorkflowFailure$Code {
+	public static final field Companion Lcom/deepidv/WorkflowFailure$Code$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/deepidv/WorkflowFailure$Code;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowFailure$Code$Companion {
+	public final fun getDOCUMENT_TYPE_LOW_CONFIDENCE-A8-HsaM ()Ljava/lang/String;
+	public final fun getDOCUMENT_TYPE_NOT_ACCEPTED-A8-HsaM ()Ljava/lang/String;
+	public final fun getDOCUMENT_TYPE_UNRECOGNIZED-A8-HsaM ()Ljava/lang/String;
+	public final fun getID_FACE_NOT_DETECTED-A8-HsaM ()Ljava/lang/String;
+	public final fun getID_TEXT_NOT_READABLE-A8-HsaM ()Ljava/lang/String;
+	public final fun getLIVENESS_FAILED-A8-HsaM ()Ljava/lang/String;
+	public final fun getLIVENESS_ID_MISMATCH-A8-HsaM ()Ljava/lang/String;
+	public final fun getSELFIE_FACE_NOT_DETECTED-A8-HsaM ()Ljava/lang/String;
+	public final fun getSELFIE_ID_FACE_MISMATCH-A8-HsaM ()Ljava/lang/String;
+	public final fun getSELFIE_MULTIPLE_FACES-A8-HsaM ()Ljava/lang/String;
+	public final fun getUNKNOWN-A8-HsaM ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowFailure$UserAction : java/lang/Enum {
+	public static final field NONE Lcom/deepidv/WorkflowFailure$UserAction;
+	public static final field RETAKE_DOCUMENT Lcom/deepidv/WorkflowFailure$UserAction;
+	public static final field RETAKE_SELFIE Lcom/deepidv/WorkflowFailure$UserAction;
+	public static final field RETRY_LIVENESS Lcom/deepidv/WorkflowFailure$UserAction;
+	public static final field RETRY_STEP Lcom/deepidv/WorkflowFailure$UserAction;
+	public static final field USE_DIFFERENT_DOCUMENT Lcom/deepidv/WorkflowFailure$UserAction;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/WorkflowFailure$UserAction;
+	public static fun values ()[Lcom/deepidv/WorkflowFailure$UserAction;
+}
+
+public final class com/deepidv/WorkflowRunResult {
+	public static final field Companion Lcom/deepidv/WorkflowRunResult$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/SessionProgress;Ljava/util/List;Lcom/deepidv/WorkflowSessionFailure;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/SessionProgress;Ljava/util/List;Lcom/deepidv/WorkflowSessionFailure;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2-BRpUMgw ()Ljava/lang/String;
+	public final fun component3 ()Lcom/deepidv/SessionProgress;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Lcom/deepidv/WorkflowSessionFailure;
+	public final fun copy-7_9I56Y (Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/SessionProgress;Ljava/util/List;Lcom/deepidv/WorkflowSessionFailure;)Lcom/deepidv/WorkflowRunResult;
+	public static synthetic fun copy-7_9I56Y$default (Lcom/deepidv/WorkflowRunResult;Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/SessionProgress;Ljava/util/List;Lcom/deepidv/WorkflowSessionFailure;ILjava/lang/Object;)Lcom/deepidv/WorkflowRunResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSessionFailure ()Lcom/deepidv/WorkflowSessionFailure;
+	public final fun getSessionId ()Ljava/lang/String;
+	public final fun getSessionProgress ()Lcom/deepidv/SessionProgress;
+	public final fun getSessionStatus-BRpUMgw ()Ljava/lang/String;
+	public final fun getSteps ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowRunResult$Companion {
+	public final fun from (Lcom/deepidv/WorkflowExecutionState;)Lcom/deepidv/WorkflowRunResult;
+}
+
+public final class com/deepidv/WorkflowRunResult$StepOutcome {
+	public synthetic fun <init> (Ljava/lang/String;Lcom/deepidv/WorkflowStepStatus;ILcom/deepidv/WorkflowFailure;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-NINzDuI ()Ljava/lang/String;
+	public final fun component2 ()Lcom/deepidv/WorkflowStepStatus;
+	public final fun component3 ()I
+	public final fun component4 ()Lcom/deepidv/WorkflowFailure;
+	public final fun copy-5aEfAtQ (Ljava/lang/String;Lcom/deepidv/WorkflowStepStatus;ILcom/deepidv/WorkflowFailure;)Lcom/deepidv/WorkflowRunResult$StepOutcome;
+	public static synthetic fun copy-5aEfAtQ$default (Lcom/deepidv/WorkflowRunResult$StepOutcome;Ljava/lang/String;Lcom/deepidv/WorkflowStepStatus;ILcom/deepidv/WorkflowFailure;ILjava/lang/Object;)Lcom/deepidv/WorkflowRunResult$StepOutcome;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public final fun getFailure ()Lcom/deepidv/WorkflowFailure;
+	public final fun getStatus ()Lcom/deepidv/WorkflowStepStatus;
+	public final fun getStepId-NINzDuI ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowSession {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;)Lcom/deepidv/WorkflowSession;
+	public static synthetic fun copy$default (Lcom/deepidv/WorkflowSession;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ILjava/lang/Object;)Lcom/deepidv/WorkflowSession;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCurrentStep ()Ljava/lang/Integer;
+	public final fun getExpiresAt ()Ljava/lang/String;
+	public final fun getSessionId ()Ljava/lang/String;
+	public final fun getSteps ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowSessionFailure {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/WorkflowFailure;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-j8jef8c ()Ljava/lang/String;
+	public final fun component2-td94UAI ()Ljava/lang/String;
+	public final fun component3 ()Lcom/deepidv/WorkflowFailure;
+	public final fun copy-WVxHh9E (Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/WorkflowFailure;)Lcom/deepidv/WorkflowSessionFailure;
+	public static synthetic fun copy-WVxHh9E$default (Lcom/deepidv/WorkflowSessionFailure;Ljava/lang/String;Ljava/lang/String;Lcom/deepidv/WorkflowFailure;ILjava/lang/Object;)Lcom/deepidv/WorkflowSessionFailure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode-j8jef8c ()Ljava/lang/String;
+	public final fun getFailure ()Lcom/deepidv/WorkflowFailure;
+	public final fun getStepId-td94UAI ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowSessionFailure$Code {
+	public static final field Companion Lcom/deepidv/WorkflowSessionFailure$Code$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/deepidv/WorkflowSessionFailure$Code;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowSessionFailure$Code$Companion {
+	public final fun getATTEMPTS_EXHAUSTED-j8jef8c ()Ljava/lang/String;
+	public final fun getSESSION_EXPIRED-j8jef8c ()Ljava/lang/String;
+	public final fun getSTEP_BLOCKED-j8jef8c ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowStepId {
+	public static final field Companion Lcom/deepidv/WorkflowStepId$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/deepidv/WorkflowStepId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowStepId$Companion {
+	public final fun getFACE_LIVENESS-NINzDuI ()Ljava/lang/String;
+	public final fun getID_VERIFICATION-NINzDuI ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowStepPlan {
+	public synthetic fun <init> (Ljava/lang/String;Lcom/deepidv/WorkflowStepStatus;Lcom/deepidv/StepRequirements;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-NINzDuI ()Ljava/lang/String;
+	public final fun component2 ()Lcom/deepidv/WorkflowStepStatus;
+	public final fun component3 ()Lcom/deepidv/StepRequirements;
+	public final fun copy-CwkBVxc (Ljava/lang/String;Lcom/deepidv/WorkflowStepStatus;Lcom/deepidv/StepRequirements;)Lcom/deepidv/WorkflowStepPlan;
+	public static synthetic fun copy-CwkBVxc$default (Lcom/deepidv/WorkflowStepPlan;Ljava/lang/String;Lcom/deepidv/WorkflowStepStatus;Lcom/deepidv/StepRequirements;ILjava/lang/Object;)Lcom/deepidv/WorkflowStepPlan;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRequirements ()Lcom/deepidv/StepRequirements;
+	public final fun getStatus ()Lcom/deepidv/WorkflowStepStatus;
+	public final fun getStepId-NINzDuI ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowStepState {
+	public synthetic fun <init> (Ljava/lang/String;Lcom/deepidv/WorkflowStepStatus;ILjava/lang/String;Ljava/lang/String;Lcom/deepidv/WorkflowFailure;Lcom/deepidv/StepRequirements;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/deepidv/WorkflowStepStatus;ILjava/lang/String;Ljava/lang/String;Lcom/deepidv/WorkflowFailure;Lcom/deepidv/StepRequirements;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-NINzDuI ()Ljava/lang/String;
+	public final fun component2 ()Lcom/deepidv/WorkflowStepStatus;
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lcom/deepidv/WorkflowFailure;
+	public final fun component7 ()Lcom/deepidv/StepRequirements;
+	public final fun copy-sLxG4Gc (Ljava/lang/String;Lcom/deepidv/WorkflowStepStatus;ILjava/lang/String;Ljava/lang/String;Lcom/deepidv/WorkflowFailure;Lcom/deepidv/StepRequirements;)Lcom/deepidv/WorkflowStepState;
+	public static synthetic fun copy-sLxG4Gc$default (Lcom/deepidv/WorkflowStepState;Ljava/lang/String;Lcom/deepidv/WorkflowStepStatus;ILjava/lang/String;Ljava/lang/String;Lcom/deepidv/WorkflowFailure;Lcom/deepidv/StepRequirements;ILjava/lang/Object;)Lcom/deepidv/WorkflowStepState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public final fun getCompletedAt ()Ljava/lang/String;
+	public final fun getFailure ()Lcom/deepidv/WorkflowFailure;
+	public final fun getRequirements ()Lcom/deepidv/StepRequirements;
+	public final fun getStartedAt ()Ljava/lang/String;
+	public final fun getStatus ()Lcom/deepidv/WorkflowStepStatus;
+	public final fun getStepId-NINzDuI ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/deepidv/WorkflowStepStatus : java/lang/Enum {
+	public static final field COMPLETED Lcom/deepidv/WorkflowStepStatus;
+	public static final field FAILED Lcom/deepidv/WorkflowStepStatus;
+	public static final field IN_PROGRESS Lcom/deepidv/WorkflowStepStatus;
+	public static final field PENDING Lcom/deepidv/WorkflowStepStatus;
+	public static final field SKIPPED Lcom/deepidv/WorkflowStepStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/deepidv/WorkflowStepStatus;
+	public static fun values ()[Lcom/deepidv/WorkflowStepStatus;
+}
+
+public final class com/deepidv/WorkflowUser {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/deepidv/WorkflowUser;
+	public static synthetic fun copy$default (Lcom/deepidv/WorkflowUser;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/deepidv/WorkflowUser;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEmail ()Ljava/lang/String;
+	public final fun getExternalId ()Ljava/lang/String;
+	public final fun getFirstName ()Ljava/lang/String;
+	public final fun getLastName ()Ljava/lang/String;
+	public final fun getPhone ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

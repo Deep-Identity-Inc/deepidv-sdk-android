@@ -3,6 +3,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.serialization)
+    `maven-publish`
+    signing
 }
 
 android {
@@ -29,6 +31,15 @@ android {
 
     lint {
         targetSdk = 37
+    }
+
+    // One published variant, with the sources and javadoc jars Maven Central
+    // requires. POM fields and repositories are set in the root build script.
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+            withJavadocJar()
+        }
     }
 }
 
