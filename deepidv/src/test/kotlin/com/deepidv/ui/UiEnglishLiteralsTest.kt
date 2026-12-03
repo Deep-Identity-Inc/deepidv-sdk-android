@@ -21,9 +21,6 @@ class UiEnglishLiteralsTest {
      * Shrink this as phases land; never grow it.
      */
     private val allowList: Map<String, Int> = mapOf(
-        // Phase 4 (workflow liveness): the placeholder is replaced by the real liveness step.
-        "workflow/steps/FaceLivenessStepPlaceholder.kt" to 1, // placeholder message
-
         // Phase 4 (selfie): overlay guidance and the selfie model's copy.
         "capture/selfie/SelfieOverlay.kt" to 8, // guidance and permission copy
         "capture/selfie/SelfieCaptureModel.kt" to 6, // instruction, cancel and failure messages
@@ -52,6 +49,7 @@ class UiEnglishLiteralsTest {
         "workflow/WorkflowFlowModel.kt" to 6, // cancel and failure messages
         "workflow/WorkflowStepUiRegistry.kt" to 1, // unsupported-step message
         "workflow/steps/IdVerificationStepModel.kt" to 5, // cancel and failure messages
+        "workflow/steps/CustomFaceLivenessStepModel.kt" to 3, // iOS-verbatim cancel, failure and missing-step messages
 
         // Permanent: not user-facing.
         "components/icons/DeepIDVIcons.kt" to 8, // one-word ImageVector debug names

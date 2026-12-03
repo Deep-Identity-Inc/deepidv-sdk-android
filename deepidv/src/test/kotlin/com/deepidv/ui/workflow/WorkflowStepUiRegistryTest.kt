@@ -1,6 +1,7 @@
 package com.deepidv.ui.workflow
 
 import com.deepidv.WorkflowStepId
+import com.deepidv.ui.workflow.steps.CustomFaceLivenessWorkflowStep
 import com.deepidv.ui.workflow.steps.IdVerificationWorkflowStep
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -25,5 +26,19 @@ class WorkflowStepUiRegistryTest {
         )
         assertNull(WorkflowStepUiRegistry.flowFor(WorkflowStepId.FACE_LIVENESS, idRequirements()))
         assertNull(WorkflowStepUiRegistry.flowFor(WorkflowStepId.ID_VERIFICATION, livenessRequirements()))
+    }
+
+    @Test
+    fun `face liveness is rendered by the native custom liveness step`() {
+        assertSame(
+            CustomFaceLivenessWorkflowStep,
+            WorkflowStepUiRegistry.flowFor(WorkflowStepId.FACE_LIVENESS, livenessRequirements()),
+        )
+    }
+
+    @Test
+    fun `a step type with no UI has no flow`() {
+        assertNull(WorkflowStepUiRegistry.flowFor(WorkflowStepId("AML_SCREENING"), livenessRequirements()))
+        assertNull(WorkflowStepUiRegistry.flowFor(WorkflowStepId("AML_SCREENING"), idRequirements()))
     }
 }

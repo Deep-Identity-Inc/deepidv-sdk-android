@@ -17,7 +17,7 @@ import com.deepidv.WorkflowStepId
 import com.deepidv.WorkflowStepStatus
 import com.deepidv.ui.lifecycle.StepModelStore
 import com.deepidv.ui.workflow.steps.CaptureSurfaces
-import com.deepidv.ui.workflow.steps.FaceLivenessPlaceholderStep
+import com.deepidv.ui.workflow.steps.CustomFaceLivenessWorkflowStep
 import com.deepidv.ui.workflow.steps.IdVerificationWorkflowStep
 import kotlinx.coroutines.CoroutineScope
 
@@ -178,8 +178,8 @@ internal interface WorkflowStepFlow {
  */
 internal object WorkflowStepUiRegistry {
 
-    /** Every step flow this SDK can render; native liveness replaces the placeholder entry. */
-    val flows: List<WorkflowStepFlow> = listOf(IdVerificationWorkflowStep, FaceLivenessPlaceholderStep)
+    /** Every step flow this SDK can render. */
+    val flows: List<WorkflowStepFlow> = listOf(IdVerificationWorkflowStep, CustomFaceLivenessWorkflowStep)
 
     fun supports(stepId: WorkflowStepId): Boolean = flows.any { it.stepId == stepId }
 

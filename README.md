@@ -179,10 +179,9 @@ are validated by the server, so a malformed one comes back as `VALIDATION`.
 
 ### What it can run
 
-This build runs **ID verification** (documents plus a selfie). **Face liveness**
-steps are not yet supported in this build and fail with `VALIDATION`; native
-liveness is coming. A workflow containing any other step type is rejected when
-the session is opened. If a plan somehow reaches a step this SDK has no capture
+This build runs **ID verification** (documents plus a selfie) and **face
+liveness** (the native custom liveness check). A workflow containing any other
+step type is rejected when the session is opened. If a plan somehow reaches a step this SDK has no capture
 UI for, the run fails with `VALIDATION` naming that step — it is
 never silently skipped, because a step nobody ran is not a step that passed.
 
