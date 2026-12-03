@@ -100,8 +100,9 @@ minor versions together when a feature lands on both.
   `confidenceThreshold`, the **Continue anyway** button and
   `DeepIDVVerificationResult.liveness` are removed. Run liveness in a
   workflow instead.
-- `DeepIDVException.Kind.FACE_LIVENESS_PROVIDER_ERROR` is removed. Delete
-  that branch.
+- `DeepIDVException.Kind` lost `FACE_LIVENESS_PROVIDER_ERROR` and gained
+  `ANTI_CHEAT_BLOCKED`. In a `when (e.kind)`, delete the old branch and
+  handle the new one, or add an `else` branch.
 - `DocumentScannerScreen` takes `documentCamera` before `onResult`. If you
   passed `onResult` as the third argument, name it: `onResult = { … }`.
 - `onResult` is the last parameter of `DeepIDVWorkflowScreen` and
@@ -138,8 +139,9 @@ minor versions together when a feature lands on both.
 
 ### Android differences from iOS
 
-- Liveness frame and timeline uploads have a timeout and retry server
-  errors. iOS sends them without either. What you see is the same.
+- Liveness and re-verification uploads use the SDK's upload timeout and
+  retry server errors. iOS sends them once, without the SDK's upload
+  timeout. What you see is the same.
 - Language is per client: `DeepIDVConfig.language` applies only to that
   client's screens. On iOS the last client wins.
 - The screens survive rotation without opening a session twice. Process death
@@ -153,8 +155,11 @@ minor versions together when a feature lands on both.
 - A malformed `failure` or `step_id` field in a workflow response is read as
   `null` instead of failing the request. iOS throws.
 - `CustomFaceLivenessScreen` and `AntiCheatCheckScreen` call `onResult` once
-  per attempt. After back or removal they report `CANCELLED` and go blank:
-  remove the screen when that arrives.
+  per attempt. Removing either screen mid-attempt reports `CANCELLED`, and so
+  does back during a liveness attempt or while anti-cheat checks the photo.
+  The screen then goes blank: remove it when `CANCELLED` arrives. Back during
+  the anti-cheat camera shows the `CANCELLED` failure with **Try again**, as
+  on iOS.
 - When the camera is refused, `ReVerifyScreen` offers **Open Settings** as
   well as **Try again**, because a refused permission stays refused on
   Android.
