@@ -1,0 +1,124 @@
+package com.deepidv.ui.capture.document.classifier
+
+import com.deepidv.ui.capture.document.NormRect
+import com.deepidv.ui.capture.image.StillCrop
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * What one normal classifier call (never an upside-down probe) said about where
+ * the card is: its box mapped into the upright camera frame ([ServerBoxes.toFrame]),
+ * `null` when the answer had none (not present, no or malformed box, a failed
+ * call, or a sent image whose size is unknown), the box's [score] and when the
+ * answer was [receivedAt], on the capture's clock (seconds).
+ */
+internal class ServerBoxAnswer(val box: NormRect?, val score: Double?, val receivedAt: Double)
+
+/** Whether a frame the on-device detector missed may be measured on the classifier's box, and if not, why. */
+internal enum class ServerBoxStatus(val diagnosticName: String) {
+    /** Fresh, confident and steady: the frame is measured on it. */
+    USED("used"),
+
+    /** The latest box arrived more than [ServerBoxes.MAX_AGE] seconds ago. */
+    STALE("stale"),
+
+    /** The latest box scored under [ServerBoxes.MIN_SCORE], or had no score. */
+    LOW_SCORE("low-score"),
+
+    /** Only one box so far, or it moved more than the analyzer's jitter limit since the one before. */
+    UNSTEADY("unsteady"),
+
+    /** No box to use: no answer yet, no card in the latest one, or the classifier is out of play. */
+    UNUSED("unused"),
+}
+
+/** The classifier's say on where the card is, for a frame the on-device detector missed. [box] is set only when [status] is [ServerBoxStatus.USED]. */
+internal data class ServerBoxReading(val status: ServerBoxStatus, val box: NormRect? = null) {
+    companion object {
+        val UNUSED = ServerBoxReading(ServerBoxStatus.UNUSED)
+    }
+}
+
+/**
+ * The classifier's card box as a stand-in for the on-device detector, which
+ * often finds no edge all round a card held in a hand. iOS's Vision document
+ * segmentation copes with the hand; the classifier's box is Android's
+ * equivalent signal.
+ */
+internal object ServerBoxes {
+    /** The lowest box score a frame is measured on. */
+    const val MIN_SCORE: Double = 0.90
+
+    /** How long after it arrives (seconds) a box still stands for the card. */
+    const val MAX_AGE: Double = 0.7
+
+    private const val EPSILON = 1e-9
+
+    /**
+     * [xyxy] (`[x0, y0, x1, y1]` in pixels of the image [sent]) in the upright
+     * frame, normalised with a top-left origin and clamped to the frame: turned
+     * back when the image was sent turned over, then placed in the crop it was
+     * cut from. `null` when it can't be placed (no size or crop known, not four
+     * finite numbers, a turn other than 0 or 180) or covers no area of the frame.
+     */
+    fun toFrame(xyxy: List<Double>, sent: SentImage): NormRect? {
+        if (xyxy.size != 4 || xyxy.any { !it.isFinite() }) return null
+        val crop = sent.crop ?: return null
+        if (sent.width <= 0 || sent.height <= 0) return null
+        val width = sent.width.toDouble()
+        val height = sent.height.toDouble()
+        var x0 = min(xyxy[0], xyxy[2])
+        var y0 = min(xyxy[1], xyxy[3])
+        var x1 = max(xyxy[0], xyxy[2])
+        var y1 = max(xyxy[1], xyxy[3])
+        when (StillCrop.normalised(sent.rotation)) {
+            0 -> Unit
+            180 -> {
+                // x → W − x, y → H − y; the corners swap.
+                val left = width - x1
+                val top = height - y1
+                x1 = width - x0
+                y1 = height - y0
+                x0 = left
+                y0 = top
+            }
+            else -> return null
+        }
+        val rect = NormRect(
+            left = (crop.left + x0 / width * crop.width).coerceIn(0.0, 1.0),
+            top = (crop.top + y0 / height * crop.height).coerceIn(0.0, 1.0),
+            right = (crop.left + x1 / width * crop.width).coerceIn(0.0, 1.0),
+            bottom = (crop.top + y1 / height * crop.height).coerceIn(0.0, 1.0),
+        )
+        return if (rect.width > 0 && rect.height > 0) rect else null
+    }
+
+    /**
+     * Whether a frame at [now] may be measured on [latest], the latest normal
+     * answer's box: it must be there, fresh ([MAX_AGE]), confident
+     * ([MIN_SCORE]) and steady — [previous], the answer just before it, a
+     * confident box too, with centres within [maxCenterJitter] (the analyzer's
+     * limit). A box repeated between answers would read as perfectly still, so
+     * steadiness is judged across answers instead.
+     */
+    fun read(latest: ServerBoxAnswer?, previous: ServerBoxAnswer?, now: Double, maxCenterJitter: Double): ServerBoxReading {
+        val box = latest?.box ?: return ServerBoxReading.UNUSED
+        if (now - latest.receivedAt > MAX_AGE + EPSILON) return ServerBoxReading(ServerBoxStatus.STALE)
+        if (!confident(latest)) return ServerBoxReading(ServerBoxStatus.LOW_SCORE)
+        val before = previous?.box
+        if (before == null || !confident(previous) || distance(before, box) > maxCenterJitter + EPSILON) {
+            return ServerBoxReading(ServerBoxStatus.UNSTEADY)
+        }
+        return ServerBoxReading(ServerBoxStatus.USED, box)
+    }
+
+    private fun confident(answer: ServerBoxAnswer): Boolean = (answer.score ?: 0.0) >= MIN_SCORE - EPSILON
+
+    /** Between the centres of [a] and [b], as the analyzer measures movement. */
+    private fun distance(a: NormRect, b: NormRect): Double {
+        val dx = a.centerX - b.centerX
+        val dy = a.centerY - b.centerY
+        return sqrt(dx * dx + dy * dy)
+    }
+}
