@@ -92,6 +92,8 @@ internal class FakeFaceCameraController(
     }
 
     override suspend fun captureStill(): CameraFrame {
+        // As on the real camera, a stopped camera takes no stills.
+        if (stopped) throw DeepIDVException.captureFailed("Photo capture failed.")
         stillCount++
         if (stillCount in stillErrorOnCalls) {
             throw DeepIDVException.captureFailed("Photo capture failed.")

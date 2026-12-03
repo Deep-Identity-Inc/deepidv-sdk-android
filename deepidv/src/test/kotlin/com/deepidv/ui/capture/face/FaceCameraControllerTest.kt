@@ -116,6 +116,15 @@ class FaceCameraControllerTest {
     }
 
     @Test
+    fun `a still after stop fails fast`() = runTest {
+        // iOS: no equivalent (test double mirrors FaceCameraXController's stopped camera)
+        val camera = FakeFaceCameraController.ofFaces(faces(1))
+        camera.stop()
+
+        assertFailsWith<DeepIDVException> { camera.captureStill() }
+    }
+
+    @Test
     fun `locks are recorded and a scripted lock error breaks the contract`() {
         // iOS: no equivalent (test double; lockError lets the caller's guard be tested)
         val camera = FakeFaceCameraController.ofFaces(faces(1))

@@ -65,6 +65,8 @@ import kotlinx.coroutines.withContext
  * [lockedFrameRate] pins the auto-exposure frame rate (liveness passes 30, the
  * selfie leaves it free). The routing of frames to the clip and the stream lives
  * in [FaceFrameStream]; this class only talks to the camera. Device-verified.
+ *
+ * One-shot: after [stop], [start] does nothing and [captureStill] fails fast.
  */
 @OptIn(markerClass = [ExperimentalCamera2Interop::class])
 internal class FaceCameraXController(
@@ -76,13 +78,15 @@ internal class FaceCameraXController(
 
     private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
-    // The clip's codec work. Its one thread retires when idle instead of being
-    // shut down: a recorder's release and finish are queued here and may still
-    // be pending when stop() returns, and a shut-down executor would reject them.
-    private val clipExecutor = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()).apply {
-        allowCoreThreadTimeOut(true)
-    }
-    private val clipDispatcher = clipExecutor.asCoroutineDispatcher()
+    // The clip's codec work. Its thread retires when idle instead of being shut
+    // down: a recorder's release and finish are queued here and may still be
+    // pending when stop() returns, and a shut-down executor would reject them.
+    private val clipDispatcher = retiringSingleThread().asCoroutineDispatcher()
+
+    // Still callbacks, where the JPEG is decoded, turned upright and re-encoded.
+    // Kept off the analysis thread so the clip keeps its frames during the light
+    // challenge, and self-retiring so a callback after stop() is never rejected.
+    private val stillExecutor = retiringSingleThread()
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val stillIndex = AtomicInteger(STILL_INDEX_BASE)
@@ -110,6 +114,7 @@ internal class FaceCameraXController(
     }
 
     override suspend fun start() {
+        if (stream.isStopped) return
         try {
             val cameraProvider = awaitProvider()
             // Remembered before binding: if the caller is cancelled while the bind
@@ -144,6 +149,7 @@ internal class FaceCameraXController(
     override fun stop() {
         stream.stop()
         analysis?.clearAnalyzer()
+        releaseLocks()
         camera = null
         val bound = provider
         provider = null
@@ -176,16 +182,31 @@ internal class FaceCameraXController(
         }
     }
 
+    /**
+     * Drops the AE/AWB lock on stop. The options set through Camera2CameraControl
+     * stay with the camera across binds, so a run stopped mid-light-challenge would
+     * otherwise leave the next session locked. Clearing removes only what this
+     * control set (the two lock keys); the fps range lives in the use cases'
+     * interop config and is untouched. Best-effort, like the lock itself.
+     */
+    private fun releaseLocks() {
+        try {
+            camera?.cameraControl?.let { Camera2CameraControl.from(it).clearCaptureRequestOptions() }
+        } catch (_: Throwable) {
+            // Unbinding follows anyway; nothing more to do.
+        }
+    }
+
     override fun startRecording() = stream.startRecording()
 
     override suspend fun stopRecording(): ByteArray? = stream.stopRecording()
 
     override suspend fun captureStill(): CameraFrame {
-        val capture = imageCapture
+        val capture = imageCapture?.takeUnless { stream.isStopped }
             ?: throw DeepIDVException.captureFailed("Photo capture failed.")
         return suspendCancellableCoroutine { continuation ->
             capture.takePicture(
-                analysisExecutor,
+                stillExecutor,
                 object : ImageCapture.OnImageCapturedCallback() {
                     override fun onCaptureSuccess(image: ImageProxy) {
                         // Everything that can throw sits inside the one guard, so the
@@ -258,8 +279,18 @@ internal class FaceCameraXController(
             .setResolutionSelector(selector(STILL_SIZE))
             .build()
 
-    /** The front camera's auto-exposure range for [fps], or null to leave the default. */
-    private fun frameRangeFor(provider: ProcessCameraProvider, fps: Int): Range<Int>? {
+    /**
+     * The front camera's auto-exposure range for [fps], or null to leave the
+     * default. A failed characteristics read also leaves the default rather than
+     * failing start().
+     */
+    private fun frameRangeFor(provider: ProcessCameraProvider, fps: Int): Range<Int>? = try {
+        readFrameRange(provider, fps)
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun readFrameRange(provider: ProcessCameraProvider, fps: Int): Range<Int>? {
         val info = CameraSelector.DEFAULT_FRONT_CAMERA.filter(provider.availableCameraInfos).firstOrNull()
             ?: return null
         val ranges = Camera2CameraInfo.from(info)
@@ -293,6 +324,12 @@ internal class FaceCameraXController(
         val STILL_SIZE = Size(1920, 1440)
         val FOUR_THREE: AspectRatioStrategy = AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
         val FPS_RANGE: CaptureRequest.Key<Range<Int>> = CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE
+
+        /** A single worker thread that exits after a few idle seconds, so it never needs shutting down. */
+        fun retiringSingleThread(): ThreadPoolExecutor =
+            ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()).apply {
+                allowCoreThreadTimeOut(true)
+            }
 
         fun selector(target: Size): ResolutionSelector = ResolutionSelector.Builder()
             .setAspectRatioStrategy(FOUR_THREE)
