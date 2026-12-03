@@ -2,25 +2,33 @@ package com.deepidv.ui.document
 
 import androidx.activity.compose.BackHandler
 import androidx.camera.core.CameraSelector
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.deepidv.CaptureMode
 import com.deepidv.DeepIDVException
@@ -29,22 +37,33 @@ import com.deepidv.FileInput
 import com.deepidv.R
 import com.deepidv.ui.capture.camerax.CameraPreview
 import com.deepidv.ui.capture.camerax.CameraXController
+import com.deepidv.ui.capture.document.CAPTURED_PHOTO_MAX_SIDE
+import com.deepidv.ui.capture.document.CaptureHelpSheet
 import com.deepidv.ui.capture.document.CaptureOverlay
+import com.deepidv.ui.capture.document.CaptureScreen
 import com.deepidv.ui.capture.document.DetectorDocumentEvaluator
 import com.deepidv.ui.capture.document.DocumentCaptureCopy
 import com.deepidv.ui.capture.document.DocumentCaptureModel
-import com.deepidv.ui.capture.document.CaptureScreen
 import com.deepidv.ui.capture.document.DocumentWindowLayout
+import com.deepidv.ui.capture.document.DoneScreen
+import com.deepidv.ui.capture.document.FlipScreen
+import com.deepidv.ui.capture.document.StageHaptics
 import com.deepidv.ui.capture.document.captureScreen
-import com.deepidv.ui.capture.layout.CaptureRoundButton
-import com.deepidv.ui.components.icons.DeepIDVIcons
-import com.deepidv.ui.components.kit.CameraPermissionScreen
+import com.deepidv.ui.capture.document.rememberDecodedPhoto
 import com.deepidv.ui.capture.image.AndroidImageCodec
 import com.deepidv.ui.capture.image.DocumentStillEncoder
+import com.deepidv.ui.capture.layout.CaptureRoundButton
 import com.deepidv.ui.capture.permission.openAppSettings
 import com.deepidv.ui.capture.permission.rememberCameraAuthorizer
 import com.deepidv.ui.components.DeepIDVScreenRoot
+import com.deepidv.ui.components.icons.DeepIDVIcons
+import com.deepidv.ui.components.kit.CameraPermissionScreen
+import com.deepidv.ui.components.rememberReduceMotion
+import com.deepidv.ui.theme.DeepIDVThemeProvider
 import kotlinx.coroutines.Dispatchers
+
+/** How long one capture screen takes to cross-fade into the next (iOS 0.35 s ease-in-out). */
+private const val SCREEN_FADE_MILLIS = 350
 
 /**
  * Advice, then the camera, then whatever the caller wants done with the images.
@@ -75,7 +94,9 @@ internal fun <Output> DocumentCaptureFlow(
     var cancelledAtIntro by remember { mutableStateOf(false) }
     val latestOnResult by rememberUpdatedState(onResult)
 
-    DeepIDVScreenRoot(forceDark = true) {
+    // Only the camera screen is always dark; the intro and the flip, done and
+    // tips screens follow the host's appearance (iOS).
+    DeepIDVScreenRoot {
         if (!started) {
             BackHandler(enabled = !cancelledAtIntro) {
                 cancelledAtIntro = true
@@ -123,11 +144,12 @@ private fun <Output> DocumentCaptureStage(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widthPx = constraints.maxWidth.toFloat()
         val heightPx = constraints.maxHeight.toFloat()
+        val guideAspect = DocumentWindowLayout.guideAspect(documentType)
         val window = remember(widthPx, heightPx, density, documentType) {
             DocumentWindowLayout.window(
                 width = widthPx,
                 height = heightPx,
-                aspect = DocumentWindowLayout.guideAspect(documentType),
+                aspect = guideAspect,
                 sideMargin = DocumentWindowLayout.SIDE_MARGIN_DP * density.density,
                 centerOffset = DocumentWindowLayout.CENTER_OFFSET_DP * density.density,
             )
@@ -162,32 +184,63 @@ private fun <Output> DocumentCaptureStage(
             }
         }
 
+        val screen = captureScreen(state.stage, model.isFinalSide, state.permissionDenied)
+        val copy = DocumentCaptureCopy.lines(state.stage, model.copyContext)
+        // Decoded once for both screens that show it: frozen in the camera's
+        // window, then framed on the done screen.
+        val photo = rememberDecodedPhoto(state.capturedPhoto, CAPTURED_PHOTO_MAX_SIDE)
+        val reduceMotion = rememberReduceMotion()
+        var showsHelp by remember { mutableStateOf(false) }
+
+        // Above the screen switch, so the last side's success is felt as the
+        // done screen replaces the camera.
+        StageHaptics(state.stage)
+
+        // The flip and done screens are opaque and cover the preview.
         CameraPreview(controller = controller, modifier = Modifier.matchParentSize())
 
-        // Until the flip, done and help screens land (Task 19), every stage but a
-        // refused camera is shown on the camera screen.
-        if (captureScreen(state.stage, model.isFinalSide, state.permissionDenied) == CaptureScreen.PERMISSION) {
-            CameraPermissionScreen(onOpenSettings = { openAppSettings(context) })
-            if (!state.finished) {
-                CaptureRoundButton(
-                    icon = DeepIDVIcons.Close,
-                    label = stringResource(R.string.deepidv_cancel),
-                    onClick = model::cancel,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
-                )
+        Crossfade(
+            targetState = screen,
+            animationSpec = if (reduceMotion) snap() else tween(SCREEN_FADE_MILLIS, easing = EaseInOut),
+            label = "captureScreen",
+            modifier = Modifier.matchParentSize(),
+        ) { shown ->
+            when (shown) {
+                CaptureScreen.CAMERA -> DeepIDVThemeProvider(forceDark = true) {
+                    CaptureOverlay(
+                        state = state,
+                        copy = copy,
+                        window = window,
+                        photo = photo,
+                        onManualCapture = model::triggerManualCapture,
+                        onCancel = if (state.finished) null else model::cancel,
+                        onHelp = { showsHelp = true },
+                    )
+                }
+                CaptureScreen.FLIP -> FlipScreen(copy)
+                CaptureScreen.DONE -> DoneScreen(copy, photo, analyzing = false, guideAspect = guideAspect)
+                CaptureScreen.DONE_ANALYZING -> DoneScreen(copy, photo, analyzing = true, guideAspect = guideAspect)
+                CaptureScreen.PERMISSION -> Box(Modifier.fillMaxSize()) {
+                    CameraPermissionScreen(
+                        onOpenSettings = { openAppSettings(context) },
+                        purpose = stringResource(R.string.deepidv_scan_your_id),
+                    )
+                    if (!state.finished) {
+                        CaptureRoundButton(
+                            icon = DeepIDVIcons.Close,
+                            label = stringResource(R.string.deepidv_cancel),
+                            onClick = model::cancel,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .windowInsetsPadding(WindowInsets.safeDrawing)
+                                .padding(horizontal = 24.dp, vertical = 16.dp),
+                        )
+                    }
+                }
             }
-        } else {
-            CaptureOverlay(
-                state = state,
-                copy = DocumentCaptureCopy.lines(state.stage, model.copyContext),
-                window = window,
-                onManualCapture = model::triggerManualCapture,
-                onCancel = if (state.finished) null else model::cancel,
-                onHelp = null,
-            )
         }
+
+        if (showsHelp) CaptureHelpSheet(onDismiss = { showsHelp = false })
 
         // Once the result is out there is nothing left to cancel; back goes to
         // the host, which is the only party that can move on from here.

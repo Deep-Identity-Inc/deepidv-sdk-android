@@ -97,7 +97,7 @@ import com.deepidv.ui.components.rememberHaptics
 import com.deepidv.ui.components.rememberReduceMotion
 import com.deepidv.ui.localization.resolve
 import com.deepidv.ui.theme.DeepIDVTheme
-import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -118,7 +118,8 @@ private const val PHOTO_FROM_SCALE = 1.03f
 private const val CHECK_FROM = 0.4f
 private const val PHOTO_DAMPING = 0.7f
 private const val PHOTO_RESPONSE = 0.4
-private const val PHOTO_MAX_SIDE = 1280
+/** The longest side, in px, the captured photo is decoded to for the screen. */
+internal const val CAPTURED_PHOTO_MAX_SIDE = 1280
 
 // Words and note (iOS CaptureOverlayView.cameraScreen).
 private val InstructionLift = 64.dp
@@ -154,9 +155,11 @@ private val CapsuleShape = RoundedCornerShape(percent = 50)
  * the top, and help and the manual shutter at the bottom. A captured side
  * freezes in the window with a tick.
  *
- * Only the camera screen: the flip, done and camera-off screens are separate.
+ * Only the camera screen: the flip, done and camera-off screens are separate
+ * (`CaptureScreens.kt`), and the stage haptics ([StageHaptics]) play above
+ * them all, so the last side's success is felt as the done screen comes in.
+ * [photo] is the side just taken, decoded ([rememberDecodedPhoto]).
  *
- * On each stage change the success or warning haptic plays ([stageHaptic]).
  * The instruction is the screen's one polite live region, so TalkBack speaks
  * "title. subtitle" as the stage changes; iOS also posts an announcement, but
  * on Android a second region would read every stage twice.
@@ -169,6 +172,7 @@ internal fun CaptureOverlay(
     state: DocumentCaptureModel.State,
     copy: CaptureCopy,
     window: Rect,
+    photo: ImageBitmap?,
     onManualCapture: () -> Unit,
     onCancel: (() -> Unit)?,
     onHelp: (() -> Unit)?,
@@ -176,14 +180,13 @@ internal fun CaptureOverlay(
 ) {
     val reduceMotion = rememberReduceMotion()
     val stage = state.stage
-    StageHaptics(stage)
     Box(modifier.fillMaxSize()) {
         CaptureSurface(
             stage = stage,
             copy = copy,
             window = window,
             shown = state.shownDocument,
-            photo = rememberDecodedPhoto(state.capturedPhoto, PHOTO_MAX_SIDE),
+            photo = photo,
             reduceMotion = reduceMotion,
         )
         CaptureChrome(
@@ -198,9 +201,13 @@ internal fun CaptureOverlay(
     }
 }
 
-/** Plays [stageHaptic] when the stage changes (not for the stage the screen opens on, as iOS `onChange`). */
+/**
+ * Plays [stageHaptic] when the stage changes (not for the stage the screen
+ * opens on, as iOS `onChange`). Composed above the screen switch, so it plays
+ * whichever screen the stage brings in.
+ */
 @Composable
-private fun StageHaptics(stage: CaptureStage) {
+internal fun StageHaptics(stage: CaptureStage) {
     val haptics = rememberHaptics()
     val last = remember { arrayOf(stage) }
     LaunchedEffect(stage) {
@@ -510,15 +517,20 @@ internal fun rememberDecodedPhoto(photo: FileInput?, maxSide: Int): ImageBitmap?
     return decoded
 }
 
-private fun decodePhoto(photo: FileInput, maxSide: Int): ImageBitmap? {
-    val bytes = try {
-        when (photo) {
-            is FileInput.Bytes -> photo.bytes
-            is FileInput.File -> photo.file.readBytes()
-            else -> null
-        }
-    } catch (_: IOException) {
-        null
+private fun decodePhoto(photo: FileInput, maxSide: Int): ImageBitmap? = try {
+    decodeSubsampled(photo, maxSide)
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    // An unreadable file or a corrupt image: show the screen without the photo.
+    null
+}
+
+private fun decodeSubsampled(photo: FileInput, maxSide: Int): ImageBitmap? {
+    val bytes = when (photo) {
+        is FileInput.Bytes -> photo.bytes
+        is FileInput.File -> photo.file.readBytes()
+        else -> null
     } ?: return null
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
