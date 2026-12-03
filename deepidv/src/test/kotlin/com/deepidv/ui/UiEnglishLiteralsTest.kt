@@ -34,6 +34,7 @@ class UiEnglishLiteralsTest {
         "capture/selfie/SelfieCaptureModel.kt" to 5, // iOS-verbatim cancel, failure and camera-refused messages
         "flow/VerificationFlowModel.kt" to 6, // cancel, failure and anti-cheat messages
         "igaming/AntiCheatModel.kt" to 2, // cancel and unexpected-failure messages
+        "igaming/AntiCheatPresentation.kt" to 1, // unexpected selfie-failure message (the model's unexpected-failure text)
         "liveness/CustomFaceLivenessModel.kt" to 3, // cancel, failure and camera-refused messages
         "reverify/ReVerifyFlowModel.kt" to 6, // iOS-verbatim blank-email, cancel, camera-refused, verified-without-ids, no-id and unexpected-failure messages
         "workflow/DeepIDVWorkflowScreen.kt" to 1, // step-state-unavailable message

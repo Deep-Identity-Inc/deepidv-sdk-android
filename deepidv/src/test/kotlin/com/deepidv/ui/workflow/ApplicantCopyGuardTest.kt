@@ -21,6 +21,8 @@ class ApplicantCopyGuardTest {
         "$ui/workflow/steps/SubmittingStep.kt",
         "$ui/flow/DeepIDVVerificationFlow.kt",
         "$ui/reverify/ReVerifyScreen.kt",
+        "$ui/igaming/AntiCheatCheckScreen.kt",
+        "$ui/igaming/AntiCheatPresentation.kt",
     ).map { File(main, it) }
 
     private fun codeLines(file: File): List<String> = file.readLines().filterNot {
