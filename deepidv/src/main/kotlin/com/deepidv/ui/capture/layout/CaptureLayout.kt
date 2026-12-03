@@ -60,6 +60,7 @@ import com.deepidv.ui.theme.DeepIDVTheme
 internal data class CaptureCopy(val title: UiText, val subtitle: UiText?)
 
 private val RoundButtonSize = 46.dp
+private val RoundButtonTarget = 48.dp
 private val RoundButtonIcon = 17.dp
 private val RoundButtonBorder = 1.dp
 private const val ROUND_BUTTON_FILL_OPACITY = 0.45f
@@ -98,29 +99,36 @@ internal fun Modifier.capturePress(onClick: () -> Unit): Modifier = composed {
 /** A dark round button with a white [icon]: close, help. */
 @Composable
 internal fun CaptureRoundButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    // A 48 dp touch target around the 46 dp disc.
     Box(
         modifier = modifier
             .capturePress(onClick)
             .semantics { contentDescription = label }
-            .size(RoundButtonSize)
-            .background(Color.Black.copy(alpha = ROUND_BUTTON_FILL_OPACITY), CircleShape)
-            .border(RoundButtonBorder, Color.White.copy(alpha = ROUND_BUTTON_BORDER_OPACITY), CircleShape),
+            .size(RoundButtonTarget),
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            icon,
-            contentDescription = null,
-            modifier = Modifier.size(RoundButtonIcon),
-            colorFilter = ColorFilter.tint(Color.White),
-        )
+        Box(
+            Modifier
+                .size(RoundButtonSize)
+                .background(Color.Black.copy(alpha = ROUND_BUTTON_FILL_OPACITY), CircleShape)
+                .border(RoundButtonBorder, Color.White.copy(alpha = ROUND_BUTTON_BORDER_OPACITY), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(RoundButtonIcon),
+                colorFilter = ColorFilter.tint(Color.White),
+            )
+        }
     }
 }
 
 /** A green disc with a tick, glowing softly: the photo was taken. */
 @Composable
-internal fun CaptureCheckBadge(size: Dp) {
+internal fun CaptureCheckBadge(size: Dp, modifier: Modifier = Modifier) {
     val colors = DeepIDVTheme.colors
-    Box(Modifier.size(size).a11yHidden(), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).a11yHidden(), contentAlignment = Alignment.Center) {
         Spacer(
             Modifier
                 .matchParentSize()

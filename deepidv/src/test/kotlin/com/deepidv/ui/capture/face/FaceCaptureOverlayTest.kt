@@ -67,4 +67,19 @@ class FaceCaptureOverlayTest {
         assertNull(parseHexColor("#FF00000"))
         assertNull(parseHexColor("#GG0000"))
     }
+
+    @Test
+    fun `the instruction is read as the title then the subtitle`() {
+        assertEquals(
+            "Hold still. Keep looking at the screen",
+            instructionDescription("Hold still", "Keep looking at the screen"),
+        )
+        assertEquals("Hold still", instructionDescription("Hold still", null))
+    }
+
+    @Test
+    fun `the first flash colour snaps in, later ones blend`() {
+        assertTrue(flashTintSnaps(previous = Color.Transparent))
+        assertTrue(!flashTintSnaps(previous = Color(0xFFFF0000)))
+    }
 }

@@ -1,6 +1,7 @@
 package com.deepidv.ui.capture.face
 
 import android.os.Build
+import androidx.compose.animation.Animatable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
@@ -42,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +72,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -78,6 +81,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -146,6 +150,9 @@ private val InstructionLift = 64.dp
 private val InstructionMaxWidth = 600.dp
 private const val INSTRUCTION_MILLIS = 250
 private const val SUBTITLE_OPACITY = 0.75f
+private val TITLE_SIZE = 26.sp
+private val SUBTITLE_SIZE = 16.sp
+private const val MIN_TEXT_SCALE = 0.8f
 private const val TEXT_SHADOW_OPACITY = 0.35f
 private val TextShadowRadius = 8.dp
 private val TextShadowY = 1.dp
@@ -199,6 +206,16 @@ internal fun parseHexColor(hex: String): Color? {
     if (!HexColor.matches(hex)) return null
     return Color(0xFF000000 or hex.substring(1).toLong(16))
 }
+
+/**
+ * Whether the flash tint jumps straight to the next colour: only when there was
+ * none before, so the first colour does not fade up from transparent black.
+ */
+internal fun flashTintSnaps(previous: Color): Boolean = previous.alpha == 0f
+
+/** What a screen reader says for the instruction: the title, then the subtitle. */
+internal fun instructionDescription(title: String, subtitle: String?): String =
+    if (subtitle == null) title else "$title. $subtitle"
 
 /** An ellipse filling its bounds. */
 private val OvalShape = GenericShape { size, _ -> addOval(Rect(0f, 0f, size.width, size.height)) }
@@ -263,11 +280,17 @@ private fun FaceCaptureSurface(
     // The last colour stays while the layer fades out.
     val lastFlash = remember { mutableStateOf(Color.Transparent) }
     flashColor?.let(::parseHexColor)?.let { lastFlash.value = it }
-    val flashTint by animateColorAsState(
-        lastFlash.value,
-        if (reduceMotion) snap() else tween(FLASH_MILLIS),
-        label = "flashTint",
-    )
+    // The first colour comes in as itself, not blended up from transparent black;
+    // later colours blend into each other.
+    val flashTint = remember { Animatable(Color.Transparent) }
+    LaunchedEffect(lastFlash.value) {
+        val target = lastFlash.value
+        if (reduceMotion || flashTintSnaps(flashTint.value)) {
+            flashTint.snapTo(target)
+        } else {
+            flashTint.animateTo(target, tween(FLASH_MILLIS))
+        }
+    }
 
     val toneColor by animateColorAsState(tone.color(colors), tween(TONE_MILLIS), label = "tone")
     val pulsing = tone == ProgressTone.IDLE && !reduceMotion
@@ -303,7 +326,11 @@ private fun FaceCaptureSurface(
             if (surroundAlpha > 0f) {
                 drawCutoutScrim(rect, oval = true, cornerRadius = 0f, color = CaptureScrimColor.opacity(surroundAlpha))
             }
-            if (flashAlpha > 0f) drawRect(flashTint.copy(alpha = FLASH_OPACITY * flashAlpha))
+            if (flashAlpha > 0f) {
+                // Before the snap lands (one frame), draw the target itself.
+                val tint = flashTint.value.takeUnless(::flashTintSnaps) ?: lastFlash.value
+                drawRect(tint.copy(alpha = FLASH_OPACITY * flashAlpha))
+            }
         }
 
         if (capturedImage != null) CapturedPhoto(capturedImage, oval, photoShown::value)
@@ -423,7 +450,11 @@ private fun Instruction(title: UiText, subtitle: UiText?, reduceMotion: Boolean,
         targetState = words,
         animationSpec = if (reduceMotion) snap() else tween(INSTRUCTION_MILLIS),
         label = "instruction",
-        modifier = modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        // Only the target words are exposed, so a crossfade never reads old and new together.
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = instructionDescription(words.first, words.second)
+            liveRegion = LiveRegionMode.Polite
+        },
     ) { (titleText, subtitleText) ->
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -431,7 +462,7 @@ private fun Instruction(title: UiText, subtitle: UiText?, reduceMotion: Boolean,
         ) {
             BasicText(
                 titleText,
-                style = typography.heading(26.sp).copy(
+                style = typography.heading(TITLE_SIZE).copy(
                     fontWeight = FontWeight.SemiBold,
                     color = colors.grey.s50,
                     textAlign = TextAlign.Center,
@@ -439,22 +470,28 @@ private fun Instruction(title: UiText, subtitle: UiText?, reduceMotion: Boolean,
                 ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                autoSize = shrinkToFit(TITLE_SIZE),
             )
             if (subtitleText != null) {
                 BasicText(
                     subtitleText,
-                    style = typography.body(16.sp).copy(
+                    style = typography.body(SUBTITLE_SIZE).copy(
                         color = colors.grey.s50.opacity(SUBTITLE_OPACITY),
                         textAlign = TextAlign.Center,
                         shadow = shadow,
                     ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    autoSize = shrinkToFit(SUBTITLE_SIZE),
                 )
             }
         }
     }
 }
+
+/** Shrinks to at most 80% of [size] to fit two lines, as iOS `minimumScaleFactor(0.8)`. */
+private fun shrinkToFit(size: TextUnit): TextAutoSize =
+    TextAutoSize.StepBased(minFontSize = size * MIN_TEXT_SCALE, maxFontSize = size)
 
 /** The close button and the manual shutter, inside the safe area. */
 @Composable
