@@ -63,8 +63,9 @@ dependencies {
 }
 ```
 
-To use a build of this repository instead, run `./gradlew publishToMavenLocal`
-here and add `mavenLocal()` to the repositories above.
+Until 1.3.1 is published to Maven Central, build this repository with
+`./gradlew publishToMavenLocal` and add `mavenLocal()` to the repositories
+above. Do the same to try any unreleased build.
 
 - `deepidv-core` declares `android.permission.INTERNET`, so it merges into your
   manifest. You declare `CAMERA` yourself.
@@ -239,9 +240,10 @@ to verify the applicant:
 
 | Play data type                                       | What the SDK sends                                                                                     | When                                                                       |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| Photos and videos › Photos                           | ID document images, selfies, and liveness frames.                                                      | Whenever a capture screen or a headless method runs.                       |
+| Photos and videos › Photos                           | ID document images, selfies, and liveness frames.                                                      | When a screen or headless method sends them. (`SelfieCaptureScreen` sends nothing: it hands the photo to you.) |
 | Photos and videos › Videos                           | The liveness replay clip.                                                                              | During a liveness check, when the device can record one.                   |
 | Personal info › Name, Email address, Phone number    | The `WorkflowUser` fields (`phone` is optional). The `email` you pass to `ReVerifyScreen`.             | When the SDK creates a workflow session, and when it re-verifies.          |
+| Personal info › User IDs                             | `WorkflowUser.externalId`.                                                                             | Only when **your app** passes one.                                         |
 | Device or other IDs                                  | The `deviceFingerprint` you pass to `checkAntiCheat` or `AntiCheatCheckScreen`.                        | Only when **your app** passes one. See [Device fingerprints](#device-fingerprints). |
 | Location › Approximate location                      | The `ipAddress` you pass to `checkVPN` or `checkIPJurisdiction`. The jurisdiction check turns it into a location. | Only when **your app** passes one.                                  |
 
@@ -569,14 +571,15 @@ callback:
   `verifyIdentity`. After auto-capture the photo is held, frozen in the oval
   with a tick, for about 900 ms before `onResult` fires; backing out during that
   hold reports `CANCELLED`. If the app goes to the background, the selfie
-  starts over when the user comes back.
+  starts over when the user comes back. Inside a workflow ID step, its
+  subtitle follows the step's `faceFrontPhotoOnly` setting.
 - **`CustomFaceLivenessScreen(client, sessionId, onResult, modifier)`**: the
   face-liveness check → `FaceLivenessResult` (see [Face liveness](#face-liveness)).
 - **`AntiCheatCheckScreen(client, sessionId, deviceFingerprint, onResult, modifier)`**:
   face capture plus the iGaming anti-cheat check (see [iGaming checks](#igaming-checks)).
 
-`modifier` is the last parameter of these screens, so a trailing lambda doesn't
-compile: pass `onResult` (or `onSelect`) by name.
+In these screens the callback is not the last parameter, so a trailing lambda
+doesn't compile: pass `onResult` (or `onSelect`) by name.
 
 ```kotlin
 @Composable
@@ -598,7 +601,13 @@ comes into view (15 seconds into a side at the latest), because of glare, low
 light or motion, a **manual shutter** appears so the user is never stuck.
 Two-sided documents are captured front then back; passports are front-only.
 `DocumentScannerScreen` runs on the on-device checks only: deepidv's document
-classifier runs inside workflow ID steps.
+classifier runs inside workflow ID steps, when the session allows it and
+`DeepIDVConfig.usesDocumentClassifier` is on. If the classifier isn't
+available, capture falls back to the on-device checks and the step still
+captures. That happens on a 403 (your organization isn't allow-listed), when
+the session id is refused, or when the classifier doesn't answer in time.
+Until the classifier has answered once, the step submits no classifier
+fields.
 
 `DocumentScannerScreen` and `SelfieCaptureScreen` report nothing when your app
 simply navigates away from them.
@@ -610,7 +619,7 @@ No `Fragment` or `View` wrappers are shipped. Host any SDK screen in a
 
 ```kotlin
 class VerifyActivity : ComponentActivity() {
-    private val client = DeepIDVClient(apiKey = "your-app-token")
+    private val client = DeepIDVClient(apiKey = "your-api-key")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -691,6 +700,8 @@ fun LivenessCheck(client: DeepIDVClient, sessionId: String, onDone: () -> Unit) 
   and no attempt is used up. An upload already in flight continues.
 - **Rotation** mid-upload neither creates a second session nor uploads twice;
   rotation mid-capture restarts the camera and challenge for the same session.
+  A rotation while the first camera-permission dialog is up is handled: the
+  answer still reaches the check.
 - **"Don't keep activities"** (Activity destroyed without a configuration
   change): the screen reports `CANCELLED`, and a new liveness session is
   created when it is shown again. **Process death delivers nothing.**
@@ -839,8 +850,9 @@ fun ReVerifyApplicant(client: DeepIDVClient, email: String, onDone: () -> Unit) 
 | `NOT_PREVIOUSLY_VERIFIED` | The user exists, but has no verified session under this workflow to match against. A session approved only moments ago may land here briefly while it is prepared for matching. |
 
 Members are added to `ReVerifyResult`, `FailureReason` and `NotEligibleReason`
-in minor releases, so a `when` over `FailureReason` or `NotEligibleReason`
-should carry an `else` branch.
+in minor releases. Branch on the cases you need and send the rest to an
+`else` branch. (An `else` on a `when` that lists every current case compiles
+with a "redundant else" warning.)
 
 **The screen renders nothing once `onResult` fires**, whether it reported a
 success or a failure: no confirmation or failure screen, no Done button, and it
@@ -996,7 +1008,7 @@ app's package name and `ANDROID_ID`, formatted as a UUID, so the raw
 device. It survives a reinstall of the same app, resets on a factory reset, and
 differs per user profile. Where `ANDROID_ID` is unusable, a random UUID is
 minted once and kept in a file under `noBackupFilesDir`, so Auto Backup never
-copies it to another device. The first call may read or write that file, so
+copies it to another device. That fallback value doesn't survive a reinstall. The first call may read or write that file, so
 make it off the main thread if that matters to you; later calls return a
 cached value.
 
@@ -1153,9 +1165,9 @@ itself off and capture falls back to on-device checks.
   `camera-view`), `activity-compose`, the lifecycle Compose artifacts, and ML
   Kit face detection. No CameraX or ML Kit type appears in the SDK's public API.
 - **ML Kit face detection is bundled**: it works offline and without Google
-  Play services. It adds about **6.9 MB per ABI** (native libraries plus the
-  model; about 33 MB across 4 ABIs in a universal APK). Ship an Android App
-  Bundle, or use ABI splits, so each device downloads only its own ABI.
+  Play services. In a universal APK it adds about **33 MB of native
+  libraries across 4 ABIs**, plus about **4 MB of models**. Ship an Android
+  App Bundle, or use ABI splits, so each device gets only its own ABI.
 - `com.google.mlkit:face-detection` pulls in
   `com.google.android.gms:play-services-mlkit-face-detection` (a thin client,
   not the unbundled model), `play-services-tasks` and `play-services-basement`.
@@ -1171,8 +1183,10 @@ The Android SDK has the same features as iOS 1.3.1. Where Android behaves
 differently, it is on purpose:
 
 - **Lifecycle.** Screens survive rotation without opening a session or sending
-  a call twice. Leaving a screen mid-run reports `CANCELLED` once, so
-  `onResult` never goes silent. Process death is not resumed for you: keep the
+  a call twice. Leaving the workflow screen, the guided flow, or the liveness,
+  re-verify or anti-cheat screen mid-run reports `CANCELLED` once, so
+  `onResult` never goes silent there. `DocumentScannerScreen` and
+  `SelfieCaptureScreen` report nothing when your app navigates away. Process death is not resumed for you: keep the
   session id and restart with `WorkflowSessionSource.Resume(sessionId)`.
 - **Per-attempt results.** `CustomFaceLivenessScreen` and `AntiCheatCheckScreen`
   call `onResult` once per attempt. Removing either screen mid-attempt reports
@@ -1202,8 +1216,9 @@ differently, it is on purpose:
 - **Device fingerprint** is derived from `ANDROID_ID` and your package name,
   instead of a random value in the keychain.
 - **Center Stage** doesn't exist on Android, so there is nothing to turn off.
-- **ML Kit** face detection is bundled and adds about 6.9 MB per ABI. iOS uses
-  Apple's frameworks only.
+- **ML Kit** face detection is bundled (about 33 MB of native libraries across
+  4 ABIs plus about 4 MB of models in a universal APK). iOS uses Apple's
+  frameworks only.
 
 ## Development
 

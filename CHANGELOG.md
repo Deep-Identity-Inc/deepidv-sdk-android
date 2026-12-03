@@ -133,9 +133,11 @@ minor versions together when a feature lands on both.
   Pass `showsCompletionScreen = false` to report it straight away.
 - A step that ends a workflow run with an error now shows an error screen.
   `onResult` fires with the failure when the user closes it.
-- Leaving a screen mid-run (back, navigating away, removing it) now reports
+- Leaving the workflow screen, the guided flow, or the liveness, re-verify or
+  anti-cheat screen mid-run (back, navigating away, removing it) now reports
   `CANCELLED` once. Before, `onResult` did not fire. Handle `CANCELLED`, and
-  pop the screen when it arrives.
+  pop the screen when it arrives. `DocumentScannerScreen` and
+  `SelfieCaptureScreen` still report nothing when your app navigates away.
 
 ### Android differences from iOS
 
@@ -147,8 +149,10 @@ minor versions together when a feature lands on both.
 - The screens survive rotation without opening a session twice. Process death
   is not resumed for you: keep the session id and restart with
   `WorkflowSessionSource.Resume(sessionId)`.
-- Leaving a screen mid-run reports `CANCELLED` once, so `onResult` never goes
-  silent.
+- Leaving the workflow screen, the guided flow, or the liveness, re-verify or
+  anti-cheat screen mid-run reports `CANCELLED` once, so `onResult` never goes
+  silent there. `DocumentScannerScreen` and `SelfieCaptureScreen` report
+  nothing when your app navigates away.
 - `checkAntiCheat`, `checkVPN` and `checkIPJurisdiction` report a 409
   `STEP_NOT_CONFIGURED` as `CONFLICT` with `apiCode`
   `ApiErrorCode.STEP_NOT_CONFIGURED`.
@@ -165,7 +169,7 @@ minor versions together when a feature lands on both.
   Android.
 - There is no Center Stage on Android, so there is nothing to turn off.
 - ML Kit face detection is bundled: it works offline and without Google Play
-  services, and adds about 6.9 MB per ABI. Ship an App Bundle or use ABI
-  splits.
+  services, and adds about 33 MB of native libraries across 4 ABIs plus about
+  4 MB of models to a universal APK. Ship an App Bundle or use ABI splits.
 
 [1.3.1]: https://github.com/Deep-Identity-Inc/deepidv-sdk-android/tree/1.3.1
