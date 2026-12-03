@@ -79,13 +79,19 @@ internal object DetectDiagnostics {
         }
     }
 
-    /** How a normal call's answer was used: the scan rules' reading and what the scan now does. */
+    /**
+     * How a normal call's answer was used: the scan rules' reading, what the scan
+     * now does, and whether its box can stand in for the on-device detector
+     * ([serverBox], judged as it lands: never stale yet; a frame's own line says
+     * whether it was still fresh when the frame was measured).
+     */
     fun used(
         frameGood: Boolean,
         decision: ScanDecision?,
         step: ClassifierScanPolicy.Step,
         holding: Boolean,
         wrongWayShown: Boolean,
+        serverBox: ServerBoxStatus,
     ): String = buildString {
         append("used: frameGood=").append(if (frameGood) "yes" else "no")
         append(" decision=").append(decision?.key?.diagnosticName ?: "-")
@@ -95,7 +101,7 @@ internal object DetectDiagnostics {
         step.mismatch?.let { append(" mismatch=").append(it.id) }
         if (wrongWayShown) append(" wrongWay=yes")
         step.fallback?.let { append(" fallback=on-device") }
-        append(" serverBox=unused")
+        append(" serverBox=").append(serverBox.diagnosticName)
     }
 
     private fun reason(reason: DetectFailure.Reason): String = when (reason) {

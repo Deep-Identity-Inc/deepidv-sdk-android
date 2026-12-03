@@ -49,6 +49,11 @@ internal class FakeImaging(
     /** Sharpness by photo bytes, ahead of [stillSharpness]. */
     val sharpnessOf: MutableMap<List<Byte>, Double?> = mutableMapOf()
 
+    /** The size every prepared frame is said to be, the space the classifier's box comes back in; unknown when `null`. */
+    var size: Pair<Int, Int>? = null
+
+    override fun imageSize(frame: PreparedFrame): Pair<Int, Int>? = size
+
     override fun prepare(frame: ColorFrame, box: NormRect?): PreparedFrame =
         PreparedFrame(frame.timestampNanos.toString().toByteArray())
 
@@ -94,6 +99,15 @@ internal class FakeClassifier(var verdict: ClassifierVerdict) : DocumentClassify
     var observed: Int = 0
         private set
 
+    /** The classifier's card box, as [serverBox] hands it out. */
+    var serverBoxReading: ServerBoxReading = ServerBoxReading.UNUSED
+
+    /** Every `maxCenterJitter` the model asked [serverBox] with. */
+    val serverBoxJitters: MutableList<Double> = mutableListOf()
+
+    /** The reading of every frame observed, in order. */
+    val qualities: MutableList<CaptureQuality> = mutableListOf()
+
     /** `manual` of each capture, in order. */
     val captures: MutableList<Boolean> = mutableListOf()
 
@@ -107,6 +121,12 @@ internal class FakeClassifier(var verdict: ClassifierVerdict) : DocumentClassify
 
     override fun observe(frame: CameraFrame, quality: CaptureQuality, framed: Boolean, visionReady: Boolean, now: Double) {
         observed += 1
+        qualities += quality
+    }
+
+    override fun serverBox(now: Double, maxCenterJitter: Double): ServerBoxReading {
+        serverBoxJitters += maxCenterJitter
+        return serverBoxReading
     }
 
     override fun verdict(now: Double): ClassifierVerdict = verdict

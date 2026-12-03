@@ -3,6 +3,7 @@ package com.deepidv.ui.capture.document
 import com.deepidv.DocumentType
 import com.deepidv.ui.capture.CameraFrame
 import com.deepidv.ui.capture.LumaPlane
+import com.deepidv.ui.capture.document.classifier.ServerBoxStatus
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -200,6 +201,41 @@ class CaptureDiagnosticsTest {
         val line = recorder.lines.single()
         assertTrue(line.startsWith("doc frame det=none("), line)
         assertTrue("| no document | gate=Searching" in line, line)
+    }
+
+    @Test
+    fun `a frame measured on the classifier's box says so`() {
+        val recorder = Recorder(enabled = true)
+        val analyzer = DocumentCaptureAnalyzer(DocumentType.DRIVERS_LICENSE)
+        val plane = SyntheticLuma.card(card = LANDSCAPE)
+        val quality = DetectorDocumentEvaluator.measure(plane, LANDSCAPE, isPortrait = false)
+        recorder.diagnostics.begin(0.0)
+        val decision = analyzer.evaluate(quality)
+        recorder.diagnostics.reportFrame(
+            quality, analyzer, DocumentCaptureTunables(), true, decision, null,
+            CaptureGuidance.HoldSteady, CaptureStage.HoldStill, 0f,
+            serverBox = ServerBoxStatus.USED,
+        )
+
+        val line = recorder.lines.single()
+        assertTrue(" det=server serverBox=used | fill=" in line, line)
+    }
+
+    @Test
+    fun `a missed frame says why the classifier's box was not used`() {
+        val recorder = Recorder(enabled = true)
+        val analyzer = DocumentCaptureAnalyzer(DocumentType.DRIVERS_LICENSE)
+        val quality = CaptureQuality(documentDetected = false)
+        recorder.diagnostics.begin(0.0)
+        recorder.diagnostics.reportFrame(
+            quality, analyzer, DocumentCaptureTunables(), true, analyzer.evaluate(quality), null,
+            CaptureGuidance.Searching, CaptureStage.FindDocument, 0f,
+            serverBox = ServerBoxStatus.STALE,
+        )
+
+        val line = recorder.lines.single()
+        assertTrue(" serverBox=stale | no document" in line, line)
+        assertFalse("det=server" in line, line)
     }
 
     private companion object {

@@ -96,6 +96,43 @@ class DetectDiagnosticsTest {
         assertTrue(line.startsWith("detect #1 rot=0 sent=1280x640 crop[l="), line)
         assertTrue("present=yes box[x=0.10 y=0.10 w=0.80 h=0.80 score=0.97] class=ca_on_dl" in line, line)
         assertTrue(" | used: frameGood=yes decision=identifying shown=" in line, line)
-        assertTrue(line.endsWith(" serverBox=unused"), line)
+        // The first box has nothing to be steady against yet.
+        assertTrue(line.endsWith(" serverBox=unsteady"), line)
+    }
+
+    @Test
+    fun `the answer line says whether its box can stand in for the detector`() = runTest {
+        val lines = scanTwice()
+
+        assertTrue(lines[0].endsWith(" serverBox=unsteady"), lines[0])
+        assertTrue(lines[1].endsWith(" serverBox=used"), lines[1])
+    }
+
+    private fun TestScope.scanTwice(): List<String> {
+        val lines = mutableListOf<String>()
+        val imaging = object : ClassifierImaging by FakeImaging() {
+            override fun imageSize(frame: PreparedFrame): Pair<Int, Int> = 1280 to 640
+        }
+        val scanner = DocumentClassifierScanner(
+            documentType = DocumentType.DRIVERS_LICENSE,
+            sessionId = "sess-test-1",
+            detector = ScriptedDetector(answer),
+            imaging = imaging,
+            availability = ClassifierAvailability(),
+            scope = this,
+            clock = { testScheduler.currentTime / 1000.0 },
+            debugEnabled = { true },
+            debug = { if (it.startsWith("detect ")) lines += it },
+        )
+        try {
+            for (i in 0 until 2) {
+                scanner.observe(colourFrame(i, quality), quality, framed = true, visionReady = false, now = i * 0.5)
+                testScheduler.runCurrent()
+                testScheduler.advanceTimeBy(500)
+            }
+        } finally {
+            scanner.stop()
+        }
+        return lines
     }
 }

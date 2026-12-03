@@ -78,4 +78,13 @@ internal interface DocumentClassifying {
 
     /** The document the classifier names for the screen, or `null`. */
     val shownDocument: ShownDocument? get() = null
+
+    /**
+     * The classifier's latest card box for a frame at [now] that the on-device
+     * detector found nothing in, and whether it may stand in for the detector:
+     * only a fresh, confident box from a normal call, steady within
+     * [maxCenterJitter] (the analyzer's limit) since the answer before.
+     * [ServerBoxReading.UNUSED] while the classifier is out of play.
+     */
+    fun serverBox(now: Double, maxCenterJitter: Double): ServerBoxReading = ServerBoxReading.UNUSED
 }

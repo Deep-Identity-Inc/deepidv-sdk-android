@@ -2,6 +2,7 @@ package com.deepidv.ui.capture.document
 
 import com.deepidv.DocumentType
 import com.deepidv.ui.capture.CameraFrame
+import com.deepidv.ui.capture.LumaPlane
 import kotlin.math.max
 import kotlin.math.min
 
@@ -23,24 +24,39 @@ internal class DetectorDocumentEvaluator(
         val described = if (diagnostics?.armed == true) diagnostics.detector else null
         val detection = detector.detect(plane, DocumentCaptureAnalyzer.aspectTargets(type), described)
             ?: return NOT_DETECTED
-        val box = detection.box
-
-        val widthPx = box.width * plane.width
-        val heightPx = box.height * plane.height
-        val stride = LumaMetrics.stride(plane, box)
-        return CaptureQuality(
-            documentDetected = true,
-            fillRatio = box.width,
-            aspectRatio = if (widthPx > 0 && heightPx > 0) max(widthPx, heightPx) / min(widthPx, heightPx) else 0.0,
-            sharpness = LumaMetrics.sharpness(plane, box, stride),
-            glareRatio = LumaMetrics.glare(plane, box, stride),
-            center = Offset(box.centerX, box.centerY),
-            boundingBox = box,
-            isPortrait = detection.isPortrait,
-        )
+        return measure(plane, detection.box, detection.isPortrait)
     }
 
-    private companion object {
-        val NOT_DETECTED = CaptureQuality(documentDetected = false)
+    companion object {
+        private val NOT_DETECTED = CaptureQuality(documentDetected = false)
+
+        /**
+         * The reading of a document found at [box] in [plane]: fill is the box's
+         * share of the width, aspect its long side over its short side in pixels,
+         * and focus and glare are read off [plane] inside it. Also how the capture
+         * model measures a frame on the classifier's box.
+         */
+        fun measure(plane: LumaPlane, box: NormRect, isPortrait: Boolean): CaptureQuality {
+            val widthPx = box.width * plane.width
+            val heightPx = box.height * plane.height
+            val stride = LumaMetrics.stride(plane, box)
+            return CaptureQuality(
+                documentDetected = true,
+                fillRatio = box.width,
+                aspectRatio = if (widthPx > 0 && heightPx > 0) max(widthPx, heightPx) / min(widthPx, heightPx) else 0.0,
+                sharpness = LumaMetrics.sharpness(plane, box, stride),
+                glareRatio = LumaMetrics.glare(plane, box, stride),
+                center = Offset(box.centerX, box.centerY),
+                boundingBox = box,
+                isPortrait = isPortrait,
+            )
+        }
+
+        /**
+         * [measure] on a box with no detector's word on how the card is held: it
+         * is held sideways when the box is taller than wide in [plane]'s pixels.
+         */
+        fun measure(plane: LumaPlane, box: NormRect): CaptureQuality =
+            measure(plane, box, isPortrait = box.height * plane.height > box.width * plane.width)
     }
 }

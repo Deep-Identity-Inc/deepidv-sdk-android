@@ -2,11 +2,12 @@ package com.deepidv.ui.capture.document
 
 import com.deepidv.ui.capture.document.DetectorDiagnostics.Companion.f2
 import com.deepidv.ui.capture.document.classifier.ClassifierVerdict
+import com.deepidv.ui.capture.document.classifier.ServerBoxStatus
 
 /**
  * The document capture's debug log: at most one line every [minInterval]
  * seconds with the whole gate state of a frame — what the detector found (or
- * the best it could not accept), the measured fill, aspect, glare, sharpness
+ * the best it could not accept, and whether the classifier's box stood in), the measured fill, aspect, glare, sharpness
  * and movement against their limits, the analyzer's verdict, the classifier's
  * and the stage on screen.
  *
@@ -52,7 +53,9 @@ internal class CaptureDiagnostics(
     /**
      * Writes the armed frame's line, then disarms. [decision] is the analyzer's
      * gate verdict, [verdict] the classifier's (`null` without one), [guidance]
-     * and [stage] what the screen was given.
+     * and [stage] what the screen was given. [serverBox] is set when the
+     * detector found nothing and the classifier's box was asked for: `det=server`
+     * when the frame was measured on it, and why not otherwise.
      */
     fun reportFrame(
         quality: CaptureQuality,
@@ -64,12 +67,17 @@ internal class CaptureDiagnostics(
         guidance: CaptureGuidance?,
         stage: CaptureStage,
         holdProgress: Float,
+        serverBox: ServerBoxStatus? = null,
     ) {
         if (!armed) return
         armed = false
         write(
             buildString {
                 append("doc frame ").append(detector.describe())
+                if (serverBox != null) {
+                    if (serverBox == ServerBoxStatus.USED) append(" det=server")
+                    append(" serverBox=").append(serverBox.diagnosticName)
+                }
                 append(" | ")
                 if (quality.documentDetected) {
                     append("fill=").append(f2(quality.fillRatio)).append('/').append(f2(analyzer.minFill))
