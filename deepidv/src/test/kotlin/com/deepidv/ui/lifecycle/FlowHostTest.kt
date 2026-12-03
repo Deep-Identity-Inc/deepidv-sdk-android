@@ -1,0 +1,85 @@
+package com.deepidv.ui.lifecycle
+
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class FlowHostTest {
+    @BeforeTest fun main() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @AfterTest fun reset() = Dispatchers.resetMain()
+
+    @Test fun `a retained model is built once per key`() {
+        val host = FlowHost()
+        var built = 0
+        val a = host.retain("workflow") { built++; Any() }
+        val b = host.retain("workflow") { built++; Any() }
+        assertSame(a, b)
+        assertEquals(1, built)
+    }
+
+    @Test fun `dropping a step model cancels its work`() = runTest {
+        val store = StepModelStore(backgroundScope)
+        var scope: CoroutineScope? = null
+        store.obtain("s-0-1") { scope = it; Any() }
+        val kept = store.obtain("s-1-2") { Any() }
+        store.retainOnly("s-1-2")
+        assertFalse(scope!!.isActive)
+        assertSame(kept, store.obtain<Any>("s-1-2") { error("rebuilt") })
+    }
+
+    @Test fun `a result waits for a host to attach and is delivered once`() {
+        val sink = ResultSink<Int>()
+        val got = mutableListOf<Result<Int>>()
+        sink.deliver(Result.success(7))
+        sink.attach { got += it }
+        sink.detach()
+        sink.attach { got += it }
+        assertEquals(listOf(Result.success(7)), got)
+    }
+
+    @Test fun `a result goes to the callback attached last`() {
+        val sink = ResultSink<Int>()
+        val old = mutableListOf<Int>()
+        val new = mutableListOf<Int>()
+        sink.attach { old += it.getOrThrow() }
+        sink.detach()
+        sink.attach { new += it.getOrThrow() }
+        sink.deliver(Result.success(1))
+        assertEquals(emptyList(), old)
+        assertEquals(listOf(1), new)
+    }
+
+    @Test fun `rotation keeps the run, leaving cancels it`() {
+        assertFalse(shouldCancelOnDispose(true))
+        assertTrue(shouldCancelOnDispose(false))
+        assertTrue(shouldCancelOnDispose(null))
+    }
+
+    @Test fun `clearing the host cancels the run and its step models`() {
+        val store = ViewModelStore()
+        val host = ViewModelProvider.create(store, viewModelFactory { initializer { FlowHost() } })["k", FlowHost::class]
+        var cancels = 0
+        host.cancelOnClear = { cancels++ }
+        var stepScope: CoroutineScope? = null
+        host.stepModels.obtain("s") { stepScope = it; Any() }
+        store.clear()
+        assertEquals(1, cancels)
+        assertFalse(stepScope!!.isActive)
+    }
+}

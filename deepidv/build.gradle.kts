@@ -75,6 +75,8 @@ dependencies {
     // camera binds its use cases to.
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    // Run state survives configuration changes.
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test.junit)
