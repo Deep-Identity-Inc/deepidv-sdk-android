@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.deepidv.DeepIDVLanguage
 import com.deepidv.FileInput
 import com.deepidv.ui.capture.camerax.CameraPreview
 import com.deepidv.ui.capture.camerax.CameraXController
@@ -43,11 +44,17 @@ import kotlinx.coroutines.Dispatchers
  * simply navigates away.
  *
  * @param onResult invoked once with the captured selfie or the reason there is not one.
+ * @param language the language of the screen's text; `null` keeps the enclosing
+ *   SDK screen's, else follows the device. Because this screen takes no client,
+ *   pass your `DeepIDVConfig.language` here. Setting it per screen (or per
+ *   client) is an intentional deviation from iOS, where the last client created
+ *   sets the language for every SDK view.
  */
 @Composable
 fun SelfieCaptureScreen(
     onResult: (Result<FileInput>) -> Unit,
     modifier: Modifier = Modifier,
+    language: DeepIDVLanguage? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -77,7 +84,7 @@ fun SelfieCaptureScreen(
 
     LaunchedEffect(model) { model.run() }
 
-    DeepIDVScreenRoot(forceDark = true) {
+    DeepIDVScreenRoot(language = language, forceDark = true) {
         Box(modifier.fillMaxSize()) {
             CameraPreview(controller = controller, modifier = Modifier.matchParentSize())
 

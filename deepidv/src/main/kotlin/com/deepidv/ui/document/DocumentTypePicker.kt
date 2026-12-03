@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deepidv.DeepIDVLanguage
 import com.deepidv.DocumentType
 import com.deepidv.ui.capture.CaptureCloseButton
 import com.deepidv.ui.components.DeepIDVScreenRoot
@@ -55,17 +56,24 @@ internal fun DocumentType.pickerTitle(): String = when (this) {
  * rather than inferred from the image afterwards.
  *
  * @param onSelect invoked with the chosen type when Continue is pressed.
+ * @param language the language of the screen's text; `null` keeps the enclosing
+ *   SDK screen's, else follows the device. Because this screen takes no client,
+ *   pass your `DeepIDVConfig.language` here. Setting it per screen (or per
+ *   client) is an intentional deviation from iOS, where the last client created
+ *   sets the language for every SDK view.
  */
 @Composable
 fun DocumentTypePicker(
     onSelect: (DocumentType) -> Unit,
     modifier: Modifier = Modifier,
+    language: DeepIDVLanguage? = null,
 ) {
     DocumentTypePicker(
         availableTypes = DocumentType.pickable,
         heading = "Select your verification method",
         onSelect = onSelect,
         modifier = modifier,
+        language = language,
     )
 }
 
@@ -82,10 +90,11 @@ internal fun DocumentTypePicker(
     onSelect: (DocumentType) -> Unit,
     modifier: Modifier = Modifier,
     onCancel: (() -> Unit)? = null,
+    language: DeepIDVLanguage? = null,
 ) {
     var selected by remember { mutableStateOf<DocumentType?>(null) }
 
-    DeepIDVScreenRoot {
+    DeepIDVScreenRoot(language = language) {
         Column(
             modifier = modifier
                 .fillMaxSize()
