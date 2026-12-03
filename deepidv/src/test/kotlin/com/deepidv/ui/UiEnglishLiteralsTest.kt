@@ -47,6 +47,7 @@ class UiEnglishLiteralsTest {
 
         // Permanent: developer messages inside DeepIDVException, never rendered (iOS verbatim where iOS has them).
         "flow/VerificationFlowModel.kt" to 6, // cancel, failure and anti-cheat messages
+        "liveness/CustomFaceLivenessModel.kt" to 3, // cancel, failure and camera-refused messages
         "workflow/DeepIDVWorkflowScreen.kt" to 1, // step-state-unavailable message
         "workflow/WorkflowFlowModel.kt" to 6, // cancel and failure messages
         "workflow/WorkflowStepUiRegistry.kt" to 1, // unsupported-step message

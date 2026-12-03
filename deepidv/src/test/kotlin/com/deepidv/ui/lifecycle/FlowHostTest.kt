@@ -124,6 +124,19 @@ class FlowHostTest {
         assertEquals(listOf(1), live)
     }
 
+    @Test fun `a sink for one result per attempt passes every result on, in order, buffered or not`() {
+        val sink = ResultSink<Int>(oneResult = false)
+        val got = mutableListOf<Int>()
+        sink.deliver(Result.success(1))
+        sink.deliver(Result.success(2))
+        sink.attach { got += it.getOrThrow() }
+        sink.deliver(Result.success(3))
+        sink.detach()
+        sink.deliver(Result.success(4))
+        sink.attach { got += it.getOrThrow() }
+        assertEquals(listOf(1, 2, 3, 4), got)
+    }
+
     @Test fun `leaving for good cancels the run, then drops its step models, then detaches`() = runTest {
         val store = StepModelStore(backgroundScope)
         val sink = ResultSink<Int>()

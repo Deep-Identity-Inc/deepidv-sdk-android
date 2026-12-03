@@ -100,39 +100,41 @@ internal class StepModelStore(private val parent: CoroutineScope) {
 }
 
 /**
- * Carries a run's single result to whichever `onResult` is attached now.
+ * Carries a run's result to whichever `onResult` is attached now.
  *
  * A result produced while no callback is attached (between a rotation's
  * dispose and the new composition's attach) is buffered and handed to the
- * next [attach], once. A run has one result: every [deliver] after the first
- * is ignored.
+ * next [attach], once. By default ([oneResult]) a run has one result: every
+ * [deliver] after the first is ignored. A screen whose contract is one result
+ * per attempt (the standalone liveness screen, where Try again starts a new
+ * attempt) passes `oneResult = false`, and every result is passed on in order.
  */
-internal class ResultSink<T> {
+internal class ResultSink<T>(private val oneResult: Boolean = true) {
 
     private val lock = Any()
     private var target: ((Result<T>) -> Unit)? = null
-    private var pending: Result<T>? = null
+    private val pending = ArrayDeque<Result<T>>()
     private var delivered = false
 
-    /** Targets [target]; a buffered result is delivered to it, then cleared. */
+    /** Targets [target]; buffered results are delivered to it, then cleared. */
     fun attach(target: (Result<T>) -> Unit) {
         val buffered = synchronized(lock) {
             this.target = target
-            pending.also { pending = null }
+            pending.toList().also { pending.clear() }
         }
-        buffered?.let(target)
+        buffered.forEach(target)
     }
 
     fun detach() {
         synchronized(lock) { target = null }
     }
 
-    /** Delivers the first result to the attached target, or buffers it until one attaches. */
+    /** Delivers [result] to the attached target, or buffers it until one attaches. */
     fun deliver(result: Result<T>) {
         val current = synchronized(lock) {
-            if (delivered) return
+            if (oneResult && delivered) return
             delivered = true
-            target.also { if (it == null) pending = result }
+            target.also { if (it == null) pending.addLast(result) }
         }
         current?.invoke(result)
     }
