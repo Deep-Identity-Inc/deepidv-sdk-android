@@ -68,6 +68,12 @@ internal object DeepIDVIcons {
             "V15 h4 V16.5 Z M18 13.5 h-4 V12 h4 V13.5 Z",
     )
 
+    /** iOS `arrow.up`. */
+    val ArrowUpward: ImageVector = icon(
+        "ArrowUpward",
+        "M4 12 l1.41 1.41 L11 7.83 V20 h2 V7.83 l5.58 5.59 L20 12 l-8 -8 l-8 8 Z",
+    )
+
     /** iOS `paperplane.fill`. */
     val Send: ImageVector = icon("Send", "M2.01 21 L23 12 L2.01 3 L2 10 l15 2 l-15 2 Z")
 
@@ -199,7 +205,7 @@ internal object DeepIDVIcons {
         Lock, Security, Sync, VerifiedUser, Face, Badge,
         Send, PriorityHigh, Refresh, PhotoCamera, Close, AccountBox,
         HelpOutline, WbSunny, AutoAwesome, CenterFocusStrong, PanTool, Verified,
-        CheckCircle, Warning, Report, ChevronRight, Check,
+        CheckCircle, Warning, Report, ChevronRight, Check, ArrowUpward,
     )
 
     private fun icon(name: String, pathData: String): ImageVector =

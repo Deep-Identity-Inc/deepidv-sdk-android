@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 class DeepIDVIconsTest {
     @Test
     fun `every icon is a 24dp vector with a path`() {
-        assertEquals(23, DeepIDVIcons.all.size)
+        assertEquals(24, DeepIDVIcons.all.size)
         DeepIDVIcons.all.forEach {
             assertEquals(24f, it.viewportWidth)
             assertEquals(24.dp, it.defaultWidth)
@@ -45,7 +45,14 @@ class DeepIDVIconsTest {
         "Report" to 22,
         "ChevronRight" to 7,
         "Check" to 7,
+        "ArrowUpward" to 11,
     )
+
+    @Test
+    fun `the icon set has the new arrow`() {
+        assertTrue(DeepIDVIcons.ArrowUpward in DeepIDVIcons.all)
+        assertEquals("ArrowUpward", DeepIDVIcons.ArrowUpward.name)
+    }
 
     @Test
     fun `icon paths parse to the reference command counts`() {
