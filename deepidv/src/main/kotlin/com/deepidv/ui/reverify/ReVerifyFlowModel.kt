@@ -6,6 +6,7 @@ import com.deepidv.LivenessUploadUrls
 import com.deepidv.ReVerificationServicing
 import com.deepidv.ReVerifyDecision
 import com.deepidv.ReVerifyResult
+import com.deepidv.ReVerifyResult.NotEligibleReason
 import com.deepidv.ui.capture.permission.AlwaysAuthorizedCamera
 import com.deepidv.ui.capture.permission.CameraAuthorizationStatus
 import com.deepidv.ui.capture.permission.CameraAuthorizer
@@ -13,6 +14,7 @@ import com.deepidv.ui.liveness.CaptureResult
 import com.deepidv.ui.liveness.encodeTimeline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -85,18 +87,24 @@ internal class ReVerifyFlowModel(
     private val onResult: (Result<ReVerifyResult>) -> Unit,
 ) {
 
-    /** Where a failure resumes from: the call that was running when it happened. */
+    /** What [retry] re-runs from [ReVerifyPhase.Failed]. */
     private sealed interface ResumePoint {
         /** `create` failed. */
         data object Create : ResumePoint
 
-        /** The camera pre-check or `startLiveness` failed, or the capture failed. */
+        /**
+         * The camera pre-check or `startLiveness` failed, the capture failed, or
+         * the `liveness_not_started` restart limit was hit.
+         */
         data object StartLiveness : ResumePoint
 
-        /** `upload-url` or a PUT failed; [urls] is `null` until they are minted. */
+        /**
+         * `upload-url` or a PUT failed. Re-PUTs the same capture to the URLs
+         * already minted; requests URLs only when [urls] is `null`.
+         */
         class Upload(val capture: CaptureResult, val urls: LivenessUploadUrls?) : ResumePoint
 
-        /** `complete` failed. */
+        /** `complete` failed with a retryable error: `complete` only. */
         class Complete(val capture: CaptureResult, val urls: LivenessUploadUrls) : ResumePoint
     }
 
@@ -116,9 +124,11 @@ internal class ReVerifyFlowModel(
 
     /** The call running now: where a failure resumes from. */
     private var inFlight: ResumePoint = ResumePoint.Create
+    private var consecutiveRestarts = 0
 
     // The attempt state Liveness is built from. Kept here, not only in the phase,
-    // so it survives a failed `startLiveness`. Only a `complete` decision changes it.
+    // so it survives a failed `startLiveness` and its retry. Only a `complete`
+    // decision changes it.
     private var attemptsRemaining: Int? = null
     private var guidance = ReVerifyGuidance.INITIAL
 
@@ -166,6 +176,29 @@ internal class ReVerifyFlowModel(
     /** "Try again": re-runs only the call that failed. A no-op unless [canRetry]. */
     fun retry() {
         if (!canRetry) return
+        val resume = resumePoint ?: return
+        resumePoint = null
+        job?.cancel()
+        // Set synchronously so the failure screen (and a second tap) is gone
+        // before the job starts.
+        when (resume) {
+            ResumePoint.Create -> {
+                _phase.value = ReVerifyPhase.Checking
+                launch { runFromCreate() }
+            }
+            ResumePoint.StartLiveness -> {
+                _phase.value = ReVerifyPhase.Checking
+                launch { runStartLiveness() }
+            }
+            is ResumePoint.Upload -> {
+                _phase.value = ReVerifyPhase.Uploading
+                launch { runUpload(resume.capture, resume.urls) }
+            }
+            is ResumePoint.Complete -> {
+                _phase.value = ReVerifyPhase.Deciding
+                launch { runComplete(resume.capture, resume.urls) }
+            }
+        }
     }
 
     /** "Close" on the failure screen: delivers the original error. */
@@ -231,6 +264,7 @@ internal class ReVerifyFlowModel(
         val id = requireReVerificationId()
         val outcome = service.completeLiveness(id)
         checkActive()
+        consecutiveRestarts = 0
 
         when (outcome.decision) {
             ReVerifyDecision.VERIFIED -> {
@@ -278,9 +312,15 @@ internal class ReVerifyFlowModel(
      * [DeepIDVException] to [handle], cancellation silently, anything else to
      * [handle] as a `NETWORK` error. A job that was cancelled, or whose flow
      * finished, routes nothing.
+     *
+     * The job is stored before its body can run: on an immediate dispatcher
+     * (Main.immediate) the body runs inside `start()`, and a failure it hands to
+     * [handle] can launch the next job right there. Storing after `launch`
+     * returned would overwrite that live job with this finished one, and
+     * [cancel] would miss it.
      */
     private fun launch(work: suspend () -> Unit) {
-        job = scope.launch {
+        val next = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 // A job cancelled before it first ran must not set a phase over Outcome.
                 checkActive()
@@ -296,17 +336,54 @@ internal class ReVerifyFlowModel(
                 handle(unexpected(e), inFlight)
             }
         }
+        job = next
+        next.start()
     }
 
     /**
-     * Where every failure lands, with the point it would resume from. The iOS
-     * error rule (not-eligible and expired outcomes, Close-only kinds, the
-     * server recovery codes) is not ported yet: every failure stops on the
-     * failure screen with Close only.
+     * The error rule, in order: not eligible and expired end the run as
+     * outcomes; 401 / 400 fail with Close only; two server codes recover in
+     * place; everything else fails with a retry from [resume].
      */
-    @Suppress("UNUSED_PARAMETER")
     private fun handle(error: DeepIDVException, resume: ResumePoint) {
-        fail(error, resume = null)
+        notEligibleReason(error)?.let { reason ->
+            finish(Result.success(ReVerifyResult.Failed(ReVerifyResult.FailureReason.NotEligible(reason))))
+            return
+        }
+        // `already_completed` means a terminal row this flow didn't decide,
+        // i.e. expired by the scheduler.
+        if (error.code == "expired" || error.code == "already_completed") {
+            finish(Result.success(ReVerifyResult.Failed(ReVerifyResult.FailureReason.Expired)))
+            return
+        }
+        if (error.kind == DeepIDVException.Kind.AUTHENTICATION || error.kind == DeepIDVException.Kind.VALIDATION) {
+            fail(error, resume = null)
+            return
+        }
+        when {
+            // Nothing was consumed: re-PUT the same capture, then `complete` again.
+            error.code == "liveness_upload_incomplete" && resume is ResumePoint.Complete ->
+                launch { runUpload(resume.capture, resume.urls) }
+            error.code == "liveness_not_started" &&
+                (resume is ResumePoint.Upload || resume is ResumePoint.Complete) ->
+                restartLiveness(error)
+            else -> fail(error, resume)
+        }
+    }
+
+    /**
+     * The server has no live attempt (a duplicate `complete` consumed it, or
+     * `upload-url` lost to a concurrent write): start a new one, keeping the
+     * attempt state. The second restart in a row stops on the failure screen.
+     */
+    private fun restartLiveness(error: DeepIDVException) {
+        consecutiveRestarts += 1
+        if (consecutiveRestarts >= MAX_CONSECUTIVE_RESTARTS) {
+            consecutiveRestarts = 0
+            fail(error, ResumePoint.StartLiveness)
+            return
+        }
+        launch { runStartLiveness() }
     }
 
     private fun fail(error: DeepIDVException, resume: ResumePoint?) {
@@ -359,4 +436,28 @@ internal class ReVerifyFlowModel(
 
     private fun unexpected(error: Exception): DeepIDVException =
         DeepIDVException.network("Re-verification failed unexpectedly.", error)
+
+    private companion object {
+        /**
+         * `liveness_not_started` answers in a row before the flow stops on the
+         * failure screen instead of restarting again.
+         */
+        const val MAX_CONSECUTIVE_RESTARTS = 2
+
+        /**
+         * Matched on `kind` for 404 / 402 / 403, so a 404 without the
+         * re-verification body is still NOT_FOUND; `reverify_disabled`,
+         * `user_not_found` and `not_previously_verified` arrive as a 422 API
+         * error and can only be matched on `code`.
+         */
+        fun notEligibleReason(error: DeepIDVException): NotEligibleReason? = when {
+            error.kind == DeepIDVException.Kind.NOT_FOUND -> NotEligibleReason.NOT_FOUND
+            error.code == "reverify_disabled" -> NotEligibleReason.DISABLED
+            error.code == "user_not_found" -> NotEligibleReason.USER_NOT_FOUND
+            error.code == "not_previously_verified" -> NotEligibleReason.NOT_PREVIOUSLY_VERIFIED
+            error.kind == DeepIDVException.Kind.INSUFFICIENT_FUNDS -> NotEligibleReason.INSUFFICIENT_BALANCE
+            error.kind == DeepIDVException.Kind.AUTHORIZATION -> NotEligibleReason.NOT_AUTHORIZED
+            else -> null
+        }
+    }
 }

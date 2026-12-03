@@ -11,6 +11,9 @@ import com.deepidv.ReVerificationSession
 import com.deepidv.ReVerifyAttempts
 import com.deepidv.ReVerifyDecision
 import com.deepidv.ReVerifyOutcome
+import com.deepidv.ui.capture.permission.CameraAuthorizationStatus
+import com.deepidv.ui.capture.permission.CameraAuthorizer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 
 internal val reVerifyScript = ChallengeScript(
@@ -43,8 +46,9 @@ internal fun outcome(decision: ReVerifyDecision, failed: Int, max: Int = 3) = Re
 /**
  * The scripted [ReVerificationServicing] (iOS `FakeReVerify`). Records every
  * call, answers [Operation]'s n-th call with a scripted error via [fail],
- * suspends an operation on a gate via [hang], and answers `complete` from
- * [outcomes] in order, then [verifiedOutcome].
+ * suspends an operation on a gate via [hang] (recording a cancelled wait in
+ * [cancelledCalls]), and answers `complete` from [outcomes] in order, then
+ * [verifiedOutcome].
  */
 internal class FakeReVerificationService : ReVerificationServicing {
 
@@ -72,7 +76,7 @@ internal class FakeReVerificationService : ReVerificationServicing {
     val outcomes = ArrayDeque<ReVerifyOutcome>()
 
     private val errors = mutableMapOf<Operation, MutableMap<Int, Throwable>>()
-    private val gates = mutableMapOf<Operation, CompletableDeferred<Unit>>()
+    private val gates = mutableMapOf<Operation, Pair<Int, CompletableDeferred<Unit>>>()
 
     val createCalls = mutableListOf<CreateCall>()
     val startCalls = mutableListOf<String>()
@@ -80,14 +84,20 @@ internal class FakeReVerificationService : ReVerificationServicing {
     val uploadCalls = mutableListOf<UploadCall>()
     val completeCalls = mutableListOf<String>()
 
+    /** Every hung call that was cancelled while it waited on its gate. */
+    val cancelledCalls = mutableListOf<Operation>()
+
     /** Makes the [call]-th call of [operation] throw [error]. */
     fun fail(operation: Operation, error: Throwable, call: Int = 1) {
         errors.getOrPut(operation) { mutableMapOf() }[call] = error
     }
 
-    /** Suspends every call of [operation] until the returned gate completes (or the caller is cancelled). */
-    fun hang(operation: Operation): CompletableDeferred<Unit> =
-        CompletableDeferred<Unit>().also { gates[operation] = it }
+    /**
+     * Suspends every call of [operation] from the [fromCall]-th on until the
+     * returned gate completes (or the caller is cancelled).
+     */
+    fun hang(operation: Operation, fromCall: Int = 1): CompletableDeferred<Unit> =
+        CompletableDeferred<Unit>().also { gates[operation] = fromCall to it }
 
     override suspend fun create(workflowId: String, email: String): ReVerificationSession {
         createCalls += CreateCall(workflowId, email)
@@ -139,7 +149,34 @@ internal class FakeReVerificationService : ReVerificationServicing {
     }
 
     private suspend fun answer(operation: Operation, call: Int) {
-        gates[operation]?.await()
+        gates[operation]?.let { (fromCall, gate) ->
+            if (call >= fromCall) {
+                try {
+                    gate.await()
+                } catch (e: CancellationException) {
+                    cancelledCalls += operation
+                    throw e
+                }
+            }
+        }
         errors[operation]?.get(call)?.let { throw it }
+    }
+}
+
+/** A camera authorizer a test can change between calls (iOS `TestCamera`). */
+internal class TestCamera(
+    var status: CameraAuthorizationStatus,
+    var grantsOnRequest: Boolean = true,
+) : CameraAuthorizer {
+
+    /** How many times the prompt was raised. */
+    var requestCount: Int = 0
+        private set
+
+    override fun status(): CameraAuthorizationStatus = status
+
+    override suspend fun request(): Boolean {
+        requestCount++
+        return grantsOnRequest
     }
 }

@@ -6,7 +6,10 @@ import com.deepidv.ReVerifyAttempts
 import com.deepidv.ReVerifyDecision
 import com.deepidv.ReVerifyOutcome
 import com.deepidv.ReVerifyResult
+import com.deepidv.ReVerifyResult.FailureReason
+import com.deepidv.ReVerifyResult.NotEligibleReason
 import com.deepidv.ui.capture.permission.AlwaysAuthorizedCamera
+import com.deepidv.ui.capture.permission.CameraAuthorizationStatus
 import com.deepidv.ui.capture.permission.CameraAuthorizer
 import com.deepidv.ui.liveness.CaptureResult
 import com.deepidv.ui.liveness.TimelineEntry
@@ -22,6 +25,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -42,8 +47,55 @@ private val verifiedResult = ReVerifyResult.Verified(
     userId = "user-1",
 )
 
+/**
+ * A re-verification business-rule error as `ReVerificationService` hands it over
+ * (iOS `serverCode`): the server code in `code`. `api` is the only public factory
+ * that takes a code, so these carry kind API where iOS has the HTTP-mapped kind;
+ * the error rule branches on the code alone for every one of them.
+ */
+private fun serverCode(code: String, status: Int) =
+    DeepIDVException.api("Mapped re-verification copy.", status = status, code = code)
+
+private val livenessNotStarted = serverCode("liveness_not_started", status = 409)
+private val uploadIncomplete = serverCode("liveness_upload_incomplete", status = 409)
+private val expiredError = serverCode("expired", status = 409)
+private val alreadyCompleted = serverCode("already_completed", status = 409)
+private val reverifyDisabled = serverCode("reverify_disabled", status = 422)
+private val userNotFound = serverCode("user_not_found", status = 422)
+private val notPreviouslyVerified = serverCode("not_previously_verified", status = 422)
+
+// Matched on kind, so the factories' own codes stand in for iOS's server codes.
+private val insufficientBalance = DeepIDVException.insufficientFunds("Mapped re-verification copy.")
+private val notFoundWithBody = DeepIDVException.notFound("Mapped re-verification copy.")
+
+/** A 404 without the re-verification body keeps the HTTP layer's code. */
+private val notFoundNoBody = DeepIDVException.notFound("Not Found")
+private val sandboxForbidden = DeepIDVException.authorization("Sandbox keys can't use this route.")
+
+/** Message: "Unauthorized (api key: sk_...abcd)", as iOS. */
+private val unauthenticated = DeepIDVException.authentication("Unauthorized", apiKey = "sk_test_abcd")
+private val invalidBody = DeepIDVException.validation("InvalidBody")
+private val serverFailure = DeepIDVException.api("ServerError", status = 500)
+private val networkDown = DeepIDVException.network("The Internet connection appears to be offline.")
+private val timedOut = DeepIDVException.timeout("Request timed out after 60.0s")
+
+private fun notEligible(reason: NotEligibleReason) =
+    Result.success<ReVerifyResult>(ReVerifyResult.Failed(FailureReason.NotEligible(reason)))
+
 /** The service call a test drives the model through (iOS `ReVerifyRoute`). */
 private enum class ReVerifyRoute { CREATE, START, UPLOAD_URL, COMPLETE }
+
+/** Makes the [call]-th call of [route]'s operation throw [error]. */
+private fun FakeReVerificationService.fail(route: ReVerifyRoute, error: Throwable, call: Int = 1) = fail(
+    when (route) {
+        ReVerifyRoute.CREATE -> Operation.CREATE
+        ReVerifyRoute.START -> Operation.START
+        ReVerifyRoute.UPLOAD_URL -> Operation.UPLOAD_URL
+        ReVerifyRoute.COMPLETE -> Operation.COMPLETE
+    },
+    error,
+    call,
+)
 
 /** A model wired to [fake], with every result and every distinct phase it published. */
 private class Harness(
@@ -56,6 +108,7 @@ private fun TestScope.harness(
     fake: FakeReVerificationService,
     email: String = "bob@x.com",
     camera: CameraAuthorizer = AlwaysAuthorizedCamera,
+    scope: CoroutineScope = this,
 ): Harness {
     val results = mutableListOf<Result<ReVerifyResult>>()
     val phases = mutableListOf<String>()
@@ -63,7 +116,7 @@ private fun TestScope.harness(
         workflowId = "wf-1",
         email = email,
         service = fake,
-        scope = this,
+        scope = scope,
         cameraAuthorizer = camera,
         onResult = { results += it },
     )
@@ -460,5 +513,557 @@ class ReVerifyFlowModelTest {
         assertEquals(ReVerifyPhase.Outcome(Result.success(verifiedResult)), h.model.phase.value)
         assertEquals(1, fake.createCalls.size)
         assertEquals(1, fake.completeCalls.size)
+    }
+
+    // MARK: Failed decisions (Task 3 extra: an iOS test neither task listed)
+
+    // iOS: failedDecisionReasonComesFromTheCounters (parameterised)
+    /**
+     * Accepted boundary: the wire has no reason, so a `failed` that lands on the
+     * last budgeted attempt reads as AttemptsExhausted even when the face was
+     * recognised.
+     */
+    @Test fun `failed decision reason comes from the counters`() = runTest {
+        val cases = listOf(
+            Triple(1, 3, FailureReason.NotReVerified),
+            Triple(2, 3, FailureReason.NotReVerified),
+            Triple(3, 3, FailureReason.AttemptsExhausted), // recognised-but-ineligible third capture
+            Triple(1, 1, FailureReason.AttemptsExhausted), // max_attempts = 1
+        )
+        for ((failed, max, expected) in cases) {
+            val fake = FakeReVerificationService()
+            fake.outcomes += outcome(ReVerifyDecision.FAILED, failed = failed, max = max)
+            val h = harness(fake)
+
+            drive(h.model, ReVerifyRoute.COMPLETE)
+
+            assertEquals(
+                listOf(Result.success<ReVerifyResult>(ReVerifyResult.Failed(expected))),
+                h.results,
+                "failed=$failed max=$max",
+            )
+        }
+    }
+
+    // MARK: Not eligible
+
+    // iOS: notEligibleOnCreateEndsImmediately (parameterised; Task 3 extra: neither task listed it)
+    @Test fun `not eligible on create ends immediately`() = runTest {
+        val cases = listOf(
+            notFoundWithBody to NotEligibleReason.NOT_FOUND,
+            notFoundNoBody to NotEligibleReason.NOT_FOUND,
+            reverifyDisabled to NotEligibleReason.DISABLED,
+            insufficientBalance to NotEligibleReason.INSUFFICIENT_BALANCE,
+            sandboxForbidden to NotEligibleReason.NOT_AUTHORIZED,
+            userNotFound to NotEligibleReason.USER_NOT_FOUND,
+            notPreviouslyVerified to NotEligibleReason.NOT_PREVIOUSLY_VERIFIED,
+        )
+        for ((error, reason) in cases) {
+            val fake = FakeReVerificationService()
+            fake.fail(ReVerifyRoute.CREATE, error)
+            val h = harness(fake)
+
+            drive(h.model, ReVerifyRoute.CREATE)
+
+            assertEquals(listOf(notEligible(reason)), h.results, "$error")
+            assertEquals(ReVerifyPhase.Outcome(notEligible(reason)), h.model.phase.value)
+            // No failure screen in between.
+            assertEquals(listOf("checking", "outcome"), h.phases)
+            assertFalse(h.model.canRetry)
+            assertTrue(fake.startCalls.isEmpty())
+        }
+    }
+
+    // iOS: createRetrySendsTheSameTrimmedEmail
+    @Test fun `create retry sends the same trimmed email`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.CREATE, networkDown)
+        val h = harness(fake, email = "  bob@x.com \n")
+
+        drive(h.model, ReVerifyRoute.CREATE)
+        h.model.retry()
+        advanceUntilIdle()
+
+        assertEquals(listOf("bob@x.com", "bob@x.com"), fake.createCalls.map { it.email })
+        assertEquals("lv-1", currentAttempt(h.model)?.session?.livenessSessionId)
+    }
+
+    // iOS: notFoundWithoutBodyOnAnyRouteIsNotEligible (parameterised)
+    @Test fun `not found without body on any route is not eligible`() = runTest {
+        for (route in listOf(ReVerifyRoute.START, ReVerifyRoute.UPLOAD_URL, ReVerifyRoute.COMPLETE)) {
+            val fake = FakeReVerificationService()
+            fake.fail(route, notFoundNoBody)
+            val h = harness(fake)
+
+            drive(h.model, route)
+
+            assertEquals(listOf(notEligible(NotEligibleReason.NOT_FOUND)), h.results, "$route")
+            assertFalse(h.model.canRetry)
+        }
+    }
+
+    // iOS: insufficientBalanceOnCompleteIsNotEligibleWithoutReupload
+    @Test fun `insufficient balance on complete is not eligible without reupload`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.COMPLETE, insufficientBalance)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.COMPLETE)
+
+        assertEquals(listOf(notEligible(NotEligibleReason.INSUFFICIENT_BALANCE)), h.results)
+        assertEquals(1, fake.uploadCalls.size)
+        assertEquals(1, fake.completeCalls.size)
+        assertEquals(1, fake.startCalls.size)
+    }
+
+    // MARK: Expired
+
+    // iOS: expiredOrAlreadyCompletedEndsExpiredWithoutARecreate (parameterised)
+    @Test fun `expired or already completed ends expired without a recreate`() = runTest {
+        for (route in listOf(ReVerifyRoute.START, ReVerifyRoute.UPLOAD_URL, ReVerifyRoute.COMPLETE)) {
+            for (error in listOf(expiredError, alreadyCompleted)) {
+                val fake = FakeReVerificationService()
+                fake.fail(route, error)
+                val h = harness(fake)
+
+                drive(h.model, route)
+
+                assertEquals(
+                    listOf(Result.success<ReVerifyResult>(ReVerifyResult.Failed(FailureReason.Expired))),
+                    h.results,
+                    "$route ${error.code}",
+                )
+                assertFalse(h.model.canRetry)
+                assertEquals(1, fake.createCalls.size)
+            }
+        }
+    }
+
+    // MARK: Not retryable
+
+    // iOS: unauthenticatedOrInvalidFailsWithCloseOnly (parameterised)
+    @Test fun `unauthenticated or invalid fails with close only`() = runTest {
+        for (route in ReVerifyRoute.entries) {
+            for (error in listOf(unauthenticated, invalidBody)) {
+                val fake = FakeReVerificationService()
+                fake.fail(route, error)
+                val h = harness(fake)
+
+                drive(h.model, route)
+
+                assertEquals(ReVerifyPhase.Failed(error), h.model.phase.value, "$route ${error.kind}")
+                assertFalse(h.model.canRetry)
+                assertTrue(h.results.isEmpty())
+
+                h.model.dismissFailure()
+                // The original error, message included: it's a developer string.
+                assertEquals(listOf(Result.failure<ReVerifyResult>(error)), h.results)
+            }
+        }
+    }
+
+    // MARK: Retryable failures and resume points
+
+    // iOS: networkErrorOnCreateRetriesCreate
+    @Test fun `network error on create retries create`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.CREATE, networkDown)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.CREATE)
+        assertEquals(ReVerifyPhase.Failed(networkDown), h.model.phase.value)
+        assertTrue(h.model.canRetry)
+
+        h.model.retry()
+        advanceUntilIdle()
+
+        assertEquals(2, fake.createCalls.size)
+        assertEquals(1, fake.startCalls.size)
+        assertEquals("lv-1", currentAttempt(h.model)?.session?.livenessSessionId)
+        assertTrue(h.results.isEmpty())
+    }
+
+    // iOS: dismissingARetryableFailureDeliversTheOriginalError
+    @Test fun `dismissing a retryable failure delivers the original error`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.COMPLETE, serverFailure)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.COMPLETE)
+        assertTrue(h.model.canRetry)
+
+        h.model.dismissFailure()
+
+        assertEquals(listOf(Result.failure<ReVerifyResult>(serverFailure)), h.results)
+        assertEquals(ReVerifyPhase.Outcome(Result.failure(serverFailure)), h.model.phase.value)
+    }
+
+    // iOS: failedStartLivenessRetriesStartWithTheSameAttemptState
+    @Test fun `failed start liveness retries start with the same attempt state`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.outcomes += outcome(ReVerifyDecision.RETRY, failed = 1)
+        fake.fail(ReVerifyRoute.START, networkDown, call = 2)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.COMPLETE)
+        assertEquals(ReVerifyPhase.Failed(networkDown), h.model.phase.value)
+        assertTrue(h.model.canRetry)
+
+        h.model.retry()
+        advanceUntilIdle()
+
+        val attempt = currentAttempt(h.model)
+        assertEquals("lv-3", attempt?.session?.livenessSessionId)
+        assertEquals(2, attempt?.attemptsRemaining)
+        assertEquals(ReVerifyGuidance.RETRY_MISMATCH, attempt?.guidance)
+        assertEquals(1, fake.createCalls.size)
+        assertEquals(3, fake.startCalls.size)
+    }
+
+    // iOS: deniedCameraFailsAndRetryRechecksThenStarts
+    @Test fun `denied camera fails and retry rechecks then starts`() = runTest {
+        val fake = FakeReVerificationService()
+        val camera = TestCamera(CameraAuthorizationStatus.DENIED)
+        val h = harness(fake, camera = camera)
+
+        drive(h.model, ReVerifyRoute.START)
+        val failed = assertIs<ReVerifyPhase.Failed>(h.model.phase.value)
+        assertEquals(DeepIDVException.Kind.CAMERA_PERMISSION_DENIED, failed.error.kind)
+        assertEquals("Camera access is required for re-verification.", failed.error.message)
+        assertTrue(h.model.canRetry)
+        assertTrue(fake.startCalls.isEmpty())
+
+        camera.status = CameraAuthorizationStatus.AUTHORIZED
+        h.model.retry()
+        advanceUntilIdle()
+
+        assertEquals("lv-1", currentAttempt(h.model)?.session?.livenessSessionId)
+        assertEquals(1, fake.createCalls.size)
+    }
+
+    // iOS: undeterminedCameraAsksAndProceedsWhenGranted
+    @Test fun `undetermined camera asks and proceeds when granted`() = runTest {
+        val fake = FakeReVerificationService()
+        val camera = TestCamera(CameraAuthorizationStatus.NOT_DETERMINED)
+        val h = harness(fake, camera = camera)
+
+        drive(h.model, ReVerifyRoute.START)
+
+        assertEquals("lv-1", currentAttempt(h.model)?.session?.livenessSessionId)
+        assertEquals(1, camera.requestCount)
+    }
+
+    // iOS: captureFailureResumesAtANewStartLiveness
+    @Test fun `capture failure resumes at a new start liveness`() = runTest {
+        val fake = FakeReVerificationService()
+        val h = harness(fake)
+        drive(h.model, ReVerifyRoute.START)
+
+        val captureError = DeepIDVException.captureFailed("Liveness capture failed")
+        h.model.captureFailed(captureError, "lv-1")
+        assertEquals(ReVerifyPhase.Failed(captureError), h.model.phase.value)
+        assertTrue(h.model.canRetry)
+
+        h.model.retry()
+        advanceUntilIdle()
+
+        assertEquals("lv-2", currentAttempt(h.model)?.session?.livenessSessionId)
+        assertEquals(2, fake.startCalls.size)
+        assertTrue(fake.uploadUrlCalls.isEmpty())
+    }
+
+    // iOS: uploadURLFailureKeepsItsErrorAndRetryMintsURLs
+    @Test fun `upload URL failure keeps its error and retry mints URLs`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.UPLOAD_URL, timedOut)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.UPLOAD_URL)
+        // Kept as TIMEOUT, not rewritten to NETWORK.
+        assertEquals(ReVerifyPhase.Failed(timedOut), h.model.phase.value)
+        assertTrue(h.model.canRetry)
+        assertTrue(fake.uploadCalls.isEmpty())
+
+        h.model.retry()
+        advanceUntilIdle()
+
+        assertEquals(2, fake.uploadUrlCalls.size)
+        assertEquals(1, fake.uploadCalls.size)
+        assertEquals(1, fake.startCalls.size)
+        assertEquals(listOf(Result.success<ReVerifyResult>(verifiedResult)), h.results)
+    }
+
+    // iOS: putFailureRetryReuploadsTheSameCaptureToTheSameURLs
+    @Test fun `put failure retry reuploads the same capture to the same URLs`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(Operation.UPLOAD, networkDown)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.COMPLETE)
+        assertEquals(ReVerifyPhase.Failed(networkDown), h.model.phase.value)
+        assertTrue(h.model.canRetry)
+
+        h.model.retry()
+        advanceUntilIdle()
+
+        assertEquals(1, fake.uploadUrlCalls.size)
+        assertEquals(2, fake.uploadCalls.size)
+        val first = fake.uploadCalls.first()
+        assertTrue(fake.uploadCalls[1].sameAs(first))
+        assertContentEquals(reVerifyCapture.clip, first.clip)
+        assertEquals(1, fake.startCalls.size)
+        assertEquals(listOf(Result.success<ReVerifyResult>(verifiedResult)), h.results)
+    }
+
+    // iOS: rawTransportErrorFromAPutBecomesNetworkAndResumesTheUpload
+    @Test fun `raw transport error from a put becomes network and resumes the upload`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(Operation.UPLOAD, IOException("The network connection was lost."))
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.COMPLETE)
+        val failed = assertIs<ReVerifyPhase.Failed>(h.model.phase.value)
+        assertEquals(DeepIDVException.Kind.NETWORK, failed.error.kind)
+        assertTrue(h.model.canRetry)
+
+        h.model.retry()
+        advanceUntilIdle()
+
+        assertEquals(1, fake.uploadUrlCalls.size)
+        assertEquals(2, fake.uploadCalls.size)
+        assertEquals(fake.uploadCalls[0].urls, fake.uploadCalls[1].urls)
+        assertEquals(listOf(Result.success<ReVerifyResult>(verifiedResult)), h.results)
+    }
+
+    // iOS: completeFailureRetriesCompleteOnly (parameterised)
+    @Test fun `complete failure retries complete only`() = runTest {
+        for (error in listOf(timedOut, networkDown, serverFailure)) {
+            val fake = FakeReVerificationService()
+            fake.fail(ReVerifyRoute.COMPLETE, error)
+            val h = harness(fake)
+
+            drive(h.model, ReVerifyRoute.COMPLETE)
+            assertEquals(ReVerifyPhase.Failed(error), h.model.phase.value, "${error.kind}")
+            assertTrue(h.model.canRetry)
+
+            h.model.retry()
+            advanceUntilIdle()
+
+            assertEquals(2, fake.completeCalls.size)
+            assertEquals(1, fake.uploadCalls.size)
+            assertEquals(1, fake.uploadUrlCalls.size)
+            assertEquals(1, fake.startCalls.size)
+            assertEquals(listOf(Result.success<ReVerifyResult>(verifiedResult)), h.results)
+        }
+    }
+
+    // MARK: Server recovery codes
+
+    // iOS: uploadIncompleteReuploadsTheSameCaptureAndCompletesAgain
+    @Test fun `upload incomplete reuploads the same capture and completes again`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.COMPLETE, uploadIncomplete)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.COMPLETE)
+
+        assertEquals(1, fake.uploadUrlCalls.size)
+        assertEquals(2, fake.uploadCalls.size)
+        val first = fake.uploadCalls.first()
+        assertTrue(fake.uploadCalls[1].sameAs(first))
+        assertEquals(2, fake.completeCalls.size)
+        assertEquals(1, fake.startCalls.size)
+        assertEquals(listOf(Result.success<ReVerifyResult>(verifiedResult)), h.results)
+    }
+
+    // iOS: notStartedFromCompleteRestartsLivenessWithTheSameAttemptState
+    @Test fun `not started from complete restarts liveness with the same attempt state`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.outcomes += outcome(ReVerifyDecision.RETRY, failed = 1)
+        fake.fail(ReVerifyRoute.COMPLETE, livenessNotStarted, call = 2)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.COMPLETE)
+        captureCurrentAttempt(h.model)
+
+        val attempt = currentAttempt(h.model)
+        assertEquals("lv-3", attempt?.session?.livenessSessionId)
+        assertEquals(2, attempt?.attemptsRemaining)
+        assertEquals(ReVerifyGuidance.RETRY_MISMATCH, attempt?.guidance)
+        assertEquals(listOf("deciding", "checking", "liveness(lv-3)"), h.phases.takeLast(3))
+        assertTrue(h.results.isEmpty())
+    }
+
+    // iOS: notStartedFromUploadURLRestartsInsteadOfRetryingUploadURL
+    @Test fun `not started from upload URL restarts instead of retrying upload URL`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.UPLOAD_URL, livenessNotStarted)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.UPLOAD_URL)
+
+        assertEquals("lv-2", currentAttempt(h.model)?.session?.livenessSessionId)
+        assertEquals(1, fake.uploadUrlCalls.size)
+        assertTrue(fake.uploadCalls.isEmpty())
+
+        captureCurrentAttempt(h.model)
+        assertEquals(2, fake.uploadUrlCalls.size)
+        assertEquals(listOf(Result.success<ReVerifyResult>(verifiedResult)), h.results)
+    }
+
+    // iOS: secondConsecutiveNotStartedStopsOnTheFailureScreen
+    @Test fun `second consecutive not started stops on the failure screen`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.COMPLETE, livenessNotStarted, call = 1)
+        fake.fail(ReVerifyRoute.COMPLETE, livenessNotStarted, call = 2)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.COMPLETE)
+        assertEquals("lv-2", currentAttempt(h.model)?.session?.livenessSessionId)
+        captureCurrentAttempt(h.model)
+
+        assertEquals(ReVerifyPhase.Failed(livenessNotStarted), h.model.phase.value)
+        assertTrue(h.model.canRetry)
+        assertEquals(2, fake.startCalls.size)
+
+        h.model.retry()
+        advanceUntilIdle()
+        assertEquals("lv-3", currentAttempt(h.model)?.session?.livenessSessionId)
+        assertTrue(h.results.isEmpty())
+    }
+
+    // iOS: notStartedFromUploadURLAndCompleteCountTogether
+    @Test fun `not started from upload URL and complete count together`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.UPLOAD_URL, livenessNotStarted, call = 1)
+        fake.fail(ReVerifyRoute.COMPLETE, livenessNotStarted, call = 1)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.UPLOAD_URL)
+        captureCurrentAttempt(h.model)
+
+        assertEquals(ReVerifyPhase.Failed(livenessNotStarted), h.model.phase.value)
+        assertEquals(2, fake.startCalls.size)
+    }
+
+    // iOS: aDecisionResetsTheRestartCount
+    @Test fun `a decision resets the restart count`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.outcomes += outcome(ReVerifyDecision.RETRY, failed = 1)
+        fake.fail(ReVerifyRoute.COMPLETE, livenessNotStarted, call = 1)
+        fake.fail(ReVerifyRoute.COMPLETE, livenessNotStarted, call = 3)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.COMPLETE) // not started → lv-2
+        captureCurrentAttempt(h.model) // retry decision → lv-3
+        captureCurrentAttempt(h.model) // not started again, but not in a row → lv-4
+
+        assertEquals("lv-4", currentAttempt(h.model)?.session?.livenessSessionId)
+        captureCurrentAttempt(h.model)
+        assertEquals(listOf(Result.success<ReVerifyResult>(verifiedResult)), h.results)
+    }
+
+    // MARK: Cancel, retry taps and the latch
+
+    // iOS: cancelOnTheFailureScreenDeliversCancelledNotTheError
+    @Test fun `cancel on the failure screen delivers cancelled not the error`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.CREATE, networkDown)
+        val h = harness(fake)
+        drive(h.model, ReVerifyRoute.CREATE)
+
+        h.model.cancel()
+
+        assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CANCELLED), h.results.map { it.failureKind })
+    }
+
+    // iOS: onResultFiresOnceAcrossRetries
+    @Test fun `onResult fires once across retries`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.outcomes += outcome(ReVerifyDecision.RETRY, failed = 1)
+        fake.outcomes += outcome(ReVerifyDecision.RETRY_LIVENESS, failed = 1)
+        fake.fail(ReVerifyRoute.CREATE, networkDown)
+        fake.fail(Operation.UPLOAD, networkDown, call = 2)
+        fake.fail(ReVerifyRoute.COMPLETE, timedOut, call = 3)
+        val h = harness(fake)
+
+        drive(h.model, ReVerifyRoute.CREATE)
+        h.model.retry() // create again
+        advanceUntilIdle()
+        captureCurrentAttempt(h.model) // retry decision
+        captureCurrentAttempt(h.model) // PUT fails
+        h.model.retry() // re-PUT → retry_liveness decision
+        advanceUntilIdle()
+        captureCurrentAttempt(h.model) // complete times out
+        h.model.retry() // complete again → verified
+        advanceUntilIdle()
+
+        assertEquals(listOf(Result.success<ReVerifyResult>(verifiedResult)), h.results)
+    }
+
+    // Android-only (Review Focus 3): retry() leaves Failed synchronously, so a
+    // second tap before the job runs finds nothing to retry.
+    @Test fun `a second retry tap does nothing`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.CREATE, networkDown)
+        val h = harness(fake)
+        drive(h.model, ReVerifyRoute.CREATE)
+
+        h.model.retry()
+        assertEquals(ReVerifyPhase.Checking, h.model.phase.value)
+        assertFalse(h.model.canRetry)
+        h.model.retry()
+        advanceUntilIdle()
+
+        assertEquals(2, fake.createCalls.size)
+        assertEquals(1, fake.startCalls.size)
+        assertEquals("lv-1", currentAttempt(h.model)?.session?.livenessSessionId)
+    }
+
+    // Android-only (retry sets the phase before launching, as iOS): each resume
+    // point shows its own phase the moment "Try again" is tapped.
+    @Test fun `retry shows the resumed step's phase synchronously`() = runTest {
+        val cases = listOf(
+            Triple(ReVerifyRoute.START, Operation.START, ReVerifyPhase.Checking),
+            Triple(ReVerifyRoute.COMPLETE, Operation.UPLOAD, ReVerifyPhase.Uploading),
+            Triple(ReVerifyRoute.COMPLETE, Operation.COMPLETE, ReVerifyPhase.Deciding),
+        )
+        for ((route, operation, expected) in cases) {
+            val fake = FakeReVerificationService()
+            fake.fail(operation, networkDown)
+            val h = harness(fake)
+            drive(h.model, route)
+            assertEquals(ReVerifyPhase.Failed(networkDown), h.model.phase.value, "$operation")
+
+            h.model.retry()
+
+            assertEquals(expected, h.model.phase.value, "$operation")
+            advanceUntilIdle()
+        }
+    }
+
+    // Android-only (Task 2 review carry): on an immediate dispatcher (Main.immediate
+    // in production) a failure that relaunches does so inside the failing job's
+    // launch; cancel() must still reach the relaunched job, not the finished one.
+    @Test fun `a synchronous relaunch is the job cancel stops`() = runTest {
+        val fake = FakeReVerificationService()
+        fake.fail(ReVerifyRoute.UPLOAD_URL, livenessNotStarted)
+        fake.hang(Operation.START, fromCall = 2)
+        val immediate = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val h = harness(fake, scope = immediate)
+
+        h.model.start()
+        assertEquals("lv-1", currentAttempt(h.model)?.session?.livenessSessionId)
+        // upload-url answers liveness_not_started without suspending: the restart's
+        // startLiveness is launched from inside captured()'s own launch and hangs.
+        h.model.captured(reVerifyCapture, "lv-1")
+        assertEquals(2, fake.startCalls.size)
+        assertEquals(ReVerifyPhase.Checking, h.model.phase.value)
+
+        h.model.cancel()
+        advanceUntilIdle()
+
+        assertEquals(listOf(Operation.START), fake.cancelledCalls)
+        assertEquals(listOf<DeepIDVException.Kind?>(DeepIDVException.Kind.CANCELLED), h.results.map { it.failureKind })
     }
 }
