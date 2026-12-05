@@ -34,9 +34,9 @@ sealed class FileInput {
 }
 
 /**
- * The largest payload the presign contract will sign for. Checked client-side so
- * an oversized file fails before it is read into a request rather than after a
- * full upload attempt.
+ * The largest payload the generic presign contract will sign for. Checked
+ * client-side by [requirePresignable] so an oversized file fails before any
+ * request rather than after a full upload attempt.
  */
 internal const val MAX_UPLOAD_BYTES: Int = 15 * 1024 * 1024
 
@@ -44,7 +44,7 @@ internal const val MAX_UPLOAD_BYTES: Int = 15 * 1024 * 1024
  * Resolves an input to raw bytes.
  *
  * Runs before any network I/O, so every caller-input problem — unreadable file,
- * revoked URI permission, malformed base64, empty or oversized payload —
+ * revoked URI permission, malformed base64, empty payload —
  * surfaces as a non-retryable validation error without a request being sent.
  */
 internal fun FileInput.normalize(): ByteArray {
@@ -57,10 +57,20 @@ internal fun FileInput.normalize(): ByteArray {
     if (bytes.isEmpty()) {
         throw DeepIDVException.validation("File is empty.")
     }
-    if (bytes.size > MAX_UPLOAD_BYTES) {
+    return bytes
+}
+
+/**
+ * Enforces the presign size cap, returning the receiver unchanged when it fits.
+ *
+ * Only the generic presign path calls this; session uploads, liveness frames and
+ * anti-cheat images are uncapped on the client, matching the server.
+ */
+internal fun ByteArray.requirePresignable(): ByteArray {
+    if (size > MAX_UPLOAD_BYTES) {
         throw DeepIDVException.validation("File exceeds the 15 MiB upload limit")
     }
-    return bytes
+    return this
 }
 
 private fun readFile(file: java.io.File): ByteArray =

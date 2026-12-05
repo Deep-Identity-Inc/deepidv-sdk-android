@@ -115,24 +115,37 @@ class WorkflowModelsDecodingTest {
 
         assertNull(decoded.currentStep)
         assertNull(decoded.attemptsRemaining)
-        assertNull(decoded.steps.single().failureReason)
+        assertNull(decoded.steps.single().failure)
+        assertNull(decoded.sessionFailure)
         // Absent rather than null, and still defaulted rather than failing.
         assertEquals(0, decoded.steps.single().attempts)
     }
 
     @Test
-    fun `a failure reason is kept exactly as the server worded it`() {
+    fun `a step failure is read as the typed failure and the raw reason is ignored`() {
         val decoded = state(
             """
                 {"session_id":"s","status":"STARTED","session_progress":"STARTED",
                  "current_step":0,"attempts_remaining":0,
                  "steps":[{"step_id":"FACE_LIVENESS","status":"FAILED","attempts":3,
                            "failure_reason":"FACE_LIVENESS_NOT_PASSED",
+                           "failure":{"code":"LIVENESS_FAILED","category":"LIVENESS",
+                                      "user_action":"RETRY_LIVENESS","retryable":false,
+                                      "message":"Liveness check failed"},
                            "requirements":{"challenge_type":"x","confidence_threshold":80}}]}
             """.trimIndent(),
         )
 
-        assertEquals("FACE_LIVENESS_NOT_PASSED", decoded.steps.single().failureReason)
+        assertEquals(
+            WorkflowFailure(
+                code = WorkflowFailure.Code.LIVENESS_FAILED,
+                category = WorkflowFailure.Category.LIVENESS,
+                userAction = WorkflowFailure.UserAction.RETRY_LIVENESS,
+                isRetryable = false,
+                message = "Liveness check failed",
+            ),
+            decoded.steps.single().failure,
+        )
         assertEquals(WorkflowStepStatus.FAILED, decoded.steps.single().status)
         assertEquals(0, decoded.attemptsRemaining)
     }
@@ -146,6 +159,28 @@ class WorkflowModelsDecodingTest {
 
         assertEquals(SessionStatus("UNDER_REVIEW"), decoded.status)
         assertEquals("UNDER_REVIEW", decoded.status.value)
+    }
+
+    @Test
+    fun `automatic decisions read as the public status`() {
+        // iOS: automaticDecisionsReadAsThePublicStatus
+        val statuses = listOf("AUTO_APPROVE", "DECLINED", "VERIFIED", "REJECTED", "SUBMITTED").map {
+            state(
+                """{"session_id":"s","status":"$it","session_progress":"STARTED",
+                    "current_step":0,"steps":[]}""",
+            ).status
+        }
+
+        assertEquals(
+            listOf(
+                SessionStatus.VERIFIED,
+                SessionStatus.REJECTED,
+                SessionStatus.VERIFIED,
+                SessionStatus.REJECTED,
+                SessionStatus.SUBMITTED,
+            ),
+            statuses,
+        )
     }
 
     @Test

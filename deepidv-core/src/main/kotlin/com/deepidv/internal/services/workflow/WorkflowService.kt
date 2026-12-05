@@ -13,9 +13,6 @@ import com.deepidv.internal.models.workflow.WorkflowSessionWire
 import com.deepidv.internal.models.workflow.toCreateRequest
 import com.deepidv.internal.models.workflow.toSession
 import com.deepidv.internal.models.workflow.toState
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.delay
 
 /**
  * Opens workflow sessions, reads where they are, and submits their steps.
@@ -26,16 +23,9 @@ import kotlinx.coroutines.delay
  *
  * Typed step operations are contributed by the file that defines each step type
  * rather than enumerated here, so this class never grows a case per step.
- *
- * [pollSleeper] is a seam of its own rather than the one [ApiClient] uses for
- * retry: the two count different things, and a test asserting a poll schedule
- * should not have to disentangle it from backoff.
  */
 internal class WorkflowService(
     val api: ApiClient,
-    val pollSleeper: suspend (Duration) -> Unit = { delay(it) },
-    val pollInterval: Duration = 1.5.seconds,
-    val pollTimeout: Duration = 20.seconds,
 ) {
 
     /** The shared route every typed step submission goes through. */
@@ -73,6 +63,20 @@ internal class WorkflowService(
         return api.get<WorkflowExecutionStateWire>(
             path = "${sessionPath(sessionId)}/workflow",
         ).toState()
+    }
+
+    /**
+     * Picks a run back up from where it stands.
+     *
+     * One read, no mutation: the state it returns is the one to continue from,
+     * attempt budget included. A session that has already finished is refused
+     * with [DeepIDVException.sessionTerminal] rather than handed back, because
+     * there is nothing left to run.
+     */
+    suspend fun resumeRun(sessionId: String): WorkflowExecutionState {
+        val state = fetchState(sessionId)
+        if (state.isTerminal) throw DeepIDVException.sessionTerminal()
+        return state
     }
 
     /**

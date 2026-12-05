@@ -2,16 +2,24 @@ package com.deepidv.ui.workflow
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import com.deepidv.DeepIDVClient
 import com.deepidv.DeepIDVException
+import com.deepidv.DocumentCamera
 import com.deepidv.SessionProgress
 import com.deepidv.SessionStatus
 import com.deepidv.StepRequirements
 import com.deepidv.StepSubmissionResult
+import com.deepidv.WorkflowExecutionState
+import com.deepidv.WorkflowFailure
+import com.deepidv.WorkflowSessionFailure
 import com.deepidv.WorkflowStepId
 import com.deepidv.WorkflowStepStatus
-import com.deepidv.ui.workflow.steps.FaceLivenessStepFlow
-import com.deepidv.ui.workflow.steps.IdVerificationStepFlow
+import com.deepidv.ui.lifecycle.StepModelStore
+import com.deepidv.ui.workflow.steps.CaptureSurfaces
+import com.deepidv.ui.workflow.steps.CustomFaceLivenessWorkflowStep
+import com.deepidv.ui.workflow.steps.IdVerificationWorkflowStep
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * What a step reports back when it is done with itself.
@@ -23,12 +31,13 @@ import com.deepidv.ui.workflow.steps.IdVerificationStepFlow
 internal data class WorkflowStepOutcome(
     val stepId: WorkflowStepId,
     val stepStatus: WorkflowStepStatus,
-    val failureReason: String?,
+    val failure: WorkflowFailure?,
     val currentStep: Int?,
     val attemptsRemaining: Int?,
     val sessionStatus: SessionStatus,
     val sessionProgress: SessionProgress,
     val attempts: Int = 0,
+    val sessionFailure: WorkflowSessionFailure? = null,
 ) {
 
     /** Whether the run itself is over, whatever this step's own status says. */
@@ -55,14 +64,48 @@ internal data class WorkflowStepOutcome(
         ): WorkflowStepOutcome = WorkflowStepOutcome(
             stepId = result.stepId,
             stepStatus = result.stepStatus,
-            failureReason = result.failureReason,
+            failure = result.failure,
             currentStep = result.currentStep,
             attemptsRemaining = result.attemptsRemaining,
             sessionStatus = result.sessionStatus,
             sessionProgress = result.sessionProgress,
             attempts = attempts,
+            sessionFailure = result.sessionFailure,
         )
+
+        /**
+         * The outcome a state read gives [stepId]: the step's own status, failure
+         * and attempts, and the run's position from the rest of the read. `null`
+         * when the run has no such step.
+         */
+        fun fromState(stepId: WorkflowStepId, state: WorkflowExecutionState): WorkflowStepOutcome? {
+            val step = state.steps.firstOrNull { it.stepId == stepId } ?: return null
+            return WorkflowStepOutcome(
+                stepId = step.stepId,
+                stepStatus = step.status,
+                failure = step.failure,
+                currentStep = state.currentStep,
+                attemptsRemaining = state.attemptsRemaining,
+                sessionStatus = state.status,
+                sessionProgress = state.sessionProgress,
+                attempts = step.attempts,
+                sessionFailure = state.sessionFailure,
+            )
+        }
     }
+}
+
+/**
+ * One step instance's slot in the run's retained [StepModelStore].
+ *
+ * The step's model is built here once, with a scope that outlives the
+ * composition, so a rotation mid-upload finds the same model rather than
+ * starting the step (or its submission) again.
+ */
+internal class StepModelSlot(private val store: StepModelStore, val key: String) {
+
+    /** The model for this step instance, built with [create] on first use. */
+    fun <T : Any> obtain(create: (CoroutineScope) -> T): T = store.obtain(key, create)
 }
 
 /**
@@ -71,6 +114,11 @@ internal data class WorkflowStepOutcome(
  * The client rather than the services behind it: `internal` does not cross a
  * Gradle module boundary, so the opt-in methods on the client are how this
  * module reaches the workflow endpoints at all.
+ *
+ * Every callback must reach rotation-stable objects (the retained
+ * `WorkflowFlowModel`), never something owned by one composition: a step model
+ * built through [stepModel] from the first context outlives that context, and
+ * keeps calling what it was given.
  */
 internal class WorkflowStepContext(
     val sessionId: String,
@@ -78,11 +126,48 @@ internal class WorkflowStepContext(
     val requirements: StepRequirements,
     val attemptsRemaining: Int?,
     val client: DeepIDVClient,
+    /** The camera the document captures use: the screen's override, else the client's. */
+    val documentCamera: DocumentCamera,
+    /** Whether document capture opens on its framing-tips intro. */
+    val showsDocumentCaptureIntro: Boolean,
+    /** Where this step instance keeps its model across configuration changes. */
+    val stepModel: StepModelSlot,
+    /** The camera screens a step captures with. */
+    val captureSurfaces: CaptureSurfaces,
     /** Hands the orchestrator a way to end this step when the run is cancelled. */
     val registerCancellation: (() -> Unit) -> Unit,
     val onStepCompleted: (WorkflowStepOutcome) -> Unit,
     val onStepFailed: (DeepIDVException) -> Unit,
 )
+
+/**
+ * The UI for one workflow step type — the seam native face liveness plugs into.
+ *
+ * A step gets the [WorkflowStepContext]; it reads its result into an outcome with
+ * `WorkflowStepOutcome.fromState` (or `WorkflowStepOutcome.from` for a
+ * submission), words a failure with `WorkflowFailureCopy.failure(failure, stepId)`
+ * (`WorkflowStepId.FACE_LIVENESS` for liveness), and can show its verdict on the
+ * Kit's `LivenessResultScreen`.
+ *
+ * Its duties:
+ * - register a cancellation with `context.registerCancellation`, so cancelling
+ *   the run ends the step;
+ * - report exactly one of `onStepCompleted` / `onStepFailed`, once;
+ * - own back for as long as it is on screen (the runner leaves it alone during
+ *   a step);
+ * - build its model through `context.stepModel`, so a rotation resumes it.
+ */
+internal interface WorkflowStepFlow {
+
+    /** The step type this flow renders. */
+    val stepId: WorkflowStepId
+
+    /** Whether [requirements] are the shape this flow can run. */
+    fun accepts(requirements: StepRequirements): Boolean
+
+    @Composable
+    fun Content(context: WorkflowStepContext, modifier: Modifier)
+}
 
 /**
  * Which step types have capture UI behind them, and what that UI is.
@@ -93,33 +178,40 @@ internal class WorkflowStepContext(
  */
 internal object WorkflowStepUiRegistry {
 
-    fun supports(stepId: WorkflowStepId): Boolean =
-        stepId == WorkflowStepId.ID_VERIFICATION || stepId == WorkflowStepId.FACE_LIVENESS
+    /** Every step flow this SDK can render. */
+    val flows: List<WorkflowStepFlow> = listOf(IdVerificationWorkflowStep, CustomFaceLivenessWorkflowStep)
+
+    fun supports(stepId: WorkflowStepId): Boolean = flows.any { it.stepId == stepId }
+
+    /**
+     * The flow for [stepId], or `null` when there is none — including when the
+     * configuration does not match its own step type, which is as unrunnable as
+     * a step type with no UI at all.
+     */
+    fun flowFor(stepId: WorkflowStepId, requirements: StepRequirements): WorkflowStepFlow? =
+        flows.firstOrNull { it.stepId == stepId && it.accepts(requirements) }
 
     @Composable
-    fun StepFlow(context: WorkflowStepContext) {
-        val requirements = context.requirements
-        when {
-            context.stepId == WorkflowStepId.ID_VERIFICATION &&
-                requirements is StepRequirements.IdVerification ->
-                IdVerificationStepFlow(context = context, requirements = requirements)
-
-            context.stepId == WorkflowStepId.FACE_LIVENESS &&
-                requirements is StepRequirements.FaceLiveness ->
-                FaceLivenessStepFlow(context = context, requirements = requirements)
-
-            // A configuration that does not match its own step type is as
-            // unrunnable as a step type with no UI at all. Reported from an
-            // effect rather than inline, because composition is not the place to
-            // fire a callback that ends the run.
-            else -> LaunchedEffect(Unit) {
-                context.onStepFailed(
-                    DeepIDVException.validation(
-                        "This SDK cannot run workflow step '${context.stepId.value}'.",
-                    ),
-                )
-            }
+    fun StepFlow(context: WorkflowStepContext, modifier: Modifier = Modifier) {
+        val flow = flowFor(context.stepId, context.requirements)
+        if (flow != null) {
+            flow.Content(context, modifier)
+        } else {
+            UnrenderableStep(context)
         }
+    }
+}
+
+/**
+ * Ends a step no flow can render. Reported from an effect rather than inline,
+ * because composition is not the place to fire a callback that ends the run.
+ */
+@Composable
+internal fun UnrenderableStep(context: WorkflowStepContext) {
+    LaunchedEffect(Unit) {
+        context.onStepFailed(
+            DeepIDVException.validation("This SDK cannot render workflow step '${context.stepId.value}'."),
+        )
     }
 }
 
@@ -144,21 +236,6 @@ private val TERMINAL_SESSION_STATUSES: Set<SessionStatus> = setOf(
     SessionStatus.FAILED,
     SessionStatus.COMPLETED,
     SessionStatus.EXPIRED,
-)
-
-/**
- * The failures a step can offer to go again from.
- *
- * Everything else — a rejected request, a missing session, a conflict, a refused
- * camera — would fail identically on a second try, so it goes to the orchestrator
- * instead of being dressed up as something the person can act on.
- */
-internal val RETRYABLE_STEP_ERROR_KINDS: Set<DeepIDVException.Kind> = setOf(
-    DeepIDVException.Kind.NETWORK,
-    DeepIDVException.Kind.TIMEOUT,
-    DeepIDVException.Kind.RATE_LIMIT,
-    DeepIDVException.Kind.SERVICE_UNAVAILABLE,
-    DeepIDVException.Kind.API,
-    DeepIDVException.Kind.CAPTURE_FAILED,
-    DeepIDVException.Kind.FACE_LIVENESS_PROVIDER_ERROR,
+    SessionStatus.VERIFIED,
+    SessionStatus.REJECTED,
 )

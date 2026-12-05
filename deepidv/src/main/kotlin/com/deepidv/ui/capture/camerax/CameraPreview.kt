@@ -15,13 +15,22 @@ import androidx.compose.ui.viewinterop.AndroidView
  */
 @Composable
 internal fun CameraPreview(controller: CameraXController, modifier: Modifier = Modifier) {
+    CameraPreview(onAttach = controller::attach, modifier = modifier)
+}
+
+/**
+ * The live preview for any controller: [onAttach] receives the view once it is
+ * created, so the face camera can share this without a common controller type.
+ */
+@Composable
+internal fun CameraPreview(onAttach: (PreviewView) -> Unit, modifier: Modifier = Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { context ->
             PreviewView(context).apply {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
                 implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                controller.attach(this)
+                onAttach(this)
             }
         },
     )

@@ -3,6 +3,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
+    `maven-publish`
+    signing
 }
 
 android {
@@ -13,15 +15,13 @@ android {
 
     defaultConfig {
         minSdk = 24
+        // Shipped in the AAR and applied to the host's R8 run; see the file.
+        consumerProguardFiles("consumer-rules.pro")
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-        // The liveness credential types are built on java.time, which only
-        // arrives in the platform at API 26. Desugaring is what keeps minSdk 24
-        // honest now that those types are constructed on every check.
-        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
@@ -41,6 +41,15 @@ android {
     lint {
         targetSdk = 37
     }
+
+    // One published variant, with the sources and javadoc jars Maven Central
+    // requires. POM fields and repositories are set in the root build script.
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+            withJavadocJar()
+        }
+    }
 }
 
 kotlin {
@@ -49,6 +58,7 @@ kotlin {
         optIn.addAll(
             "kotlin.time.ExperimentalTime",
             "kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "com.deepidv.InternalDeepIDVApi",
         )
     }
 }
@@ -78,19 +88,13 @@ dependencies {
     // camera binds its use cases to.
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    // Run state survives configuration changes.
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
 
-    // The liveness detector and the AWS credential types it is handed. The only
-    // third-party UI dependency the SDK takes, confined to three files under
-    // `ui/liveness/amplify`, and absent from the public surface.
-    implementation(libs.amplify.ui.liveness)
-
-    // Material3 comes with the detector but only at runtime, and its own screens
-    // read the ambient colour scheme. Declaring it here is what lets the one
-    // file that hosts the detector hand it deepidv's colours instead of
-    // Material's defaults.
-    implementation(libs.androidx.compose.material3)
-
-    coreLibraryDesugaring(libs.desugar.jdk.libs)
+    // Face framing for the selfie, liveness and faceProbe. The bundled model
+    // ships inside the APK: it works offline and without Google Play services
+    // (spec §2.3). Never swap in the unbundled play-services-mlkit artifact.
+    implementation(libs.mlkit.face.detection)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test.junit)

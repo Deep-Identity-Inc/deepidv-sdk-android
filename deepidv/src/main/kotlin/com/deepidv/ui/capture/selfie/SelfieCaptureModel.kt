@@ -1,5 +1,6 @@
 package com.deepidv.ui.capture.selfie
 
+import androidx.compose.ui.graphics.ImageBitmap
 import com.deepidv.DeepIDVException
 import com.deepidv.FileInput
 import com.deepidv.ui.capture.CameraFrame
@@ -46,6 +47,12 @@ internal class SelfieCaptureModel(
      * leave it empty so everything stays on the test scheduler.
      */
     private val analysisContext: CoroutineContext = EmptyCoroutineContext,
+    /**
+     * Turns the encoded selfie into the picture frozen in the oval. Runs on
+     * [analysisContext]; `null`, or a decoder that throws, freezes the oval
+     * without a picture.
+     */
+    private val previewDecoder: (FileInput) -> ImageBitmap? = { null },
     private val onResult: (Result<FileInput>) -> Unit,
 ) {
 
@@ -62,6 +69,10 @@ internal class SelfieCaptureModel(
          * screen should stop intercepting back and let the host move on.
          */
         val finished: Boolean = false,
+        /** Whether the photo has been taken and is frozen in the oval, not yet reported. */
+        val captured: Boolean = false,
+        /** The photo frozen in the oval, when it could be decoded. */
+        val capturedImage: ImageBitmap? = null,
     )
 
     private val analyzer = SelfieCaptureAnalyzer(tunables)
@@ -75,9 +86,6 @@ internal class SelfieCaptureModel(
     private var cancelled = false
     private var manualRequested = false
     private var autoCaptureAllowedAt: TimeMark? = null
-
-    /** The line shown above the oval. */
-    val instructionText: String get() = "Center your face in the circle"
 
     /** Starts the camera and the capture loop. Does nothing if already running or done. */
     fun run() {
@@ -207,7 +215,26 @@ internal class SelfieCaptureModel(
             finish(Result.failure(DeepIDVException.captureFailed("Unable to process the selfie.", e)))
             return
         }
+        showCaptured(image)
+        // cancel() reported while the photo was frozen; the photo is not reported over it.
+        if (cancelled) return
         finish(Result.success(image))
+    }
+
+    /** Freezes the photo in the oval, with its tick, for [SelfieCaptureTunables.capturedDisplay]. */
+    private suspend fun showCaptured(image: FileInput) {
+        if (!tunables.capturedDisplay.isPositive()) return
+        val preview = try {
+            withContext(analysisContext) { previewDecoder(image) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        }
+        _state.update {
+            it.copy(captured = true, capturedImage = preview, guidance = null, manualShutterVisible = false)
+        }
+        delay(tunables.capturedDisplay)
     }
 
     /** Returns whether the camera may be opened, reporting the refusal if not. */

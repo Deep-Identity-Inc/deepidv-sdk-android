@@ -112,26 +112,15 @@ class DeepIDVExceptionTest {
         }
     }
 
+    // iOS: antiCheatBlockedFactoryBuildsTheBlockedKind
     @Test
-    fun `the liveness provider kind carries no status and keeps its cause`() {
-        val cause = IllegalStateException("socket closed")
-        val error = DeepIDVException.faceLivenessProviderError("Session timed out.", cause)
+    fun `the anti-cheat blocked factory builds the blocked kind`() {
+        val error = DeepIDVException.antiCheatBlocked("Verification was blocked (verdict: duplicate).")
 
-        assertEquals(DeepIDVException.Kind.FACE_LIVENESS_PROVIDER_ERROR, error.kind)
-        assertEquals("face_liveness_provider_error", error.code)
-        assertEquals("Session timed out.", error.message)
+        assertEquals(DeepIDVException.Kind.ANTI_CHEAT_BLOCKED, error.kind)
+        assertEquals("anti_cheat_blocked_error", error.code)
         assertNull(error.status)
-        assertEquals(cause, error.cause)
-        assertFalse(Retry.isRetryable(error))
-    }
-
-    @Test
-    fun `the liveness provider kind renders without a status`() {
-        val rendered = DeepIDVException.faceLivenessProviderError("Session timed out.").toString()
-
-        assertTrue(rendered.contains("kind=FACE_LIVENESS_PROVIDER_ERROR"))
-        assertTrue(rendered.contains("code=face_liveness_provider_error"))
-        assertFalse(rendered.contains("status="))
+        assertTrue(error.message.contains("duplicate"))
     }
 
     @Test

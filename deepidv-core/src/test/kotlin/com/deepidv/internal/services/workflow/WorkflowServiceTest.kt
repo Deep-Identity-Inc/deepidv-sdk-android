@@ -2,6 +2,8 @@
 
 package com.deepidv.internal.services.workflow
 
+import com.deepidv.ApiErrorCode
+import com.deepidv.ConflictInfo
 import com.deepidv.DeepIDVException
 import com.deepidv.IdVerificationSubmission
 import com.deepidv.InternalDeepIDVApi
@@ -9,13 +11,21 @@ import com.deepidv.SessionProgress
 import com.deepidv.SessionStatus
 import com.deepidv.SessionUploadSlot
 import com.deepidv.StepRequirements
+import com.deepidv.WorkflowDocumentSlot
+import com.deepidv.WorkflowFailure
 import com.deepidv.WorkflowStepId
 import com.deepidv.WorkflowStepStatus
+import com.deepidv.classifier.CaptureClassificationPayload
+import com.deepidv.classifier.CaptureTrigger
+import com.deepidv.classifier.CaptureTrust
+import com.deepidv.classifier.DetectAnswer
+import com.deepidv.classifier.DocumentTier
+import com.deepidv.classifier.ExtraFrameSlot
+import com.deepidv.classifier.TierCaptureClassification
 import com.deepidv.internal.http.HttpMethod
 import com.deepidv.internal.http.HttpResponse
 import com.deepidv.internal.http.HttpTransportStub
-import com.deepidv.internal.services.workflow.steps.completeFaceLiveness
-import com.deepidv.internal.services.workflow.steps.startFaceLiveness
+import com.deepidv.internal.json.DeepIDVJson
 import com.deepidv.internal.services.workflow.steps.submitIdVerification
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,6 +35,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 class WorkflowServiceTest {
 
@@ -57,6 +70,18 @@ class WorkflowServiceTest {
         val body = transport.onlyRequest.body!!.decodeToString()
         assertTrue(!body.contains("external_id"), body)
         assertTrue(!body.contains("expires_in_hours"), body)
+    }
+
+    @Test
+    fun `a user without a phone omits it from the create body`() = runTest {
+        // iOS: createSessionOmitsPhoneWhenNil / workflowUserOmitsNilPhone
+        val transport = HttpTransportStub().enqueue(200, createSessionBody)
+
+        transport.workflowService().createSession("wf-42", testUser.copy(phone = null))
+
+        val body = Json.parseToJsonElement(transport.onlyRequest.body!!.decodeToString()) as JsonObject
+        assertTrue("phone" !in body, body.toString())
+        assertTrue("email" in body, body.toString())
     }
 
     @Test
@@ -129,7 +154,7 @@ class WorkflowServiceTest {
         assertEquals(2, state.attemptsRemaining)
         assertEquals(1, state.steps.first().attempts)
         assertEquals("2026-08-18T12:01:00Z", state.steps.first().completedAt)
-        assertNull(state.steps.first().failureReason)
+        assertNull(state.steps.first().failure)
         assertNull(state.steps[1].startedAt)
     }
 
@@ -161,6 +186,91 @@ class WorkflowServiceTest {
         assertEquals(1, transport.callCount)
     }
 
+    // MARK: resume
+
+    // iOS: resumeRunReturnsStateForANonTerminalSessionWithOnlyAGet
+    @Test
+    fun `resumeRun returns the state of a non terminal session with only a GET`() = runTest {
+        val rows = listOf(
+            Triple("PENDING", "PENDING", Pair("PENDING", 0)),
+            Triple("PENDING", "STARTED", Pair("IN_PROGRESS", 1)),
+        )
+        for ((status, progress, step) in rows) {
+            val transport = HttpTransportStub()
+                .enqueue(200, resumeStateBody(status, progress, step.first, step.second))
+
+            val state = transport.workflowService().resumeRun("sess-1")
+
+            assertEquals(1, transport.callCount)
+            assertEquals(HttpMethod.GET, transport.onlyRequest.method)
+            assertTrue(transport.onlyRequest.url.endsWith("/v1/sessions/sess-1/workflow"))
+            assertEquals(0, state.currentStep)
+            assertEquals(2, state.attemptsRemaining)
+            assertEquals(step.second, state.steps[0].attempts)
+        }
+    }
+
+    // iOS: resumeRunOnATerminalSessionThrowsSessionTerminal
+    @Test
+    fun `resumeRun on a terminal session throws session terminal`() = runTest {
+        val rows = listOf(
+            Triple("PENDING", "STARTED", "null"),
+            Triple("PENDING", "COMPLETED", "0"),
+            Triple("SUBMITTED", "STARTED", "0"),
+            Triple("COMPLETED", "STARTED", "0"),
+            Triple("FAILED", "STARTED", "0"),
+            Triple("EXPIRED", "STARTED", "0"),
+            Triple("VERIFIED", "STARTED", "0"),
+            Triple("REJECTED", "STARTED", "0"),
+        )
+        for ((status, progress, currentStep) in rows) {
+            val transport = HttpTransportStub()
+                .enqueue(200, resumeStateBody(status, progress, currentStep = currentStep))
+
+            val error = assertFailsWith<DeepIDVException> {
+                transport.workflowService().resumeRun("sess-1")
+            }
+
+            assertEquals(DeepIDVException.Kind.CONFLICT, error.kind, status)
+            assertEquals(ApiErrorCode.SESSION_TERMINAL, error.apiCode)
+            assertEquals(ConflictInfo(null, null, null), error.conflict)
+            assertNull(error.status)
+            assertNull(error.rawResponse)
+            assertEquals(1, transport.callCount)
+        }
+    }
+
+    // Review Focus 2
+    @Test
+    fun `a session the server auto-approved cannot be resumed`() = runTest {
+        for (raw in listOf("AUTO_APPROVE", "DECLINED")) {
+            val transport = HttpTransportStub()
+                .enqueue(200, resumeStateBody(raw, "STARTED"))
+
+            val error = assertFailsWith<DeepIDVException> {
+                transport.workflowService().resumeRun("sess-1")
+            }
+
+            assertEquals(ApiErrorCode.SESSION_TERMINAL, error.apiCode, raw)
+        }
+    }
+
+    // iOS: resumeRunPropagatesNotFound
+    @Test
+    fun `resumeRun propagates not found`() = runTest {
+        val transport = HttpTransportStub().enqueue(
+            404,
+            """{"error":"No execution state.","code":"EXECUTION_STATE_NOT_FOUND"}""",
+        )
+
+        val error = assertFailsWith<DeepIDVException> {
+            transport.workflowService().resumeRun("sess-1")
+        }
+
+        assertEquals(DeepIDVException.Kind.NOT_FOUND, error.kind)
+        assertEquals(ApiErrorCode.EXECUTION_STATE_NOT_FOUND, error.apiCode)
+    }
+
     // MARK: local validation
 
     @Test
@@ -175,8 +285,6 @@ class WorkflowServiceTest {
             assertFailsWith<DeepIDVException> {
                 service.submitIdVerification("", submission())
             },
-            assertFailsWith<DeepIDVException> { service.startFaceLiveness("") },
-            assertFailsWith<DeepIDVException> { service.completeFaceLiveness("") },
         )
 
         errors.forEach { assertEquals(DeepIDVException.Kind.VALIDATION, it.kind) }
@@ -208,7 +316,8 @@ class WorkflowServiceTest {
         assertEquals(2, result.attemptsRemaining)
         assertEquals(SessionStatus.STARTED, result.sessionStatus)
         assertEquals(SessionProgress.STARTED, result.sessionProgress)
-        assertNull(result.failureReason)
+        assertNull(result.failure)
+        assertNull(result.sessionFailure)
     }
 
     @Test
@@ -243,6 +352,9 @@ class WorkflowServiceTest {
             """
                 {"step_id":"ID_VERIFICATION","step_status":"IN_PROGRESS",
                  "failure_reason":"DOCUMENT_UNREADABLE","current_step":0,
+                 "failure":{"code":"ID_TEXT_NOT_READABLE","category":"DOCUMENT",
+                            "user_action":"RETAKE_DOCUMENT","retryable":true,"slot":"PRIMARY",
+                            "message":"m"},
                  "attempts_remaining":1,"session_status":"STARTED","session_progress":"STARTED"}
             """.trimIndent(),
         )
@@ -250,138 +362,129 @@ class WorkflowServiceTest {
         val result = transport.workflowService().submitIdVerification("sess-1", submission())
 
         assertEquals(WorkflowStepStatus.IN_PROGRESS, result.stepStatus)
-        assertEquals("DOCUMENT_UNREADABLE", result.failureReason)
+        assertEquals(WorkflowFailure.Code.ID_TEXT_NOT_READABLE, result.failure?.code)
+        assertEquals(WorkflowDocumentSlot.PRIMARY, result.failure?.slot)
         assertEquals(1, result.attemptsRemaining)
     }
 
-    // MARK: liveness start
-
+    // Review Focus 1, envelope path: a malformed `failure` never fails the submission it rides in.
     @Test
-    fun `starting liveness posts the start action and decodes the spread session`() = runTest {
-        val transport = HttpTransportStub().enqueue(200, livenessStartEnvelope)
+    fun `a malformed failure in a step submission decodes leniently instead of failing it`() = runTest {
+        fun envelope(failure: String) = """
+            {"step_id":"ID_VERIFICATION","step_status":"IN_PROGRESS","current_step":0,
+             "failure":$failure,
+             "attempts_remaining":1,"session_status":"STARTED","session_progress":"STARTED"}
+        """.trimIndent()
+        val transport = HttpTransportStub()
+            .enqueue(200, envelope(""""X""""))
+            .enqueue(200, envelope("""{"code":42,"retryable":"yes"}"""))
 
-        val result = transport.workflowService().startFaceLiveness("sess-1")
+        val notAnObject = transport.workflowService().submitIdVerification("sess-1", submission())
+        val wrongTypes = transport.workflowService().submitIdVerification("sess-1", submission())
 
-        val request = transport.onlyRequest
-        assertTrue(request.url.endsWith("/v1/sessions/sess-1/steps/FACE_LIVENESS"), request.url)
-        assertEquals("""{"action":"start"}""", request.body!!.decodeToString())
-
-        assertEquals(WorkflowStepStatus.IN_PROGRESS, result.stepStatus)
-        assertEquals("live-1", result.payload.liveness.livenessSessionId)
-        assertEquals("us-east-1", result.payload.liveness.region)
-        assertEquals("token-abc", result.payload.liveness.credentials.sessionToken)
+        assertEquals(WorkflowStepStatus.IN_PROGRESS, notAnObject.stepStatus)
+        assertNull(notAnObject.failure)
+        assertEquals(WorkflowFailure.Code.UNKNOWN, wrongTypes.failure?.code)
+        assertEquals(false, wrongTypes.failure?.isRetryable)
+        assertEquals(WorkflowFailure.UserAction.NONE, wrongTypes.failure?.userAction)
     }
 
+    // Review Focus 2, envelope path: the AI auto-approval status reads as VERIFIED mid-run.
     @Test
-    fun `a start payload with no credentials is a decode failure`() = runTest {
+    fun `an AUTO_APPROVE session status in a step submission maps to verified`() = runTest {
         val transport = HttpTransportStub().enqueue(
             200,
             """
-                {"step_id":"FACE_LIVENESS","step_status":"IN_PROGRESS","current_step":1,
-                 "session_status":"STARTED","session_progress":"STARTED",
-                 "liveness":{"liveness_session_id":"live-1","expires_at":"2026-08-18T12:15:00Z"}}
+                {"step_id":"ID_VERIFICATION","step_status":"COMPLETED","current_step":1,
+                 "attempts_remaining":2,"session_status":"AUTO_APPROVE","session_progress":"COMPLETED"}
             """.trimIndent(),
         )
 
-        val error = assertFailsWith<DeepIDVException> {
-            transport.workflowService().startFaceLiveness("sess-1")
-        }
+        val result = transport.workflowService().submitIdVerification("sess-1", submission())
 
-        assertEquals(DeepIDVException.Kind.API, error.kind)
+        assertEquals(SessionStatus.VERIFIED, result.sessionStatus)
     }
 
-    // MARK: liveness complete
+    // MARK: submitIdVerification fallback
 
     @Test
-    fun `completing liveness posts the complete action and decodes the verdict`() = runTest {
-        val transport = HttpTransportStub().enqueue(200, livenessCompleteEnvelope())
-
-        val result = transport.workflowService().completeFaceLiveness("sess-1")
-
-        assertEquals("""{"action":"complete"}""", transport.onlyRequest.body!!.decodeToString())
-        assertTrue(result.payload.liveness.passed)
-        assertEquals(93.5, result.payload.liveness.confidence)
-        assertEquals("SUCCEEDED", result.payload.liveness.status)
-        assertNull(result.currentStep)
-        assertEquals(SessionStatus.SUBMITTED, result.sessionStatus)
-        assertEquals(SessionProgress.COMPLETED, result.sessionProgress)
-    }
-
-    @Test
-    fun `a verdict that went against the person is returned rather than thrown`() = runTest {
-        val transport = HttpTransportStub().enqueue(
-            200,
-            livenessCompleteEnvelope(
-                passed = false,
-                stepStatus = "IN_PROGRESS",
-                currentStep = "1",
-                attemptsRemaining = "1",
-                failureReason = "FACE_LIVENESS_NOT_PASSED",
-            ),
-        )
-
-        val result = transport.workflowService().completeFaceLiveness("sess-1")
-
-        assertTrue(!result.payload.liveness.passed)
-        assertEquals("FACE_LIVENESS_NOT_PASSED", result.failureReason)
-        assertEquals(1, result.attemptsRemaining)
-    }
-
-    @Test
-    fun `a not ready conflict is re-submitted after the poll interval`() = runTest {
-        val sleeper = RecordingSleeper()
+    fun `a validation rejection of classifier fields resubmits once without them`() = runTest {
         val transport = HttpTransportStub()
-            .enqueue(409, conflictBody("1", "FACE_LIVENESS", "FACE_LIVENESS_RESULT_NOT_READY"))
-            .enqueue(409, conflictBody("1", "FACE_LIVENESS", "FACE_LIVENESS_RESULT_NOT_READY"))
-            .enqueue(200, livenessCompleteEnvelope())
+            .enqueue(400, """{"message":"unknown field capture_classification"}""")
+            .enqueue(200, idVerificationEnvelope)
 
-        val result = transport.workflowService(sleeper).completeFaceLiveness("sess-1")
+        val result = transport.workflowService().submitIdVerification("sess-1", classifiedSubmission())
 
-        assertTrue(result.payload.liveness.passed)
-        assertEquals(3, transport.callCount)
-        assertEquals(listOf(1.5.seconds, 1.5.seconds), sleeper.sleeps)
+        assertEquals(WorkflowStepStatus.COMPLETED, result.stepStatus)
+        assertEquals(2, transport.requests.size)
+        val first = transport.requests[0].body!!.decodeToString()
+        val second = transport.requests[1].body!!.decodeToString()
+        assertTrue(first.contains("capture_classification"), first)
+        assertTrue(!second.contains("capture_classification"), second)
+        assertTrue(!second.contains("extra_frame_uploads"), second)
+        assertTrue(second.contains(""""id_front":"key-front""""), second)
     }
 
     @Test
-    fun `a result that never arrives gives up at the cap`() = runTest {
-        val sleeper = RecordingSleeper()
-        val transport = HttpTransportStub().apply {
-            fallback = {
-                HttpResponse(
-                    status = 409,
-                    headers = emptyMap(),
-                    body = conflictBody("1", "FACE_LIVENESS", "FACE_LIVENESS_RESULT_NOT_READY")
-                        .encodeToByteArray(),
-                )
-            }
-        }
-
-        val error = assertFailsWith<DeepIDVException> {
-            transport.workflowService(sleeper).completeFaceLiveness("sess-1")
-        }
-
-        assertEquals(DeepIDVException.Kind.TIMEOUT, error.kind)
-        assertTrue(error.message.contains("20s"), error.message)
-        // The last wait that would overrun the cap is never taken.
-        assertEquals(13, sleeper.sleeps.size)
-        assertEquals(14, transport.callCount)
-    }
-
-    @Test
-    fun `every other conflict surfaces immediately`() = runTest {
-        val sleeper = RecordingSleeper()
+    fun `a validation rejection without classifier fields is not resubmitted`() = runTest {
         val transport = HttpTransportStub()
-            .enqueue(409, conflictBody("1", "FACE_LIVENESS", "FACE_LIVENESS_NOT_STARTED"))
+            .enqueue(400, """{"message":"bad"}""")
+            .enqueue(200, idVerificationEnvelope)
 
         val error = assertFailsWith<DeepIDVException> {
-            transport.workflowService(sleeper).completeFaceLiveness("sess-1")
+            transport.workflowService().submitIdVerification("sess-1", submission())
+        }
+
+        assertEquals(DeepIDVException.Kind.VALIDATION, error.kind)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun `a non-validation failure with classifier fields is not resubmitted`() = runTest {
+        val transport = HttpTransportStub()
+            .enqueue(409, """{"error":"Session is closed"}""")
+            .enqueue(200, idVerificationEnvelope)
+
+        val error = assertFailsWith<DeepIDVException> {
+            transport.workflowService().submitIdVerification("sess-1", classifiedSubmission())
         }
 
         assertEquals(DeepIDVException.Kind.CONFLICT, error.kind)
-        assertEquals("FACE_LIVENESS_NOT_STARTED", error.conflict?.failureReason)
-        assertEquals(1, transport.callCount)
-        assertTrue(sleeper.sleeps.isEmpty())
+        assertEquals(1, transport.requests.size)
     }
+
+    @Test
+    fun `a second validation rejection surfaces`() = runTest {
+        val transport = HttpTransportStub()
+            .enqueue(400, """{"message":"first"}""")
+            .enqueue(400, """{"message":"second"}""")
+            .enqueue(200, idVerificationEnvelope)
+
+        val error = assertFailsWith<DeepIDVException> {
+            transport.workflowService().submitIdVerification("sess-1", classifiedSubmission())
+        }
+
+        assertEquals(DeepIDVException.Kind.VALIDATION, error.kind)
+        assertEquals(2, transport.requests.size)
+    }
+
+    @Test
+    fun `classifier fields go out beside uploads`() = runTest {
+        val transport = HttpTransportStub().enqueue(200, idVerificationEnvelope)
+
+        transport.workflowService().submitIdVerification("sess-1", classifiedSubmission())
+
+        val body = DeepIDVJson.parseToJsonElement(transport.onlyRequest.body!!.decodeToString()).jsonObject
+        val classification = body.getValue("capture_classification").jsonObject
+        assertEquals(setOf("primary"), classification.keys)
+        assertEquals(
+            DeepIDVJson.parseToJsonElement("""{"id_front_extra_1":"key-x1"}"""),
+            body["extra_frame_uploads"],
+        )
+        assertEquals(setOf("id_front", "selfie_front"), body.getValue("uploads").jsonObject.keys)
+    }
+
+    // MARK: liveness start
 
     @Test
     fun `a step the server cannot run surfaces as an api error`() = runTest {
@@ -394,6 +497,23 @@ class WorkflowServiceTest {
         assertEquals(DeepIDVException.Kind.API, error.kind)
         assertEquals(501, error.status)
     }
+
+    private fun classifiedSubmission() = submission().withClassifierFields(
+        CaptureClassificationPayload().recordFront(
+            DocumentTier.PRIMARY,
+            TierCaptureClassification.of(
+                documentType = "gb_dvla_dl",
+                trust = CaptureTrust.API,
+                confidence = 0.91,
+                top3 = listOf(DetectAnswer.Candidate("gb_dvla_dl", 0.91)),
+                votes = 4,
+                captureMode = CaptureTrigger.AUTO,
+                modelVersion = "m-test",
+                captureRotation = 0,
+            ),
+        ),
+        mapOf(ExtraFrameSlot.ID_FRONT_1 to "key-x1"),
+    )
 
     private fun submission() = IdVerificationSubmission(
         documentType = "passport",

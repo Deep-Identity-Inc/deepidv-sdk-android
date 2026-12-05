@@ -5,12 +5,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class DeepIDVConfigTest {
 
+    // iOS: configAppliesDefaultsWhenOnlyApiKeyGiven
     @Test
     fun `api key alone applies every default`() {
         val config = DeepIDVConfig(apiKey = "sk_test_key")
@@ -20,6 +22,11 @@ class DeepIDVConfigTest {
         assertEquals(3, config.maxRetries)
         assertEquals(500.milliseconds, config.initialRetryDelay)
         assertEquals(120.seconds, config.uploadTimeout)
+        assertEquals(DocumentCamera.FRONT, config.documentCamera)
+        assertFalse(config.showsDocumentCaptureIntro)
+        assertTrue(config.usesDocumentClassifier)
+        assertTrue(config.showsCompletionScreen)
+        assertNull(config.language)
     }
 
     @Test
@@ -42,6 +49,11 @@ class DeepIDVConfigTest {
             maxRetries = 0,
             initialRetryDelay = 10.milliseconds,
             uploadTimeout = 90.seconds,
+            documentCamera = DocumentCamera.BACK,
+            showsDocumentCaptureIntro = true,
+            usesDocumentClassifier = false,
+            showsCompletionScreen = false,
+            language = DeepIDVLanguage.FRENCH,
         )
 
         assertEquals("https://staging.deepidv.com", config.baseUrl)
@@ -49,6 +61,16 @@ class DeepIDVConfigTest {
         assertEquals(0, config.maxRetries)
         assertEquals(10.milliseconds, config.initialRetryDelay)
         assertEquals(90.seconds, config.uploadTimeout)
+        assertEquals(DocumentCamera.BACK, config.documentCamera)
+        assertTrue(config.showsDocumentCaptureIntro)
+        assertFalse(config.usesDocumentClassifier)
+        assertFalse(config.showsCompletionScreen)
+        assertEquals(DeepIDVLanguage.FRENCH, config.language)
+    }
+
+    @Test
+    fun `language tags are the two-letter codes`() {
+        assertEquals(listOf("en", "es", "fr"), DeepIDVLanguage.entries.map { it.tag })
     }
 
     @Test
@@ -105,5 +127,7 @@ class DeepIDVConfigTest {
         assertFalse(rendered.contains("sk_live_super_secret_1234"))
         assertTrue(rendered.contains("sk_...1234"))
         assertTrue(rendered.contains("https://api.deepidv.com"))
+        assertTrue(rendered.contains("documentCamera=FRONT"))
+        assertTrue(rendered.contains("language=null"))
     }
 }

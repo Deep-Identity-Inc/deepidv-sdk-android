@@ -6,9 +6,12 @@ import com.deepidv.SessionProgress
 import com.deepidv.SessionStatus
 import com.deepidv.StepRequirements
 import com.deepidv.StepSubmissionResult
+import com.deepidv.WorkflowDocumentSlot
 import com.deepidv.WorkflowExecutionState
+import com.deepidv.WorkflowFailure
 import com.deepidv.WorkflowRunResult
 import com.deepidv.WorkflowSession
+import com.deepidv.WorkflowSessionFailure
 import com.deepidv.WorkflowStepId
 import com.deepidv.WorkflowStepPlan
 import com.deepidv.WorkflowStepState
@@ -67,14 +70,14 @@ internal fun stepState(
     stepId: WorkflowStepId = WorkflowStepId.ID_VERIFICATION,
     status: WorkflowStepStatus = WorkflowStepStatus.PENDING,
     attempts: Int = 0,
-    failureReason: String? = null,
+    failure: WorkflowFailure? = null,
 ): WorkflowStepState = WorkflowStepState(
     stepId = stepId,
     status = status,
     attempts = attempts,
     startedAt = null,
     completedAt = null,
-    failureReason = failureReason,
+    failure = failure,
     requirements = if (stepId == WorkflowStepId.FACE_LIVENESS) {
         livenessRequirements()
     } else {
@@ -91,6 +94,7 @@ internal fun state(
         stepState(WorkflowStepId.ID_VERIFICATION),
         stepState(WorkflowStepId.FACE_LIVENESS),
     ),
+    sessionFailure: WorkflowSessionFailure? = null,
 ): WorkflowExecutionState = WorkflowExecutionState(
     sessionId = "sess-1",
     status = status,
@@ -98,6 +102,7 @@ internal fun state(
     steps = steps,
     currentStep = currentStep,
     attemptsRemaining = attemptsRemaining,
+    sessionFailure = sessionFailure,
 )
 
 internal fun outcome(
@@ -107,17 +112,19 @@ internal fun outcome(
     attemptsRemaining: Int? = 3,
     sessionStatus: SessionStatus = SessionStatus.STARTED,
     sessionProgress: SessionProgress = SessionProgress.STARTED,
-    failureReason: String? = null,
+    failure: WorkflowFailure? = null,
     attempts: Int = 1,
+    sessionFailure: WorkflowSessionFailure? = null,
 ): WorkflowStepOutcome = WorkflowStepOutcome(
     stepId = stepId,
     stepStatus = stepStatus,
-    failureReason = failureReason,
+    failure = failure,
     currentStep = currentStep,
     attemptsRemaining = attemptsRemaining,
     sessionStatus = sessionStatus,
     sessionProgress = sessionProgress,
     attempts = attempts,
+    sessionFailure = sessionFailure,
 )
 
 internal fun <Payload> envelope(
@@ -128,11 +135,12 @@ internal fun <Payload> envelope(
     attemptsRemaining: Int? = 3,
     sessionStatus: SessionStatus = SessionStatus.STARTED,
     sessionProgress: SessionProgress = SessionProgress.STARTED,
-    failureReason: String? = null,
+    failure: WorkflowFailure? = null,
 ): StepSubmissionResult<Payload> = StepSubmissionResult(
     stepId = stepId,
     stepStatus = stepStatus,
-    failureReason = failureReason,
+    failure = failure,
+    sessionFailure = null,
     currentStep = currentStep,
     attemptsRemaining = attemptsRemaining,
     sessionStatus = sessionStatus,
@@ -191,3 +199,17 @@ internal class StepRecorder {
 
     fun outcome(): WorkflowStepOutcome = assertNotNull(completed, "nothing completed")
 }
+
+/** A step failure as the server would send it, with a server-worded [WorkflowFailure.message]. */
+internal fun serverFailure(isRetryable: Boolean): WorkflowFailure = WorkflowFailure(
+    code = WorkflowFailure.Code.ID_TEXT_NOT_READABLE,
+    category = WorkflowFailure.Category.DOCUMENT,
+    userAction = if (isRetryable) {
+        WorkflowFailure.UserAction.RETAKE_DOCUMENT
+    } else {
+        WorkflowFailure.UserAction.NONE
+    },
+    isRetryable = isRetryable,
+    slot = WorkflowDocumentSlot.PRIMARY,
+    message = "Text on the ID could not be read",
+)

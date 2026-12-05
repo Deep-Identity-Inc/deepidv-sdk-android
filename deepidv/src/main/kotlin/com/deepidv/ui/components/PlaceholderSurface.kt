@@ -10,9 +10,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import com.deepidv.ui.theme.DeepIDVTheme
-import com.deepidv.ui.theme.DeepIDVThemeProvider
 
 /**
  * The themed surface every step composable renders until its capture pipeline
@@ -27,11 +28,12 @@ internal fun PlaceholderSurface(
     message: String,
     modifier: Modifier = Modifier,
 ) {
-    DeepIDVThemeProvider {
+    DeepIDVScreenRoot {
+        val palette = DeepIDVTheme.palette
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(DeepIDVTheme.colors.grey.s100),
+                .background(palette.background),
             contentAlignment = Alignment.Center,
         ) {
             Column(
@@ -41,19 +43,21 @@ internal fun PlaceholderSurface(
             ) {
                 BasicText(
                     text = title,
+                    modifier = Modifier.headingSemantics(),
                     style = DeepIDVTheme.typography
-                        .heading()
+                        .heading(28.sp)
                         .copy(
-                            color = DeepIDVTheme.colors.grey.s800,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.text,
                             textAlign = TextAlign.Center,
                         ),
                 )
                 BasicText(
                     text = message,
                     style = DeepIDVTheme.typography
-                        .body()
+                        .body(17.sp)
                         .copy(
-                            color = DeepIDVTheme.colors.grey.s600,
+                            color = palette.secondaryText,
                             textAlign = TextAlign.Center,
                         ),
                 )

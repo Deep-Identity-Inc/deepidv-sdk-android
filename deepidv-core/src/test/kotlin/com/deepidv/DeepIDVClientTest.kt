@@ -3,12 +3,12 @@
 package com.deepidv
 
 import com.deepidv.internal.http.Echo
+import com.deepidv.internal.http.HttpMethod
 import com.deepidv.internal.http.HttpTransportStub
 import com.deepidv.internal.services.workflow.createSessionBody
 import com.deepidv.internal.services.workflow.executionStateBody
 import com.deepidv.internal.services.workflow.idVerificationEnvelope
-import com.deepidv.internal.services.workflow.livenessCompleteEnvelope
-import com.deepidv.internal.services.workflow.livenessStartEnvelope
+import com.deepidv.internal.services.workflow.resumeStateBody
 import com.deepidv.internal.services.workflow.testUser
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,62 +65,6 @@ class DeepIDVClientTest {
 
         assertEquals(listOf("key-0"), keys)
         assertEquals(2, transport.callCount)
-    }
-
-    @Test
-    fun `createLivenessSession routes through the injected transport`() = runTest {
-        val transport = HttpTransportStub().enqueue(
-            200,
-            """
-                {
-                  "liveness_session_id": "sess-123",
-                  "region": "us-east-1",
-                  "credentials": {
-                    "access_key_id": "ASIA123",
-                    "secret_access_key": "shh",
-                    "session_token": "token-abc",
-                    "expiration": "2026-08-18T12:15:00Z"
-                  },
-                  "expires_at": "2026-08-18T12:15:00Z"
-                }
-            """.trimIndent(),
-        )
-        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
-
-        val session = client.createLivenessSession()
-
-        assertEquals("sess-123", session.livenessSessionId)
-        assertEquals(apiKey, transport.onlyRequest.headers["x-api-key"])
-    }
-
-    @Test
-    fun `fetchLivenessResult routes through the injected transport`() = runTest {
-        val transport = HttpTransportStub()
-            .enqueue(200, """{"status":"SUCCEEDED","confidence":92.5,"passed":true}""")
-        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
-
-        val result = client.fetchLivenessResult("sess-123", confidenceThreshold = 90)
-
-        assertTrue(result.passed)
-        assertTrue(
-            transport.onlyRequest.url.endsWith(
-                "/v1/face/liveness/sessions/sess-123/result?confidence_threshold=90",
-            ),
-            transport.onlyRequest.url,
-        )
-    }
-
-    @Test
-    fun `fetchLivenessResult rejects a threshold out of range before opening a socket`() = runTest {
-        val transport = HttpTransportStub()
-        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
-
-        val error = assertFailsWith<DeepIDVException> {
-            client.fetchLivenessResult("sess-123", confidenceThreshold = 0)
-        }
-
-        assertEquals(DeepIDVException.Kind.VALIDATION, error.kind)
-        assertEquals(0, transport.callCount)
     }
 
     @Test
@@ -187,10 +131,39 @@ class DeepIDVClientTest {
     }
 
     @Test
+    fun `resumeWorkflowSession routes through the injected transport`() = runTest {
+        val transport = HttpTransportStub().enqueue(
+            200,
+            resumeStateBody(status = "PENDING", progress = "STARTED", stepStatus = "IN_PROGRESS", attempts = 1),
+        )
+        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
+
+        val state = client.resumeWorkflowSession("sess-1")
+
+        assertEquals(0, state.currentStep)
+        assertTrue(transport.onlyRequest.url.endsWith("/v1/sessions/sess-1/workflow"))
+    }
+
+    @Test
+    fun `resumeWorkflowSession on a never-started session only reads its state`() = runTest {
+        val transport = HttpTransportStub().enqueue(
+            200,
+            resumeStateBody(status = "PENDING", progress = "PENDING"),
+        )
+        val client = DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
+
+        val state = client.resumeWorkflowSession("sess-1")
+
+        assertEquals(SessionStatus.PENDING, state.status)
+        assertEquals(1, transport.callCount)
+        assertEquals(HttpMethod.GET, transport.onlyRequest.method)
+        assertTrue(transport.onlyRequest.url.endsWith("/v1/sessions/sess-1/workflow"))
+        assertTrue(transport.requests.none { it.url.endsWith("/workflow/start") })
+    }
+
+    @Test
     fun `the opt-in step methods route through the injected transport`() = runTest {
         val submitted = HttpTransportStub().enqueue(200, idVerificationEnvelope)
-        val started = HttpTransportStub().enqueue(200, livenessStartEnvelope)
-        val completed = HttpTransportStub().enqueue(200, livenessCompleteEnvelope())
         fun client(transport: HttpTransportStub) =
             DeepIDVClient(DeepIDVConfig(apiKey = apiKey), transport)
 
@@ -201,12 +174,8 @@ class DeepIDVClientTest {
                 uploads = mapOf(SessionUploadSlot.ID_FRONT to "key-front"),
             ),
         )
-        val startResult = client(started).startFaceLivenessStep("sess-1")
-        val completeResult = client(completed).completeFaceLivenessStep("sess-1")
 
         assertEquals(WorkflowStepId.ID_VERIFICATION, idResult.stepId)
-        assertEquals("live-1", startResult.payload.liveness.livenessSessionId)
-        assertTrue(completeResult.payload.liveness.passed)
         assertTrue(
             submitted.onlyRequest.url.endsWith("/v1/sessions/sess-1/steps/ID_VERIFICATION"),
             submitted.onlyRequest.url,

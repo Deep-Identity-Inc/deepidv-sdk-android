@@ -43,26 +43,6 @@ class DeepIDVVerificationResultTest {
         assertEquals("selfie-key", result.identity.selfieKey)
     }
 
-    private fun liveness(passed: Boolean = true) = FaceLivenessResult(
-        status = FaceLivenessResult.Status.SUCCEEDED,
-        confidence = if (passed) 92.5 else 41.0,
-        passed = passed,
-    )
-
-    @Test
-    fun `liveness is absent unless the flow collected one`() {
-        assertNull(DeepIDVVerificationResult(identity = identity()).liveness)
-    }
-
-    @Test
-    fun `a verdict that did not pass is carried rather than dropped`() {
-        val result =
-            DeepIDVVerificationResult(identity = identity(), liveness = liveness(passed = false))
-
-        assertEquals(false, result.liveness?.passed)
-        assertEquals(41.0, result.liveness?.confidence)
-    }
-
     @Test
     fun `two results are equal when the verdict they wrap is`() {
         assertEquals(
@@ -73,9 +53,35 @@ class DeepIDVVerificationResultTest {
             DeepIDVVerificationResult(identity = identity()),
             DeepIDVVerificationResult(identity = identity(verified = false)),
         )
-        assertNotEquals(
-            DeepIDVVerificationResult(identity = identity(), liveness = liveness()),
-            DeepIDVVerificationResult(identity = identity(), liveness = liveness(passed = false)),
+    }
+
+    // iOS: verificationResultPairsIdentityWithAntiCheat
+    @Test
+    fun `it pairs the identity verdict with the anti-cheat result`() {
+        val antiCheat = AntiCheatResult(AntiCheatResult.Verdict.Unique, AntiCheatResult.Action.Allow)
+        val result = DeepIDVVerificationResult(identity = identity(), antiCheat = antiCheat)
+
+        assertEquals(true, result.identity.verified)
+        assertEquals(antiCheat, result.antiCheat)
+    }
+
+    // iOS: verificationResultDefaultsAntiCheatToNil
+    @Test
+    fun `the anti-cheat result defaults to null`() {
+        assertNull(DeepIDVVerificationResult(identity = identity()).antiCheat)
+    }
+
+    // iOS: verificationResultIsEquatable
+    @Test
+    fun `two results differ when only their anti-cheat results do`() {
+        val a = DeepIDVVerificationResult(identity = identity())
+        val b = DeepIDVVerificationResult(identity = identity())
+        val c = DeepIDVVerificationResult(
+            identity = identity(),
+            antiCheat = AntiCheatResult(AntiCheatResult.Verdict.Duplicate, AntiCheatResult.Action.Flag),
         )
+
+        assertEquals(a, b)
+        assertNotEquals(a, c)
     }
 }

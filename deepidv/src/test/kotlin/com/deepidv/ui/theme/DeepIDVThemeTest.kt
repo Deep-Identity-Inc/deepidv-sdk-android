@@ -7,6 +7,10 @@ import androidx.compose.ui.unit.sp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+// iOS `ThemeTests` also pins its hex parser (`rgbaComponents(hex:)`: six and
+// eight digits, optional `#`, malformed → opaque black). Those cases are N/A
+// here: Android tokens are ARGB literals and `DeepIDVAppearance` takes a
+// Compose `Color`, so there is no hex string to parse anywhere in the SDK.
 class DeepIDVThemeTest {
 
     @Test

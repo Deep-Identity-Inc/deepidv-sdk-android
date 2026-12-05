@@ -1,8 +1,8 @@
 package com.deepidv
 
 import com.deepidv.internal.json.DeepIDVJson
-import com.deepidv.internal.models.FaceLivenessResultWire
-import com.deepidv.internal.models.toResult
+import com.deepidv.internal.models.liveness.LivenessResultWire
+import com.deepidv.internal.models.liveness.toResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -13,7 +13,7 @@ import kotlinx.serialization.SerializationException
 class FaceLivenessResultTest {
 
     private fun decode(json: String): FaceLivenessResult =
-        DeepIDVJson.decodeFromString<FaceLivenessResultWire>(json).toResult()
+        DeepIDVJson.decodeFromString<LivenessResultWire>(json).toResult()
 
     @Test
     fun `a passing verdict decodes with its score`() {

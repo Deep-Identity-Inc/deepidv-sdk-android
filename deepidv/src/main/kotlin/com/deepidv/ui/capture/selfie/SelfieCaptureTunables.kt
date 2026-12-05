@@ -1,6 +1,7 @@
 package com.deepidv.ui.capture.selfie
 
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -27,4 +28,9 @@ internal data class SelfieCaptureTunables(
     val autoCaptureWarmup: Duration = 2.seconds,
     /** How long auto-capture gets before the manual shutter is offered. */
     val autoCaptureTimeout: Duration = 8.seconds,
+    /**
+     * How long the photo just taken stays frozen in the oval, with its tick,
+     * before it is reported. Zero reports it at once.
+     */
+    val capturedDisplay: Duration = 900.milliseconds,
 )

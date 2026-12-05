@@ -4,7 +4,7 @@ import com.deepidv.DocumentType
 import com.deepidv.ui.capture.CameraFrame
 
 /**
- * Measures a frame against the on-screen guide.
+ * Measures the document in a frame.
  *
  * The single point where pixels become numbers. Everything downstream — the
  * analyzer, the capture model, the overlay — speaks only [CaptureQuality], so
@@ -12,7 +12,7 @@ import com.deepidv.ui.capture.CameraFrame
  * and one changed default, with nothing else to touch.
  */
 internal fun interface DocumentFrameEvaluator {
-    fun quality(frame: CameraFrame, type: DocumentType, guide: GuideRect): CaptureQuality
+    fun quality(frame: CameraFrame, type: DocumentType): CaptureQuality
 }
 
 /**
@@ -23,9 +23,6 @@ internal fun interface DocumentFrameEvaluator {
  * ordering and streak behaviour.
  */
 internal class SyntheticDocumentEvaluator : DocumentFrameEvaluator {
-    override fun quality(
-        frame: CameraFrame,
-        type: DocumentType,
-        guide: GuideRect,
-    ): CaptureQuality = frame.syntheticQuality ?: CaptureQuality(documentDetected = false)
+    override fun quality(frame: CameraFrame, type: DocumentType): CaptureQuality =
+        frame.syntheticQuality ?: CaptureQuality(documentDetected = false)
 }

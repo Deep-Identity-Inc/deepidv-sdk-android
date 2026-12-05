@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Color
  * away from them.
  */
 @Immutable
-data class GreyScale(
+internal data class GreyScale(
     val s50: Color,
     val s100: Color,
     val s200: Color,

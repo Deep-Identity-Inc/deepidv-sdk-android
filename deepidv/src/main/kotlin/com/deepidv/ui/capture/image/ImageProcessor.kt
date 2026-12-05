@@ -2,8 +2,12 @@ package com.deepidv.ui.capture.image
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageFormat
 import android.graphics.Matrix
+import android.graphics.Rect
+import android.graphics.YuvImage
 import com.deepidv.DeepIDVException
+import com.deepidv.ui.capture.ColorFrame
 import com.deepidv.ui.capture.LumaPlane
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
@@ -105,6 +109,29 @@ internal object ImageProcessor {
         } catch (e: OutOfMemoryError) {
             throw DeepIDVException.captureFailed("Unable to encode the captured image.", e)
         }
+    }
+
+    /**
+     * Encodes a colour NV21 frame as an upright, bounded JPEG.
+     *
+     * The frame is compressed at full size first, then [normalise] applies the
+     * frame's rotation and the bounds.
+     */
+    fun encodeNv21(
+        frame: ColorFrame,
+        maxDimension: Int = MAX_DIMENSION,
+        quality: Int = QUALITY,
+    ): ByteArray {
+        val jpeg = try {
+            val stream = ByteArrayOutputStream()
+            val ok = YuvImage(frame.nv21, ImageFormat.NV21, frame.width, frame.height, null)
+                .compressToJpeg(Rect(0, 0, frame.width, frame.height), 95, stream)
+            if (!ok) throw DeepIDVException.captureFailed("Unable to encode the captured image.")
+            stream.toByteArray()
+        } catch (e: IllegalArgumentException) {
+            throw DeepIDVException.captureFailed("Unable to encode the captured image.", e)
+        }
+        return normalise(jpeg, frame.rotationDegrees, maxDimension, quality)
     }
 
     /**

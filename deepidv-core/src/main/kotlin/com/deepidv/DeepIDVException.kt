@@ -25,6 +25,12 @@ class DeepIDVException internal constructor(
     val status: Int? = null,
     /** Machine-readable code, e.g. `"rate_limit_error"`. */
     val code: String? = null,
+    /**
+     * The server's machine-readable reason for refusing the request, read from
+     * the error body's top-level `code` when it is a string. `null` for errors
+     * the SDK raised itself and for bodies that carry no such code.
+     */
+    val apiCode: ApiErrorCode? = null,
     /** Raw response captured for debugging. */
     val rawResponse: RawResponse? = null,
     /** How long to wait before retrying. Populated only for [Kind.RATE_LIMIT]. */
@@ -79,12 +85,13 @@ class DeepIDVException internal constructor(
         CAPTURE_FAILED,
 
         /**
-         * The liveness provider — the Amplify UI detector and the Rekognition
-         * stream behind it — failed in a way the SDK does not own: the face
-         * never matched the oval in time, the socket closed, the session timed
-         * out. Not retryable; the cause is retained.
+         * An iGaming anti-cheat check returned a "block" verdict and ended the
+         * guided flow.
+         *
+         * Only the guided flow produces this; headless `checkAntiCheat` returns a
+         * block as a normal result.
          */
-        FACE_LIVENESS_PROVIDER_ERROR,
+        ANTI_CHEAT_BLOCKED,
     }
 
     /**
@@ -94,6 +101,7 @@ class DeepIDVException internal constructor(
     override fun toString(): String = buildString {
         append("DeepIDVException(kind=").append(kind)
         code?.let { append(", code=").append(it) }
+        apiCode?.let { append(", apiCode=").append(it.value) }
         status?.let { append(", status=").append(it) }
         append(", message=").append(message).append(')')
     }
@@ -110,11 +118,13 @@ class DeepIDVException internal constructor(
             status: Int? = null,
             rawResponse: RawResponse? = null,
             cause: Throwable? = null,
+            apiCode: ApiErrorCode? = null,
         ): DeepIDVException = DeepIDVException(
             kind = Kind.VALIDATION,
             message = message,
             status = status,
             code = "validation_error",
+            apiCode = apiCode,
             rawResponse = rawResponse,
             cause = cause,
         )
@@ -127,11 +137,13 @@ class DeepIDVException internal constructor(
             message: String,
             apiKey: String,
             rawResponse: RawResponse? = null,
+            apiCode: ApiErrorCode? = null,
         ): DeepIDVException = DeepIDVException(
             kind = Kind.AUTHENTICATION,
             message = "$message (api key: ${redactApiKey(apiKey)})",
             status = 401,
             code = "authentication_error",
+            apiCode = apiCode,
             rawResponse = rawResponse,
         )
 
@@ -139,11 +151,13 @@ class DeepIDVException internal constructor(
         fun insufficientFunds(
             message: String,
             rawResponse: RawResponse? = null,
+            apiCode: ApiErrorCode? = null,
         ): DeepIDVException = DeepIDVException(
             kind = Kind.INSUFFICIENT_FUNDS,
             message = message,
             status = 402,
             code = "insufficient_funds_error",
+            apiCode = apiCode,
             rawResponse = rawResponse,
         )
 
@@ -151,11 +165,13 @@ class DeepIDVException internal constructor(
         fun authorization(
             message: String,
             rawResponse: RawResponse? = null,
+            apiCode: ApiErrorCode? = null,
         ): DeepIDVException = DeepIDVException(
             kind = Kind.AUTHORIZATION,
             message = message,
             status = 403,
             code = "authorization_error",
+            apiCode = apiCode,
             rawResponse = rawResponse,
         )
 
@@ -163,11 +179,13 @@ class DeepIDVException internal constructor(
         fun notFound(
             message: String,
             rawResponse: RawResponse? = null,
+            apiCode: ApiErrorCode? = null,
         ): DeepIDVException = DeepIDVException(
             kind = Kind.NOT_FOUND,
             message = message,
             status = 404,
             code = "not_found_error",
+            apiCode = apiCode,
             rawResponse = rawResponse,
         )
 
@@ -176,11 +194,13 @@ class DeepIDVException internal constructor(
             message: String,
             info: ConflictInfo? = null,
             rawResponse: RawResponse? = null,
+            apiCode: ApiErrorCode? = null,
         ): DeepIDVException = DeepIDVException(
             kind = Kind.CONFLICT,
             message = message,
             status = 409,
             code = "conflict_error",
+            apiCode = apiCode,
             rawResponse = rawResponse,
             conflict = info,
         )
@@ -190,11 +210,13 @@ class DeepIDVException internal constructor(
             message: String,
             retryAfter: Duration? = null,
             rawResponse: RawResponse? = null,
+            apiCode: ApiErrorCode? = null,
         ): DeepIDVException = DeepIDVException(
             kind = Kind.RATE_LIMIT,
             message = message,
             status = 429,
             code = "rate_limit_error",
+            apiCode = apiCode,
             rawResponse = rawResponse,
             retryAfter = retryAfter,
         )
@@ -203,11 +225,13 @@ class DeepIDVException internal constructor(
         fun serviceUnavailable(
             message: String,
             rawResponse: RawResponse? = null,
+            apiCode: ApiErrorCode? = null,
         ): DeepIDVException = DeepIDVException(
             kind = Kind.SERVICE_UNAVAILABLE,
             message = message,
             status = 503,
             code = "service_unavailable_error",
+            apiCode = apiCode,
             rawResponse = rawResponse,
         )
 
@@ -222,11 +246,13 @@ class DeepIDVException internal constructor(
             code: String = "api_error",
             rawResponse: RawResponse? = null,
             cause: Throwable? = null,
+            apiCode: ApiErrorCode? = null,
         ): DeepIDVException = DeepIDVException(
             kind = Kind.API,
             message = message,
             status = status,
             code = code,
+            apiCode = apiCode,
             rawResponse = rawResponse,
             cause = cause,
         )
@@ -275,21 +301,27 @@ class DeepIDVException internal constructor(
             )
 
         /**
-         * The liveness provider failed on its own terms. Named for the role
-         * rather than for Amplify, so swapping the provider out later does not
-         * mean renaming a kind hosts are already branching on.
-         *
-         * [message] is the provider's own wording, which is more specific than
-         * anything the SDK could substitute for it.
+         * The guided flow ended because an iGaming anti-cheat check returned a
+         * "block" verdict. Raised by the SDK, so it carries no status.
          */
-        fun faceLivenessProviderError(
-            message: String,
-            cause: Throwable? = null,
-        ): DeepIDVException = DeepIDVException(
-            kind = Kind.FACE_LIVENESS_PROVIDER_ERROR,
+        fun antiCheatBlocked(message: String): DeepIDVException = DeepIDVException(
+            kind = Kind.ANTI_CHEAT_BLOCKED,
             message = message,
-            code = "face_liveness_provider_error",
-            cause = cause,
+            code = "anti_cheat_blocked_error",
+        )
+
+        /**
+         * The SDK's own refusal to resume a session that has already reached a
+         * terminal state. Shaped like a server 409 carrying `SESSION_TERMINAL` so
+         * callers branch on it the same way, but no request was made: it has no
+         * status, no raw response, and an empty [ConflictInfo].
+         */
+        internal fun sessionTerminal(): DeepIDVException = DeepIDVException(
+            kind = Kind.CONFLICT,
+            message = "The session has already finished and cannot be resumed.",
+            code = "conflict_error",
+            apiCode = ApiErrorCode.SESSION_TERMINAL,
+            conflict = ConflictInfo(currentStep = null, stepId = null, failureReason = null),
         )
     }
 }

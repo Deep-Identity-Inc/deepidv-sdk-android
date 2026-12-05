@@ -1,5 +1,6 @@
 package com.deepidv.internal.http
 
+import com.deepidv.ApiErrorCode
 import com.deepidv.ConflictInfo
 import com.deepidv.DeepIDVConfig
 import com.deepidv.DeepIDVException
@@ -131,16 +132,32 @@ internal class ApiClient(
     /** Maps an error status onto the typed error, pulling what it can from the body. */
     fun mapError(status: Int, raw: RawResponse): DeepIDVException {
         val message = extractErrorMessage(raw.body, status)
+        val apiCode = extractApiCode(raw.body)
         return when (status) {
-            400 -> DeepIDVException.validation(message, status = 400, rawResponse = raw)
-            401 -> DeepIDVException.authentication(message, config.apiKey, raw)
-            402 -> DeepIDVException.insufficientFunds(message, raw)
-            403 -> DeepIDVException.authorization(message, raw)
-            404 -> DeepIDVException.notFound(message, raw)
-            409 -> DeepIDVException.conflict(message, parseConflictInfo(raw.body), raw)
-            429 -> DeepIDVException.rateLimit(message, Retry.extractRetryAfter(raw, now()), raw)
-            503 -> DeepIDVException.serviceUnavailable(message, raw)
-            else -> DeepIDVException.api(message, status = status, rawResponse = raw)
+            400 -> DeepIDVException.validation(
+                message,
+                status = 400,
+                rawResponse = raw,
+                apiCode = apiCode,
+            )
+            401 -> DeepIDVException.authentication(message, config.apiKey, raw, apiCode)
+            402 -> DeepIDVException.insufficientFunds(message, raw, apiCode)
+            403 -> DeepIDVException.authorization(message, raw, apiCode)
+            404 -> DeepIDVException.notFound(message, raw, apiCode)
+            409 -> DeepIDVException.conflict(message, parseConflictInfo(raw.body), raw, apiCode)
+            429 -> DeepIDVException.rateLimit(
+                message,
+                Retry.extractRetryAfter(raw, now()),
+                raw,
+                apiCode,
+            )
+            503 -> DeepIDVException.serviceUnavailable(message, raw, apiCode)
+            else -> DeepIDVException.api(
+                message,
+                status = status,
+                rawResponse = raw,
+                apiCode = apiCode,
+            )
         }
     }
 
@@ -161,6 +178,18 @@ internal class ApiClient(
             return "HTTP $status"
         }
         return text.trim().ifEmpty { "HTTP $status" }
+    }
+
+    /**
+     * Reads the server's machine-readable `code` from an error body: the top-level
+     * `code` of a JSON object, and only when it is a JSON string. Anything else —
+     * plain text, HTML, an array, a numeric code — yields `null`.
+     */
+    private fun extractApiCode(body: ByteArray?): ApiErrorCode? {
+        val text = body?.decodeToString()?.takeIf { it.isNotBlank() } ?: return null
+        val json = runCatching { DeepIDVJson.parseToJsonElement(text) }.getOrNull() as? JsonObject
+            ?: return null
+        return json.stringField("code")?.let(::ApiErrorCode)
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.deepidv.internal.http
 
+import com.deepidv.ApiErrorCode
 import com.deepidv.ConflictInfo
 import com.deepidv.DeepIDVConfig
 import com.deepidv.DeepIDVException
@@ -100,5 +101,18 @@ class ConflictMappingTest {
         assertFalse(Retry.isRetryable(error))
         assertEquals(1, transport.callCount)
         assertEquals(emptyList(), slept)
+    }
+
+    @Test
+    fun `the sdk's terminal-session conflict has no status and an empty info`() {
+        val error = DeepIDVException.sessionTerminal()
+
+        assertEquals(DeepIDVException.Kind.CONFLICT, error.kind)
+        assertEquals("The session has already finished and cannot be resumed.", error.message)
+        assertEquals("conflict_error", error.code)
+        assertEquals(ApiErrorCode.SESSION_TERMINAL, error.apiCode)
+        assertEquals(ConflictInfo(currentStep = null, stepId = null, failureReason = null), error.conflict)
+        assertNull(error.status)
+        assertNull(error.rawResponse)
     }
 }

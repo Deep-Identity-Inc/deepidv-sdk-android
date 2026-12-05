@@ -3,6 +3,8 @@ package com.deepidv.ui.capture.image
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+// Also covers DocumentImageProcessorTests.swift (its six scaledSize cases are
+// the same as these; the document still encoder reuses ImageProcessor.scaledSize).
 class ImageProcessorTest {
 
     @Test

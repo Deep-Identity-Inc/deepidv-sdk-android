@@ -3,9 +3,9 @@ package com.deepidv
 /**
  * One step of a workflow as it currently stands, attempts and all.
  *
- * [failureReason] is the server's machine-readable reason for the last failed
- * attempt, e.g. `FACE_LIVENESS_NOT_PASSED`. Timestamps are the strings the
- * server sent, ISO-8601, and are never parsed here.
+ * [failure] is the server's classification of the last failed attempt, present
+ * while the step can still be retried and once it has failed for good.
+ * Timestamps are the strings the server sent, ISO-8601, and are never parsed here.
  */
 data class WorkflowStepState(
     val stepId: WorkflowStepId,
@@ -13,7 +13,7 @@ data class WorkflowStepState(
     val attempts: Int,
     val startedAt: String?,
     val completedAt: String?,
-    val failureReason: String?,
+    val failure: WorkflowFailure? = null,
     val requirements: StepRequirements,
 )
 
@@ -25,6 +25,8 @@ data class WorkflowStepState(
  * [attemptsRemaining] is the budget across the run; `null` means unlimited. Both
  * are read from here rather than computed, so the SDK and the server can never
  * disagree about whether another try is allowed.
+ *
+ * [sessionFailure] says why the run ended without reaching submission, when it did.
  */
 data class WorkflowExecutionState(
     val sessionId: String,
@@ -33,4 +35,28 @@ data class WorkflowExecutionState(
     val steps: List<WorkflowStepState>,
     val currentStep: Int?,
     val attemptsRemaining: Int?,
-)
+    val sessionFailure: WorkflowSessionFailure? = null,
+) {
+    /**
+     * Whether the run is over: no current step, a completed run, or a status
+     * that only a finished session can have. The server's raw `AUTO_APPROVE` and
+     * `DECLINED` are already mapped to [SessionStatus.VERIFIED] and
+     * [SessionStatus.REJECTED] by the time they get here.
+     */
+    @InternalDeepIDVApi
+    val isTerminal: Boolean
+        get() = currentStep == null ||
+            sessionProgress == SessionProgress.COMPLETED ||
+            status in terminalStatuses
+
+    private companion object {
+        val terminalStatuses = setOf(
+            SessionStatus.SUBMITTED,
+            SessionStatus.FAILED,
+            SessionStatus.COMPLETED,
+            SessionStatus.EXPIRED,
+            SessionStatus.VERIFIED,
+            SessionStatus.REJECTED,
+        )
+    }
+}

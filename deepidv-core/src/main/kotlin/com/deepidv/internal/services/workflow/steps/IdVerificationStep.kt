@@ -1,5 +1,6 @@
 package com.deepidv.internal.services.workflow.steps
 
+import com.deepidv.DeepIDVException
 import com.deepidv.EmptyStepPayload
 import com.deepidv.IdVerificationSubmission
 import com.deepidv.StepRequirements
@@ -33,16 +34,32 @@ internal object IdVerificationStep : WorkflowStepDefinition {
  *
  * The file keys in [submission] are echoed exactly as a session upload handed
  * them over.
+ *
+ * A server too old to know the classifier's fields rejects them as a validation
+ * error. So when a submission carrying them is rejected that way, it is sent once
+ * more without them, and that second outcome — result or error — is final. Any
+ * other error, or a rejection of a submission without them, propagates as is.
  */
 internal suspend fun WorkflowService.submitIdVerification(
     sessionId: String,
     submission: IdVerificationSubmission,
 ): StepSubmissionResult<EmptyStepPayload> {
     requireSessionId(sessionId)
-    return steps.submit<IdVerificationSubmissionWire, EmptyStepPayload>(
+    return try {
+        submitIdVerificationOnce(sessionId, submission)
+    } catch (error: DeepIDVException) {
+        if (error.kind != DeepIDVException.Kind.VALIDATION || !submission.hasClassifierFields) throw error
+        submitIdVerificationOnce(sessionId, submission.withoutClassifierFields)
+    }
+}
+
+private suspend fun WorkflowService.submitIdVerificationOnce(
+    sessionId: String,
+    submission: IdVerificationSubmission,
+): StepSubmissionResult<EmptyStepPayload> =
+    steps.submit<IdVerificationSubmissionWire, EmptyStepPayload>(
         sessionId = sessionId,
         stepId = IdVerificationStep.stepId,
         body = submission.toWire(),
         decodePayload = { EmptyStepPayload },
     )
-}

@@ -1,7 +1,6 @@
 package com.deepidv.ui.capture.document
 
-import kotlin.math.max
-import kotlin.math.min
+import com.deepidv.classifier.DocumentClassKind
 
 /** A point in normalised frame coordinates, where `(0, 0)` is the top-left corner. */
 internal data class Offset(val x: Double, val y: Double)
@@ -31,24 +30,77 @@ internal data class CaptureQuality(
      * check rather than counting an unknown position as movement.
      */
     val center: Offset? = null,
-)
+    /**
+     * The document's bounding box, normalised with a **top-left** origin (iOS's
+     * Vision box is bottom-left). `null` when not measured. Crops the frame sent
+     * to the document classifier and feeds its diagnostics.
+     */
+    val boundingBox: NormRect? = null,
+    /** Whether the document's long side runs up and down the frame: a card held sideways. */
+    val isPortrait: Boolean = false,
+    /**
+     * Whether the frame was measured on the document classifier's card box
+     * because the on-device detector found nothing. Such a frame's steadiness is
+     * the classifier's pair check, so the analyzer skips its centre jitter check.
+     */
+    val measuredOnServerBox: Boolean = false,
+) {
+    /** The box's share of the frame, 0–1, or `null` without a box. */
+    val boxArea: Double? get() = boundingBox?.area
 
-/** What to tell the person holding the phone, when the frame is not usable yet. */
-internal enum class CaptureGuidance {
+    /** The box's distance from the nearest frame edge (normalised), or `null`. */
+    val edgeMargin: Double?
+        get() = boundingBox?.let { minOf(it.left, it.top, 1 - it.right, 1 - it.bottom) }
+}
+
+/** A rectangle in normalised frame coordinates, where `(0, 0)` is the top-left corner. */
+internal data class NormRect(val left: Double, val top: Double, val right: Double, val bottom: Double) {
+    val width: Double get() = right - left
+    val height: Double get() = bottom - top
+    val centerX: Double get() = (left + right) / 2
+    val centerY: Double get() = (top + bottom) / 2
+    val area: Double get() = width * height
+}
+
+/**
+ * The single piece of guidance to show when a frame is not capturable yet.
+ *
+ * One value per failing gate, in the order the analyzer checks them, plus the
+ * classifier's readings. [CaptureStage.of] turns one into the instruction shown.
+ */
+internal sealed interface CaptureGuidance {
     /** Nothing document-shaped in view. */
-    SEARCHING,
+    data object Searching : CaptureGuidance
+
+    /** A card held sideways: its long side runs up and down. */
+    data object TurnToLandscape : CaptureGuidance
 
     /** Found, but too small in frame. */
-    MOVE_CLOSER,
+    data object MoveCloser : CaptureGuidance
 
     /** Found, but the shape is wrong — cropped, or held at an angle. */
-    FIT_DOCUMENT_IN_FRAME,
+    data object FitDocumentInFrame : CaptureGuidance
 
     /** Reflections are washing out part of the document. */
-    REDUCE_GLARE,
+    data object ReduceGlare : CaptureGuidance
 
     /** Framed correctly; waiting for focus and stillness. */
-    HOLD_STEADY,
+    data object HoldSteady : CaptureGuidance
+
+    /** The document classifier is still checking the card. */
+    data object Identifying : CaptureGuidance
+
+    /** Waiting for the document classifier's first answer. */
+    data object Connecting : CaptureGuidance
+
+    /** The card looks upside down. */
+    data object WrongWay : CaptureGuidance
+
+    /** A health card, which can't be used as ID. */
+    data object HealthCard : CaptureGuidance
+
+    /** Another kind of document than the one picked. */
+    data class OtherDocument(val kind: DocumentClassKind) : CaptureGuidance
 }
 
 /** The analyzer's verdict on a frame. */
@@ -110,42 +162,4 @@ internal data class GuideRect(
             viewAspect = null,
         )
     }
-}
-
-/** Aspect ratio of the guide cut-out — an ID-1 card, which passports also fit inside. */
-internal const val DOCUMENT_GUIDE_ASPECT: Float = 1.586f
-
-/**
- * The guide rectangle for a container of the given size.
- *
- * Widest it can be inside [inset] on either side, dropping to a height-bound fit
- * on a short container, and centred both ways. Computed rather than stored so the
- * overlay and the evaluator cannot drift apart on rotation.
- */
-internal fun documentGuideRect(
-    width: Float,
-    height: Float,
-    inset: Float,
-    aspect: Float = DOCUMENT_GUIDE_ASPECT,
-): GuideRect {
-    if (width <= 0f || height <= 0f || aspect <= 0f) return GuideRect(0f, 0f, 0f, 0f)
-
-    val availableWidth = max(1f, width - inset * 2f)
-    val availableHeight = max(1f, height - inset * 2f)
-    var guideWidth = availableWidth
-    var guideHeight = guideWidth / aspect
-    if (guideHeight > availableHeight) {
-        guideHeight = availableHeight
-        guideWidth = guideHeight * aspect
-    }
-
-    val left = (width - guideWidth) / 2f
-    val top = (height - guideHeight) / 2f
-    return GuideRect(
-        left = left / width,
-        top = top / height,
-        right = min(width, left + guideWidth) / width,
-        bottom = min(height, top + guideHeight) / height,
-        viewAspect = width / height,
-    )
 }
