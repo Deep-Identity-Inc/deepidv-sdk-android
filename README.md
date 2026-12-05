@@ -66,9 +66,8 @@ dependencies {
 }
 ```
 
-Until 1.3.1 is published to Maven Central, build this repository with
-`./gradlew publishToMavenLocal` and add `mavenLocal()` to the repositories
-above. Do the same to try any unreleased build.
+To try an unreleased build, run `./gradlew publishToMavenLocal` in this
+repository and add `mavenLocal()` to the repositories above.
 
 - `deepidv-core` declares `android.permission.INTERNET`, so it merges into your
   manifest. You declare `CAMERA` yourself.
