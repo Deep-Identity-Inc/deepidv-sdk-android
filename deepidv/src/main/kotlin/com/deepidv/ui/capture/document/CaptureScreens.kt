@@ -540,8 +540,6 @@ internal fun DoneScreen(
 @Composable
 internal fun CaptureHelpSheet(onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val palette = DeepIDVTheme.palette
-        val spacing = DeepIDVTheme.spacing
         Box(
             Modifier
                 .fillMaxSize()
@@ -549,30 +547,42 @@ internal fun CaptureHelpSheet(onDismiss: () -> Unit) {
                 .onTap(onDismiss),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            Column(
-                Modifier
-                    .widthIn(max = HelpMaxWidth)
-                    .fillMaxWidth()
-                    .background(palette.background, RoundedCornerShape(topStart = SheetRadius, topEnd = SheetRadius))
-                    // Taps on the panel stay on the panel.
-                    .onTap {}
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .verticalScroll(rememberScrollState())
-                    .padding(spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(spacing.lg),
-            ) {
-                BasicText(
-                    stringResource(R.string.deepidv_tips_for_a_quick_scan),
-                    modifier = Modifier.padding(top = spacing.lg).headingSemantics(),
-                    style = DeepIDVTheme.typography.heading(HelpTitleSize).copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.text,
-                    ),
-                )
-                HelpTips.forEach { HelpTipRow(it, palette) }
-                PrimaryButton(stringResource(R.string.deepidv_got_it), onDismiss, Modifier.fillMaxWidth())
-            }
+            CaptureHelpPanel(onDismiss)
         }
+    }
+}
+
+/**
+ * The panel [CaptureHelpSheet] shows in its dialog: the heading, the tips and
+ * "Got it". Its own composable so it can be drawn outside a dialog window (the
+ * documentation screenshots render it inside a device frame).
+ */
+@Composable
+internal fun CaptureHelpPanel(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = DeepIDVTheme.palette
+    val spacing = DeepIDVTheme.spacing
+    Column(
+        modifier
+            .widthIn(max = HelpMaxWidth)
+            .fillMaxWidth()
+            .background(palette.background, RoundedCornerShape(topStart = SheetRadius, topEnd = SheetRadius))
+            // Taps on the panel stay on the panel.
+            .onTap {}
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState())
+            .padding(spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(spacing.lg),
+    ) {
+        BasicText(
+            stringResource(R.string.deepidv_tips_for_a_quick_scan),
+            modifier = Modifier.padding(top = spacing.lg).headingSemantics(),
+            style = DeepIDVTheme.typography.heading(HelpTitleSize).copy(
+                fontWeight = FontWeight.SemiBold,
+                color = palette.text,
+            ),
+        )
+        HelpTips.forEach { HelpTipRow(it, palette) }
+        PrimaryButton(stringResource(R.string.deepidv_got_it), onDismiss, Modifier.fillMaxWidth())
     }
 }
 

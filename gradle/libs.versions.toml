@@ -12,6 +12,9 @@ mlkitFaceDetection = "16.1.7"
 junit = "4.13.2"
 mockito = "5.23.0"
 binaryCompatibilityValidator = "0.18.2"
+# Documentation screenshots only (-PdocsScreenshots); never on the normal test classpath.
+robolectric = "4.18.1"
+roborazzi = "1.81.0"
 
 [libraries]
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -36,6 +39,12 @@ mlkit-face-detection = { group = "com.google.mlkit", name = "face-detection", ve
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 kotlin-test-junit = { group = "org.jetbrains.kotlin", name = "kotlin-test-junit", version.ref = "kotlin" }
 mockito-core = { group = "org.mockito", name = "mockito-core", version.ref = "mockito" }
+# Documentation screenshots only (-PdocsScreenshots).
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
+androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 # Read by the binary-compatibility-validator to decode Kotlin visibility.
 kotlin-metadata-jvm = { group = "org.jetbrains.kotlin", name = "kotlin-metadata-jvm", version.ref = "kotlin" }
 

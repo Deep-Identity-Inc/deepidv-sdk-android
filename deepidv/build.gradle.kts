@@ -7,6 +7,12 @@ plugins {
     signing
 }
 
+// The documentation screenshots (tools/render-doc-screenshots.sh) render the
+// real screens under Robolectric. They live in src/docsScreenshots and join
+// the unit tests only with -PdocsScreenshots: without it, the unit tests, lint
+// and the published AAR are exactly as they were.
+val docsScreenshots = providers.gradleProperty("docsScreenshots").isPresent
+
 android {
     namespace = "com.deepidv"
     compileSdk {
@@ -35,6 +41,9 @@ android {
             // of their collaborators touch framework stubs on construction.
             // Returning defaults keeps those calls from throwing in a JVM test.
             isReturnDefaultValues = true
+            // Robolectric needs the merged resources and manifest, for the
+            // screenshots only.
+            isIncludeAndroidResources = docsScreenshots
         }
     }
 
@@ -99,4 +108,34 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    if (docsScreenshots) {
+        testImplementation(libs.robolectric)
+        testImplementation(libs.roborazzi)
+        testImplementation(libs.roborazzi.compose)
+        testImplementation(platform(libs.androidx.compose.bom))
+        testImplementation(libs.androidx.compose.ui.test.junit4)
+        testImplementation(libs.androidx.compose.ui.test.manifest)
+    }
+}
+
+if (docsScreenshots) {
+    androidComponents.onVariants { variant ->
+        variant.hostTests.values.forEach { it.sources.kotlin?.addStaticSourceDirectory("src/docsScreenshots/kotlin") }
+    }
+    tasks.withType<Test>().configureEach {
+        // Only the screenshot renders run, every time, writing where the script says.
+        filter.includeTestsMatching("com.deepidv.docs.*")
+        outputs.upToDateWhen { false }
+        maxHeapSize = "4g"
+        systemProperty("roborazzi.test.record", "true")
+        systemProperty("robolectric.graphicsMode", "NATIVE")
+        systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+        systemProperty(
+            "deepidv.docs.out",
+            providers.gradleProperty("docsScreenshotsOut")
+                .orElse(layout.buildDirectory.dir("doc-screenshots/raw").map { it.asFile.absolutePath })
+                .get(),
+        )
+    }
 }

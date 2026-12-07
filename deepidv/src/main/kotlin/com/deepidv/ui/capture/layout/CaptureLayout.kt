@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -273,7 +274,10 @@ internal fun CaptureInstruction(
             if (liveRegion) this.liveRegion = LiveRegionMode.Polite
         },
     ) { (titleText, subtitleText) ->
+        // Full width, so the lines centre on the words' column rather than
+        // sitting at its start (the cross-fade's box aligns its content there).
         Column(
+            Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(DeepIDVTheme.spacing.sm),
         ) {
